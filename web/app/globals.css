@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bench: #e6eae7;
+  --color-sheet: #f6f8f6;
+  --color-ink: #16211c;
+  --color-soft: #55635c;
+  --color-line: #c6cfc9;
+  --color-keep: #1d5c4a;
+  --color-off: #c8421b;
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-bench);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-keep);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center rounded-md bg-keep px-4 py-2.5 font-medium text-white hover:bg-[#164839] disabled:cursor-default disabled:opacity-50;
+  }
+  .btn-plain {
+    @apply inline-flex cursor-pointer items-center justify-center rounded-md border border-ink/25 px-4 py-2.5 font-medium hover:border-ink;
+  }
+}
