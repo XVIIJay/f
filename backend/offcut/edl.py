@@ -65,17 +65,22 @@ class Track(Model):
 
 
 class Brief(Model):
-    """What was asked for. Phase 1 has one built-in request: remove silence."""
+    """What was asked for."""
 
     request: str = ""
-    pacing: Literal["relaxed", "natural", "fast"] = "natural"
+    pacing: Literal["relaxed", "natural", "fast", "frantic"] = "natural"
+    target_seconds: float | None = None
+    audience: str = ""
+    platform: str = ""
+    tone: str = ""
+    plan_id: str | None = None
     enabled_edits: list[OpType] = [OpType.CUT]
 
 
 class CutParams(Model):
     """Removes [startTick, endTick) from the source timeline and closes the gap."""
 
-    category: Literal["silence", "manual"]
+    category: Literal["silence", "manual", "filler", "repeat", "story", "dead"]
 
 
 PARAMS_BY_TYPE: dict[OpType, type[Model]] = {OpType.CUT: CutParams}

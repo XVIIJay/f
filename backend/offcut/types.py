@@ -2,6 +2,7 @@
 
 import os
 from dataclasses import dataclass
+from typing import Any
 
 # Tests set the prefix, so they never share queues with a running development worker.
 _PREFIX = os.environ.get("OFFCUT_QUEUE_PREFIX", "offcut")
@@ -22,6 +23,18 @@ class EditRequest:
     pacing: str = "natural"
     base_edl_id: str | None = None  # version to build on; its locked ops are kept
     render: bool = False  # also render the finished video
+
+
+@dataclass
+class PlanRequest:
+    request: str
+    target: dict[str, Any]  # brain.scope.Target
+    count: int = 1
+    studio: bool = False
+    parent_id: str | None = None  # the plan this one changes
+    parent_direction: int = 0
+    avoid: bool = False
+    answer: str = ""
 
 
 @dataclass

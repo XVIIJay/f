@@ -42,6 +42,7 @@ def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
         **os.environ,
         "OFFCUT_WORK_DIR": str(tmp_path_factory.mktemp("work")),
         "OFFCUT_QUEUE_PREFIX": f"test-{uuid4().hex[:8]}",
+        "OFFCUT_PLANNER": "rules",
     }
     api = [sys.executable, "-m", "uvicorn", "offcut.api:app", "--port", str(port)]
     processes = [
@@ -178,6 +179,85 @@ def test_versions_undo_branch_and_locked_recut(server: str, tmp_path: Path) -> N
     assert refused.json()["detail"]["issues"][0]["code"] == "UNKNOWN_OP"
     other = client(server)
     assert other.patch(f"/edls/{recut}/ops", json=change).status_code == 404
+
+
+def test_plan_changes_nothing_until_it_is_run_and_stays_in_its_scope(
+    server: str, tmp_path: Path
+) -> None:
+    c = client(server)
+    project, job = upload(c, make_video(tmp_path / "a.mp4", Fraction(30), 12).read_bytes())
+    # A request can come before the preview copy is finished. The plan then waits for it.
+    while c.get(f"/projects/{project}").json()["sources"][0]["status"] != "ready":
+        time.sleep(0.1)
+    ticks = 705_600_000
+
+    def plan(**body: Any) -> dict[str, Any]:
+        body = {"sourceId": job["source"], "request": "make it fast", **body}
+        started = c.post(f"/projects/{project}/plan", json=body)
+        assert started.status_code == 202, started.text
+        done = wait(c, started.json()["id"])
+        assert done["status"] == "succeeded", done
+        plans: list[dict[str, Any]] = c.get(f"/projects/{project}/plans").json()
+        assert plans[-1]["id"] == done["planId"]
+        return plans[-1]
+
+    first = plan()
+    assert first["planner"] == "rules" and "simple rules" in first["note"]
+    assert c.get(f"/projects/{project}").json()["headEdlId"] is None
+    ran = c.post(f"/plans/{first['id']}/run", json={}).json()
+    edl = ran["edl"]
+    assert edl["brief"]["pacing"] == "fast" and edl["brief"]["planId"] == first["id"]
+    assert len(edl["ops"]) >= first["directions"][0]["cuts"] > 5
+
+    # Relax two seconds in the middle: every other op must be byte for byte the same.
+    span = {"startTick": 4 * ticks, "endTick": 6 * ticks}
+    scoped = plan(request="more relaxed", target={"kind": "ranges", "ranges": [span]})
+    after = c.post(f"/plans/{scoped['id']}/run", json={}).json()["edl"]
+    outside = [
+        [
+            o
+            for o in e["ops"]
+            if o["endTick"] <= span["startTick"] or o["startTick"] >= span["endTick"]
+        ]
+        for e in (edl, after)
+    ]
+    assert outside[0] == outside[1] and len(after["ops"]) < len(edl["ops"])
+    assert after["brief"] == edl["brief"]
+
+    three = plan(request="ideas", directions=3)
+    assert len(three["directions"]) == 3
+    assert c.post(f"/plans/{first['id']}/run", json={"direction": 1}).status_code == 404
+
+    op = after["ops"][0]
+    head = c.get(f"/projects/{project}").json()["headEdlId"]
+    options = c.get(f"/edls/{head}/ops/{op['id']}/alternatives").json()
+    keep = next(o for o in options if o["name"] == "Keep it")
+    assert c.patch(f"/edls/{head}/ops", json={"label": "x", "ops": keep["ops"]}).status_code == 201
+
+    empty = {"sourceId": job["source"], "request": "x", "target": {"kind": "ranges"}}
+    assert c.post(f"/projects/{project}/plan", json=empty).status_code == 422
+    stranger = client(server)
+    assert stranger.post(f"/plans/{first['id']}/run", json={}).status_code == 404
+    assert stranger.get(f"/projects/{project}/plans").status_code == 404
+
+
+def test_voice_note_is_read_and_deleted(server: str, tmp_path: Path) -> None:
+    from offcut.config import settings
+    from offcut.storage import s3
+
+    def notes() -> int:
+        found = s3().list_objects_v2(Bucket=settings().s3_bucket)
+        return sum("/notes/" in o["Key"] for o in found.get("Contents", []))
+
+    before = notes()
+    quiet = tmp_path / "n.webm"
+    make = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "2"]
+    subprocess.run([*make, "-c:a", "libopus", str(quiet)], check=True)
+    c = client(server)
+    assert c.post("/speech", content=quiet.read_bytes()).json() == {"text": ""}
+    assert c.post("/speech", content=b"not sound").status_code == 422
+    assert c.post("/speech", content=b"").status_code == 422
+    assert notes() == before
 
 
 def test_failures_reach_the_user_with_a_reason(server: str, tmp_path: Path) -> None:

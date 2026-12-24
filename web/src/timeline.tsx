@@ -50,6 +50,11 @@ export function Timeline(props: {
     () => layout(removed, (edl.splits ?? []).map((t) => t / tpf), total, reveal),
     [removed, edl.splits, total, tpf, reveal],
   );
+  // Time in the finished video, whether or not removed footage is on screen.
+  const finished = useMemo(
+    () => (original ? null : layout(removed, [], total, false)),
+    [original, removed, total],
+  );
   const muted = edl.mutedAudioTracks ?? [];
 
   const box = useRef<HTMLDivElement>(null);
@@ -374,8 +379,8 @@ export function Timeline(props: {
     <section aria-label="Timeline" className="rounded-xl bg-sheet p-3">
       <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <span className="font-medium">
-          {timecode(Math.round(frameToX(blocks, playhead.frame)), fps)}
-          <span className="font-normal text-soft"> of {timecode(length, fps)}</span>
+          {timecode(Math.round(frameToX(finished?.blocks ?? blocks, playhead.frame)), fps)}
+          <span className="font-normal text-soft"> of {timecode(finished?.length ?? length, fps)}</span>
         </span>
         <label className="flex cursor-pointer items-center gap-2">
           <input

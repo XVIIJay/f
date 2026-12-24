@@ -136,6 +136,15 @@ def upload_bytes(data: bytes, key: str, content_type: str) -> None:
     s3().put_object(Bucket=settings().s3_bucket, Key=key, Body=data, ContentType=content_type)
 
 
+def download_bytes(key: str) -> bytes:
+    body = s3().get_object(Bucket=settings().s3_bucket, Key=key)["Body"]
+    return bytes(body.read())
+
+
+def delete(key: str) -> None:
+    s3().delete_object(Bucket=settings().s3_bucket, Key=key)
+
+
 def _counter(total: int, on_progress: Progress | None) -> Callable[[int], None] | None:
     if on_progress is None:
         return None

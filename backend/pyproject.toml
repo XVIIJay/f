@@ -4,14 +4,19 @@ version = "0.1.0"
 description = "Offcut backend: API, workflows and media workers"
 requires-python = ">=3.12"
 dependencies = [
+  "anthropic>=1",
   "boto3>=1.45",
   "fastapi>=0.168",
   "faster-whisper>=1.2.1",
+  "httpx>=0.28",
+  "huggingface-hub>=2.8.0",
   "numpy>=2.2",
+  "onnxruntime>=1.32.0",
   "psycopg[binary,pool]>=3.3",
   "pydantic>=2.14",
   "pydantic-settings>=2.7",
   "temporalio>=1.38",
+  "tokenizers>=0.23.3",
   "uvicorn>=0.58",
 ]
 
@@ -45,5 +50,5 @@ strict = true
 packages = ["offcut"]
 
 [[tool.mypy.overrides]]
-module = ["boto3.*", "botocore.*", "faster_whisper.*"]
+module = ["boto3.*", "botocore.*", "faster_whisper.*", "onnxruntime.*"]
 ignore_missing_imports = true

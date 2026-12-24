@@ -1,12 +1,13 @@
 # Offcut
 
-Upload raw footage and get it back without the dead air. Offcut decides on cuts, records each one with its
-reason in an edit decision list (EDL), and renders the EDL with a deterministic compiler. The model never
+Upload raw footage and say what it should become. Offcut shows a plan, makes the cuts, records each one with
+its reason in an edit decision list (EDL), and renders the EDL with a deterministic compiler. The model never
 touches pixels.
 
-**Status: Phase 2 of 8.** Upload footage, let Offcut cut the silence, then edit by timeline or transcript
-with full version history, and export an MP4. See [docs/phase-2.md](docs/phase-2.md) for how to use the
-editor, measurements, limits and what is next, and [docs/phase-1.md](docs/phase-1.md) for the pipeline.
+**Status: Phase 3 of 8.** Ask for an edit in your own words, look at the plan, run it, then change it by
+asking again, on the timeline or in the transcript, with full version history, and export an MP4.
+[docs/phase-3.md](docs/phase-3.md) covers planning: how to use it, measurements and limits.
+[docs/phase-2.md](docs/phase-2.md) covers the editor and [docs/phase-1.md](docs/phase-1.md) the pipeline.
 
 ## Run it
 
@@ -18,7 +19,12 @@ docker compose up --build
 ```
 
 Open http://localhost:3000 and choose a video. The first edit also downloads the speech model (about
-480 MB). API docs are at http://localhost:8000/docs and running jobs at http://localhost:8233.
+480 MB), and the first plan a small language model for search (about 90 MB). API docs are at http://localhost:8000/docs and running jobs at http://localhost:8233.
+
+**Planning model.** Without one, simple rules plan the edits: they understand lengths, pace, and "remove" or
+"keep" followed by a topic. For real understanding, set `ANTHROPIC_API_KEY` in `.env` to plan with Claude, or
+point `OFFCUT_LOCAL_MODEL_URL` at a model on your own machine. `.env.example` explains both, and
+[this note](docs/decisions/0008-models.md) says what each one sees.
 
 Local development only: the web app has no sign-in ([why](docs/decisions/0001-stack.md)). Ports are bound
 to this machine.
@@ -46,10 +52,12 @@ Prefix Python commands with `uv run`, or activate `backend/.venv`. The host need
 | Editing model and types, in `web/` | `npm test && npm run typecheck` |
 | Preview equals export, in a browser | `PYTHONPATH=. uv run python scripts/preview_check.py VIDEO_WITH_SPEECH` |
 | Every edit in a browser, in `web/` | `node tests/editing.browser.cjs http://localhost:3000 PROJECT_ID` |
+| Asking, in a browser, in `web/` | `node tests/ask.browser.cjs http://localhost:3000 PROJECT_ID` |
+| Quality of plans on your footage | `uv run python scripts/plan_check.py PROJECT_ID` |
 | Words lost at cuts | `uv run python scripts/measure.py result.mp4 EDL_ID` |
 
 The browser checks need the running stack and Playwright with Chromium (`npm i -g playwright`, then set
-`NODE_PATH=$(npm root -g)`). The editing check changes the project you give it, so use a spare one.
+`NODE_PATH=$(npm root -g)`). The editing and asking checks change the project you give them, so use a spare one.
 
 ## Layout
 
@@ -58,7 +66,8 @@ backend/
   offcut/
     timebase.py  edl.py  compiler.py   integer time, EDL schema, EDL -> render plan
     edits.py  versions.py              user changes, merging AI cuts, version tree
-    analysis/                          transcript, speech and loudness, silence cutter
+    analysis/                          transcript, loudness, silence, motion, embeddings
+    brain/                             moments, planning model, cutter, scope of a request
     media/                             probe, proxy, render, verification (FFmpeg)
     activities.py  workflows.py        idempotent steps and their durable order
     api.py  worker.py  migrate.py

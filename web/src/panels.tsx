@@ -1,10 +1,10 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, clock, type Comparison, type Pacing, type Transcript } from "./api";
-import { cutRange, restoreRange, type EditOp, type Span } from "./edit/model.ts";
+import { api, clock, type Alternative, type Comparison, type Pacing, type Transcript } from "./api";
+import { cutRange, restoreRange, TICKS, type EditOp, type Span } from "./edit/model.ts";
 import { spanOfWords, wordRemoved, type Word } from "./edit/words.ts";
-import { commit, geometry, openVersion, startBranch, useEditor } from "./store";
+import { commit, geometry, openVersion, saved, startBranch, useEditor } from "./store";
 
 // --- transcript -----------------------------------------------------------------------------
 
@@ -188,12 +188,14 @@ export function TranscriptPanel(props: {
 export function CutsPanel(props: {
   onPlayAround: (span: Span) => void;
   onRecut: (pacing: Pacing) => Promise<void>;
+  onRegenerate: (span: Span) => Promise<void>;
   busy: boolean;
 }) {
   const edl = useEditor((s) => s.edl);
   const selection = useEditor((s) => s.selection);
   const { tpf, fps } = useMemo(() => geometry(edl), [edl]);
   const [pacing, setPacing] = useState<Pacing>("natural");
+  const [open, setOpen] = useState<string | null>(null);
   const cuts = edl.ops
     .filter((o) => o.type === "cut" && !(o.createdBy === "user" && o.enabled === false))
     .sort((a, b) => a.startTick - b.startTick);
@@ -256,8 +258,9 @@ export function CutsPanel(props: {
             <li
               key={o.id}
               aria-current={selection?.start === span[0] && !selection.kept}
-              className="flex items-center gap-3 py-1.5 pr-2 pl-1 aria-current:bg-bench"
+              className="py-1.5 pr-2 pl-1 aria-current:bg-bench"
             >
+              <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => props.onPlayAround(span)}
@@ -278,11 +281,75 @@ export function CutsPanel(props: {
               <button type="button" className="tool" onClick={() => flip(o)}>
                 {on ? "Keep footage" : "Cut again"}
               </button>
+              <button
+                type="button"
+                className="tool"
+                aria-expanded={open === o.id}
+                onClick={() => setOpen(open === o.id ? null : o.id)}
+              >
+                Options
+              </button>
+              </div>
+              {open === o.id && (
+                <Options op={o} onRegenerate={() => void props.onRegenerate(span)} />
+              )}
             </li>
           );
         })}
       </ol>
     </>
+  );
+}
+
+/** Other ways to make this cut. Choosing one is an ordinary edit: it can be undone. */
+function Options({ op, onRegenerate }: { op: EditOp; onRegenerate: () => void }) {
+  const [found, setFound] = useState<Alternative[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let current = true;
+    void (async () => {
+      await saved();
+      const path = `/edls/${useEditor.getState().headId}/ops/${encodeURIComponent(op.id)}`;
+      const list = await api<Alternative[]>(`${path}/alternatives`);
+      if (current) setFound(list);
+    })().catch((e: Error) => current && setError(e.message));
+    return () => {
+      current = false;
+    };
+  }, [op]);
+
+  const use = (a: Alternative) => {
+    const { edl } = useEditor.getState();
+    const changed = new Map(a.ops.map((c) => [c.id, c]));
+    const rest = edl.ops.filter((o) => !changed.has(o.id));
+    const added = a.ops.flatMap((c) => (c.action === "put" ? [c.op] : []));
+    commit(`${a.name} at ${clock(op.startTick / TICKS)}`, { ops: [...rest, ...added] });
+  };
+
+  const others = found?.filter((a) => a.name !== "Keep it"); // that button is always there
+  if (error) return <p role="alert" className="py-2 text-sm text-off">{error}</p>;
+  return (
+    <ul className="space-y-2 py-2 pl-14 text-sm">
+      {!found && <li className="text-soft">Looking for other cuts</li>}
+      {others?.length === 0 && <li className="text-soft">There is no other good way to cut this.</li>}
+      {others?.map((a, i) => (
+          <li key={i} className="flex items-center gap-3">
+            <button type="button" className="tool shrink-0" onClick={() => use(a)}>
+              {a.name}
+            </button>
+            <span className="text-soft">
+              {a.detail} {a.seconds > 0 ? "+" : "−"}
+              {Math.abs(a.seconds).toFixed(1)} s
+            </span>
+          </li>
+        ))}
+      <li className="flex items-center gap-3">
+        <button type="button" className="tool shrink-0" onClick={onRegenerate}>
+          Regenerate
+        </button>
+        <span className="text-soft">Plans this part again and shows you the plan first.</span>
+      </li>
+    </ul>
   );
 }
 

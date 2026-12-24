@@ -1,5 +1,6 @@
 """Pure operations on EDLs: applying user changes, merging new AI cuts, and comparing versions."""
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
 from pydantic import Field
@@ -8,6 +9,8 @@ from .analysis.silence import MIN_REMOVED
 from .compiler import CompileError, CompileIssue, compile_edl
 from .edl import EDL, EditOp, Marker, Model
 from .timebase import TICKS_PER_SECOND, seconds_to_ticks, ticks_to_seconds
+
+SMALL_CUTS = {"silence", "filler", "dead"}
 
 
 class OpChange(Model):
@@ -66,18 +69,34 @@ def apply_patch(edl: EDL, patch: EdlPatch, version: int) -> EDL:
     return result
 
 
-def merge_ai_cuts(base: list[EditOp], fresh: list[EditOp], ticks_per_frame: int) -> list[EditOp]:
-    """Keep every locked op and fit the new AI cuts around them.
+def merge_ai_cuts(
+    base: list[EditOp],
+    fresh: list[EditOp],
+    ticks_per_frame: int,
+    keep: Sequence[EditOp] = (),
+) -> list[EditOp]:
+    """Keep every locked op, and those in `keep`, and fit the new AI cuts around them.
 
-    Footage the user chose to keep stays: a new cut that touches a switched-off op is dropped.
+    Footage the user chose to keep stays: a new cut of a pause that touches a switched-off op is
+    dropped, and a longer cut goes around it. A pause the user kept does not save the whole
+    passage around it, though.
     """
-    locked = [o for o in base if o.locked]
+    locked = [*(o for o in base if o.locked), *keep]
     used = {o.id for o in locked}
     result = list(locked)
     for op in fresh:
         hits = [o for o in locked if o.start_tick < op.end_tick and o.end_tick > op.start_tick]
-        if any(not o.enabled for o in hits):
+        off = [o for o in hits if not o.enabled]
+        if op.params.get("category") in SMALL_CUTS and off:
             continue
+        ignored = {
+            o.id
+            for o in off
+            if o.params.get("category") in SMALL_CUTS
+            and o.start_tick >= op.start_tick
+            and o.end_tick <= op.end_tick
+        }
+        hits = [o for o in hits if o.id not in ignored]
         pieces, cursor = [], op.start_tick
         for hit in sorted(hits, key=lambda o: o.start_tick):
             pieces.append((cursor, hit.start_tick))
@@ -86,7 +105,7 @@ def merge_ai_cuts(base: list[EditOp], fresh: list[EditOp], ticks_per_frame: int)
         for start, end in pieces:
             if end - start < (seconds_to_ticks(MIN_REMOVED) if hits else 1):
                 continue
-            id_ = f"cut-{start // ticks_per_frame}"
+            id_ = f"cut-{start // ticks_per_frame}"  # stable, so equal edits have equal ops
             while id_ in used:
                 id_ += "a"
             used.add(id_)

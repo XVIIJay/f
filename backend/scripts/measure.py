@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -36,8 +37,15 @@ def main() -> None:
     words = api.get(f"/sources/{edl['sources'][0]['id']}/transcript").json()["words"]
     words = [w for w in words if normal(w["text"])]
     cuts = [
-        (o["startTick"] / TICKS_PER_SECOND, o["endTick"] / TICKS_PER_SECOND) for o in edl["ops"]
+        (o["startTick"] / TICKS_PER_SECOND, o["endTick"] / TICKS_PER_SECOND)
+        for o in edl["ops"]
+        if o["enabled"]
     ]
+
+    def removed(w: dict[str, Any]) -> bool:
+        return any(a <= (w["start"] + w["end"]) / 2 < b for a, b in cuts)
+
+    words = [w for w in words if not removed(w)]  # whole words are cut on purpose
     with tempfile.TemporaryDirectory() as tmp:
         mono = to_mono_16k(decode_pcm(Path(sys.argv[1]), Path(tmp) / "a.pcm"))
     heard = [normal(w.text) for w in transcriber().transcribe(mono).words if normal(w.text)]

@@ -1,4 +1,4 @@
-import type { EditOp, Edl } from "./edit/model.ts";
+import type { EditOp, Edl, OpChange } from "./edit/model.ts";
 import type { Word } from "./edit/words.ts";
 
 export type Probe = {
@@ -23,7 +23,7 @@ export type Source = {
 };
 export type Job = {
   id: string;
-  kind: "ingest" | "edit" | "render";
+  kind: "ingest" | "edit" | "render" | "plan";
   status: "running" | "succeeded" | "failed";
   stages: Record<string, number>;
   error: string | null;
@@ -57,6 +57,38 @@ export type Render = {
   downloadUrl: string | null;
   report: { ok: boolean; expectedSeconds: number; sizeBytes: number; checks: Check[] } | null;
 };
+export type Target = {
+  kind: "all" | "ranges";
+  ranges: { startTick: number; endTick: number }[];
+};
+export type Direction = {
+  name: string;
+  summary: string;
+  pace: Pacing | "frantic";
+  music: string;
+  effects: string;
+  assumptions: string[];
+  seconds: number;
+  cuts: number;
+  kept: number;
+  moments: number;
+  beats: { title: string; startMs: number; endMs: number; kept: boolean }[];
+};
+export type Plan = {
+  id: string;
+  request: string;
+  answer: string;
+  target: Target;
+  note: string | null;
+  audience: string;
+  platform: string;
+  question: string | null;
+  notPossible: string[];
+  directions: Direction[];
+  appliedEdlId: string | null;
+  appliedDirection: number | null;
+};
+export type Alternative = { name: string; detail: string; seconds: number; ops: OpChange[] };
 export type EdlView = { id: string; edl: Edl; renders?: Render[] };
 export type Comparison = {
   added: EditOp[];
@@ -75,6 +107,7 @@ export async function api<T>(
 ): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json().catch(() => null);

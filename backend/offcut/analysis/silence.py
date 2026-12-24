@@ -1,8 +1,8 @@
-"""Phase 1 cutter: remove passages that are silent by every signal available.
+"""Finds passages that are silent by every signal available.
 
 A passage is cut only if the speech detector, the transcript and the loudness of the full output
 mix all agree. Wordless but loud moments (laughter, game action) therefore stay. Quiet but
-meaningful pauses are not recognised yet: that needs the moment graph (Phase 3).
+meaningful pauses are protected by the cutter in offcut.brain, which knows the moments.
 """
 
 from dataclasses import dataclass
@@ -26,6 +26,7 @@ PACING = {
     "relaxed": Pacing(min_silence=1.2, tail=0.12, lead=0.12),
     "natural": Pacing(min_silence=0.7, tail=0.12, lead=0.10),
     "fast": Pacing(min_silence=0.4, tail=0.08, lead=0.06),
+    "frantic": Pacing(min_silence=0.25, tail=0.05, lead=0.04),
 }
 MIN_REMOVED = 0.15  # a shorter cut is a visible jump for no gain
 LOUD_RUN = 0.05  # sound shorter than this is a click, not content

@@ -8,6 +8,7 @@ import functools
 import hashlib
 import io
 import logging
+import subprocess
 import tempfile
 import threading
 import time
@@ -21,18 +22,25 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from . import db, storage, versions
-from .analysis import audio, silence
+from .analysis import audio, silence, vision
+from .analysis.audio import AudioAnalysis
 from .analysis.transcribe import Transcriber, Transcript, make_transcriber
+from .analysis.vision import PictureAnalysis
+from .brain import director
+from .brain import understand as brain
+from .brain.director import Direction
+from .brain.llm import ModelError
+from .brain.scope import Target
 from .compiler import CompileError, RenderPlan, compile_edl, parse_edl
 from .config import settings
 from .edits import merge_ai_cuts
-from .edl import EDL, Brief, FrameRate, Source, Track
+from .edl import Brief
 from .media import proxy, render
 from .media.ffmpeg import MediaError, cpu_count
 from .media.probe import Probe, probe
 from .media.verify import verify_render
 from .timebase import ticks_per_frame
-from .types import EditRequest, JobRef, RenderTask
+from .types import EditRequest, JobRef, PlanRequest, RenderTask
 
 log = logging.getLogger("offcut.activities")
 
@@ -354,17 +362,12 @@ def build_edl(st: Stage, request: EditRequest) -> str:
             return str(job["edl_id"])
     row = _source(ref)
     info = Probe.model_validate(row["probe"])
-    source_id = str(row["id"])
-    ops, output_tracks = [], []
+    transcript, heard = _heard(ref, row, info)
+    ops = []
     if info.audio_tracks:
-        analysis = _load_analysis(ref, row["sha256"])
-        words = _cached(ref, row["sha256"], "transcript", transcriber().version)
-        if words is None:
-            raise ApplicationError("the transcript is missing; process the source again")
-        output_tracks = analysis.output_tracks
         ops = silence.find_silences(
-            analysis,
-            Transcript.model_validate(words).words,
+            heard,
+            transcript.words,
             ticks_per_frame(info.rate),
             info.duration_frames,
             request.pacing,
@@ -384,28 +387,23 @@ def build_edl(st: Stage, request: EditRequest) -> str:
         base = parse_edl(parent["document"]) if parent else None
         if base:
             ops = merge_ai_cuts(base.ops, ops, ticks_per_frame(info.rate))
-        edl = EDL(
-            version=versions.next_version(conn, project["id"]),
-            parent_version=parent["version"] if parent else None,
-            sources=[
-                Source(
-                    id=source_id,
-                    sha256=row["sha256"],
-                    frame_rate=FrameRate(num=info.rate_num, den=info.rate_den),
-                    duration_frames=info.duration_frames,
-                    width=info.width,
-                    height=info.height,
-                    output_audio_tracks=output_tracks,
-                )
-            ],
-            tracks=[Track(id="v1", kind="video", source_id=source_id)],
-            ops=ops,
-            brief=Brief(request="Remove silence", pacing=request.pacing),  # type: ignore[arg-type]
-            markers=base.markers if base else [],
-            splits=base.splits if base else [],
-            muted_audio_tracks=base.muted_audio_tracks if base else [],
+        fresh = brain.new_edl(
+            row,
+            info,
+            heard.output_tracks,
+            versions.next_version(conn, project["id"]),
+            parent["version"] if parent else None,
         )
-        compile_edl(edl, {source_id})  # never save an edit that cannot be rendered
+        edl = fresh.model_copy(
+            update={
+                "ops": ops,
+                "brief": Brief(request="Remove silence", pacing=request.pacing),  # type: ignore[arg-type]
+                "markers": base.markers if base else [],
+                "splits": base.splits if base else [],
+                "muted_audio_tracks": base.muted_audio_tracks if base else [],
+            }
+        )
+        compile_edl(edl, {str(row["id"])})  # never save an edit that cannot be rendered
         saved = versions.save(
             conn,
             ref.workspace_id,
@@ -418,6 +416,224 @@ def build_edl(st: Stage, request: EditRequest) -> str:
         conn.execute("UPDATE jobs SET edl_id = %s WHERE id = %s", (saved["id"], ref.job_id))
     st.meta["cuts"] = len(ops)
     return str(saved["id"])
+
+
+def _heard(ref: JobRef, row: dict[str, Any], info: Probe) -> tuple[Transcript, AudioAnalysis]:
+    """Transcript and audio analysis; empty for footage without sound."""
+    if not info.audio_tracks:
+        silent = [-100.0] * int(info.duration_seconds / audio.HOP_SECONDS)
+        nothing = AudioAnalysis(speech=[], envelope_db=silent, speech_track=0, output_tracks=[])
+        return Transcript(language="und", words=[]), nothing
+    words = _cached(ref, row["sha256"], "transcript", transcriber().version)
+    if words is None:
+        raise ApplicationError("the transcript is missing; process the source again")
+    return Transcript.model_validate(words), _load_analysis(ref, row["sha256"])
+
+
+# --- plan -----------------------------------------------------------------------------------
+
+
+@activity.defn
+def preview_made(ref: JobRef) -> bool:
+    """Whether the preview copy exists. Fails if nothing is making it any more."""
+    with db.workspace(ref.workspace_id) as conn:
+        state = db.must(
+            conn,
+            "SELECT EXISTS (SELECT 1 FROM proxies WHERE source_id = %s AND kind = 'proxy') AS made,"
+            " EXISTS (SELECT 1 FROM jobs WHERE source_id = %s AND kind = 'ingest'"
+            " AND status = 'running') AS busy",
+            ref.source_id,
+            ref.source_id,
+        )
+    if not state["made"] and not state["busy"]:
+        message = "the preview copy could not be made; upload the file again"
+        raise ApplicationError(message, non_retryable=True)
+    return bool(state["made"])
+
+
+@activity.defn
+@stage("watch")
+def watch(st: Stage) -> None:
+    """Measure how much the picture moves, once per file."""
+    row = _source(st.ref)
+    info = Probe.model_validate(row["probe"])
+    if _cached(st.ref, row["sha256"], "motion", vision.ANALYSER_VERSION):
+        return
+    with db.workspace(st.ref.workspace_id) as conn:
+        made = db.one(
+            conn,
+            "SELECT object_key FROM proxies WHERE source_id = %s AND kind = 'proxy'",
+            st.ref.source_id,
+        )
+    if made is None:
+        raise ApplicationError("the preview copy is missing", non_retryable=True)
+    with storage.local_copy(made["object_key"], lambda f: st.report(f * 0.5)) as path:
+        result = vision.analyse(path, info)
+    _store(st.ref, row["sha256"], "motion", vision.ANALYSER_VERSION, result.model_dump())
+
+
+@activity.defn
+@stage("understand")
+def understand(st: Stage) -> None:
+    """Split the footage into moments, and let the planning model describe them."""
+    ref, row = st.ref, _source(st.ref)
+    info = Probe.model_validate(row["probe"])
+    model = brain.language_model()
+    transcript, heard = _heard(ref, row, info)
+    version = brain.moments_version(transcriber().version, model)
+    with db.workspace(ref.workspace_id) as conn:
+        if brain.load(conn, row["sha256"], version):
+            return
+    picture = PictureAnalysis.model_validate(
+        _cached(ref, row["sha256"], "motion", vision.ANALYSER_VERSION)
+    )
+    moments, vectors = brain.measure(transcript, heard, picture, info)
+    st.report(0.2)
+    if model:
+        budget = brain.new_budget()
+        try:
+            moments = director.refine(moments, model, budget)
+        except ModelError as exc:
+            # Measured moments still work. They are kept under their own version, so the model
+            # gets another chance with the next plan.
+            log.warning("moments were not refined: %s", exc)
+            st.meta["note"] = str(exc)
+            version = brain.moments_version(transcriber().version, None)
+        st.meta |= {"model": model.name, **budget.usage()}
+    st.meta["moments"] = len(moments)
+    with db.workspace(ref.workspace_id) as conn:
+        brain.save(conn, ref.workspace_id, row["sha256"], version, moments, vectors)
+
+
+@activity.defn
+@stage("plan")
+def make_plan(st: Stage, request: PlanRequest) -> str:
+    """Write a plan and work out the edit each direction leads to. Changes nothing."""
+    ref = st.ref
+    with db.workspace(ref.workspace_id) as conn:
+        job = db.must(conn, "SELECT plan_id, project_id FROM jobs WHERE id = %s", ref.job_id)
+        if job["plan_id"]:  # an earlier attempt got this far
+            return str(job["plan_id"])
+        head = db.one(
+            conn,
+            "SELECT e.document FROM projects p JOIN edls e ON e.id = p.head_edl_id WHERE p.id = %s",
+            job["project_id"],
+        )
+        history, previous = _conversation(conn, request)
+    model, row = brain.language_model(), _source(ref)
+    info = Probe.model_validate(row["probe"])
+    transcript, heard = _heard(ref, row, info)
+    with db.workspace(ref.workspace_id) as conn:
+        known = brain.load(conn, row["sha256"], brain.moments_version(transcriber().version, model))
+        known = known or brain.load(
+            conn, row["sha256"], brain.moments_version(transcriber().version, None)
+        )
+    if known is None:
+        raise ApplicationError("the footage was not analysed; try again")
+    footage = brain.footage_of(transcript, heard, info, *known)
+    if head:
+        base = parse_edl(head["document"])
+    else:
+        base = brain.new_edl(row, info, heard.output_tracks, 1, None)
+    target = Target.model_validate(request.target)
+    spans = target.frames(footage.ticks_per_frame)
+    ask = director.Ask(
+        request=request.request,
+        count=3 if request.count == 3 else 1,
+        scope=None if spans is None else [(a / footage.fps, b / footage.fps) for a, b in spans],
+        history=history,
+        previous=previous,
+        avoid=request.avoid,
+        answer=request.answer,
+    )
+    budget = brain.new_budget()
+    st.report(0.1)
+    with _frames(ref, needed=request.studio and model is not None) as frames:
+        planned = director.make_plan(
+            ask,
+            footage,
+            model,
+            brain.embedder(),
+            budget,
+            studio=request.studio,
+            frames=frames,
+            trial=lambda d: float(brain.outcome(base, footage, d, target)["seconds"]),
+        )
+    st.report(0.9)
+    results = [brain.outcome(base, footage, d, target) for d in planned.draft.directions]
+    usage = budget.usage() | {"attempts": planned.attempts}
+    st.meta |= {"model": planned.planner, "studio": request.studio, **usage}
+    with db.workspace(ref.workspace_id) as conn:
+        plan = db.must(
+            conn,
+            "INSERT INTO plans (workspace_id, project_id, source_id, parent_id, request, answer, "
+            "target, studio, planner, note, draft, results, usage) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+            ref.workspace_id,
+            job["project_id"],
+            ref.source_id,
+            request.parent_id,
+            request.request,
+            request.answer,
+            db.Jsonb(target.model_dump(by_alias=True)),
+            request.studio,
+            planned.planner,
+            planned.note,
+            db.Jsonb(planned.draft.model_dump(by_alias=True)),
+            db.Jsonb(results),
+            db.Jsonb(usage),
+        )
+        conn.execute("UPDATE jobs SET plan_id = %s WHERE id = %s", (plan["id"], ref.job_id))
+    return str(plan["id"])
+
+
+def _conversation(conn: db.Conn, request: PlanRequest) -> tuple[list[str], Direction | None]:
+    """Earlier requests, oldest first, and the direction that is being changed."""
+    texts: list[str] = []
+    previous, next_id = None, request.parent_id
+    while next_id and len(texts) < 6:
+        row = db.must(conn, "SELECT * FROM plans WHERE id = %s", next_id)
+        if previous is None:
+            directions = director.Draft.model_validate(row["draft"]).directions
+            previous = directions[min(request.parent_direction, len(directions) - 1)]
+        texts.insert(0, row["request"])
+        next_id = row["parent_id"]
+    return texts, previous
+
+
+@contextmanager
+def _frames(ref: JobRef, *, needed: bool) -> Iterator[Callable[[list[float]], list[bytes]] | None]:
+    if not needed:
+        yield None
+        return
+    with db.workspace(ref.workspace_id) as conn:
+        made = db.must(
+            conn,
+            "SELECT object_key FROM proxies WHERE source_id = %s AND kind = 'proxy'",
+            ref.source_id,
+        )
+    with storage.local_copy(made["object_key"]) as path:
+        yield brain.frame_reader(path)
+
+
+@activity.defn
+def note_to_text(key: str) -> str:
+    """What was said in a short voice note. The recording is deleted afterwards."""
+    try:
+        # Not through the file cache, so no copy of the recording stays on disk.
+        with _heartbeats(), _scratch() as tmp:
+            path = tmp / "note"
+            path.write_bytes(storage.download_bytes(key))
+            cmd = ["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-t", "60", "-ac", "1"]
+            raw = subprocess.run([*cmd, "-ar", "16000", "-f", "f32le", "-"], capture_output=True)
+            if raw.returncode:
+                raise ApplicationError("the recording could not be read", non_retryable=True)
+            sound = np.frombuffer(raw.stdout, dtype=np.float32)
+            if not audio.detect_speech(sound):
+                return ""
+            return " ".join(w.text for w in transcriber().transcribe(sound).words)
+    finally:
+        storage.delete(key)
 
 
 def _plan(ref: JobRef, edl_id: str) -> tuple[RenderPlan, dict[str, Any], Probe]:
@@ -595,11 +811,15 @@ GENERAL: list[Callable[..., Any]] = [
     analyse_audio,
     mark_ready,
     build_edl,
+    preview_made,
+    watch,
+    understand,
+    make_plan,
     plan_render,
     report_progress,
     render_audio,
     finish_render,
     finish_job,
 ]
-SPEECH: list[Callable[..., Any]] = [transcribe]
+SPEECH: list[Callable[..., Any]] = [transcribe, note_to_text]
 RENDER: list[Callable[..., Any]] = [render_chunk]

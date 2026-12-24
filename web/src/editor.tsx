@@ -20,12 +20,13 @@ import {
   segments as toSegments,
   type Span,
 } from "./edit/model.ts";
+import { AskPanel } from "./ask";
 import { CutsPanel, HistoryPanel, TranscriptPanel } from "./panels";
 import { Player } from "./player/player.ts";
 import { commit, geometry, redo, saved, undo, useEditor } from "./store";
 import { Timeline } from "./timeline";
 
-const TABS = ["Transcript", "Cuts", "History"] as const;
+const TABS = ["Ask", "Transcript", "Cuts", "History"] as const;
 const SHORTCUTS = [
   ["Space or K", "Play or pause"],
   ["J / L", "Play backwards / forwards; press L again for double speed"],
@@ -60,7 +61,7 @@ export function Editor(props: {
   const [media, setMedia] = useState<Media>({});
   const [transcript, setTranscript] = useState<Transcript | null>(null);
   const [peaks, setPeaks] = useState<Record<number, Uint8Array>>({});
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Transcript");
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Ask");
   const [problem, setProblem] = useState("");
   const [help, setHelp] = useState(false);
 
@@ -261,11 +262,32 @@ export function Editor(props: {
 
   // --- jobs ---------------------------------------------------------------------------------
 
-  const working = project.jobs.find((j) => j.status === "running" && j.kind !== "ingest");
+  const working = project.jobs.find((j) => j.status === "running" && (j.kind === "edit" || j.kind === "render"));
   const recut = async (pacing: Pacing) => {
     await saved();
     try {
       await api(`/projects/${project.id}/edits`, { sourceId: source.id, pacing });
+      await reload();
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
+
+  /** Ask for a different version of one cut, with a second of room on each side. */
+  const regenerate = async ([a, b]: Span) => {
+    await saved();
+    const room = Math.round(fps);
+    const ranges = [
+      { startTick: Math.max(0, a - room) * tpf, endTick: Math.min(total, b + room) * tpf },
+    ];
+    try {
+      await api(`/projects/${project.id}/plan`, {
+        sourceId: source.id,
+        request: "Cut this part differently",
+        target: { kind: "ranges", ranges },
+        avoid: true,
+      });
+      setTab("Ask");
       await reload();
     } catch (e) {
       setProblem((e as Error).message);
@@ -380,11 +402,20 @@ export function Editor(props: {
             ))}
           </div>
           <div role="tabpanel" className="flex min-h-0 flex-1 flex-col">
+            {/* Stays mounted, so a half-written request survives a look at another tab. */}
+            <div className={tab === "Ask" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+              <AskPanel project={project} source={source} reload={reload} onShow={show} />
+            </div>
             {tab === "Transcript" && (
               <TranscriptPanel transcript={transcript} peaks={peaks[0] ?? null} onShow={show} />
             )}
             {tab === "Cuts" && (
-              <CutsPanel onPlayAround={playAround} onRecut={recut} busy={Boolean(working)} />
+              <CutsPanel
+                onPlayAround={playAround}
+                onRecut={recut}
+                onRegenerate={regenerate}
+                busy={Boolean(working)}
+              />
             )}
             {tab === "History" && <HistoryPanel />}
           </div>

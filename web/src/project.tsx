@@ -2,28 +2,17 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api, clock, megabytes, type Job, type Pacing, type Project, type Source } from "./api";
+import { AskPanel } from "./ask";
 import { Editor } from "./editor";
+import { Bar, Stages, useJob } from "./jobs";
 import { openProject, useEditor } from "./store";
 import { beginUpload, uploads, type Upload } from "./upload";
-
-const STAGES: Record<string, string> = {
-  check: "Checking the upload",
-  probe: "Reading the file",
-  audio: "Separating the audio",
-  listen: "Finding speech and silence",
-  transcript: "Writing the transcript",
-  proxy: "Making a preview copy",
-  cuts: "Choosing the cuts",
-  video: "Rendering video",
-  mix: "Mixing the sound",
-  finish: "Checking the finished video",
-};
-const ORDER = Object.keys(STAGES);
 
 const TITLES = {
   ingest: "Getting your footage ready",
   edit: "Finding the silence",
   render: "Exporting your video",
+  plan: "Planning",
 };
 
 const PACES: { id: Pacing; name: string; detail: string }[] = [
@@ -68,8 +57,9 @@ export function ProjectView({ id }: { id: string }) {
     );
 
   const source = project.sources[0];
-  const running = project.jobs.filter((j) => j.status === "running");
-  const lastEdit = project.jobs.find((j) => j.kind !== "ingest");
+  // Plans show their own progress and errors, inside the conversation.
+  const running = project.jobs.filter((j) => j.status === "running" && j.kind !== "plan");
+  const lastEdit = project.jobs.find((j) => j.kind === "edit" || j.kind === "render");
   const editing = source?.status === "ready" && project.headEdlId && openId === id;
   const ingesting = running.some((j) => j.kind === "ingest");
 
@@ -119,7 +109,15 @@ export function ProjectView({ id }: { id: string }) {
       {stale}
       {failure}
       {source?.status === "ready" && !running.some((j) => j.kind !== "ingest") && (
-        <EditForm project={project} source={source} onStart={load} />
+        <>
+          <section className="flex max-h-[44rem] flex-col rounded-xl bg-sheet p-6">
+            <h2 className="mb-3 font-display text-xl font-semibold">
+              What should this video become?
+            </h2>
+            <AskPanel project={project} source={source} reload={load} />
+          </section>
+          <EditForm project={project} source={source} onStart={load} />
+        </>
       )}
     </div>
   );
@@ -150,24 +148,6 @@ function Problem({ title, detail }: { title: string; detail: string | null }) {
     <div role="alert" className="rounded-xl bg-sheet p-5">
       <p className="font-semibold text-off">{title}</p>
       {detail && <p className="mt-1 break-words">{detail}</p>}
-    </div>
-  );
-}
-
-function Bar({ value, label }: { value: number; label: string }) {
-  return (
-    <div
-      role="progressbar"
-      aria-label={label}
-      aria-valuenow={Math.round(value * 100)}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      className="h-2 overflow-hidden rounded-full bg-line"
-    >
-      <div
-        className="h-full bg-keep transition-[width] duration-500 motion-reduce:transition-none"
-        style={{ width: `${value * 100}%` }}
-      />
     </div>
   );
 }
@@ -246,21 +226,8 @@ function JobProgress(props: {
   onChange: () => void;
 }) {
   const { job: initial, quiet, onProxy, onChange } = props;
-  const [job, setJob] = useState(initial);
+  const job = useJob(initial, onChange);
   const analysed = job.stages.transcript === 1;
-  useEffect(() => {
-    // EventSource reconnects by itself, and every event carries the full state.
-    const events = new EventSource(`/api/jobs/${initial.id}/events`);
-    events.onmessage = (e) => {
-      const next = JSON.parse(e.data as string) as Job;
-      setJob(next);
-      if (next.status !== "running") {
-        events.close();
-        onChange();
-      }
-    };
-    return () => events.close();
-  }, [initial.id, onChange]);
   // The file becomes editable before the preview copy is finished.
   useEffect(() => {
     if (!analysed) return;
@@ -273,29 +240,13 @@ function JobProgress(props: {
     if (proxy !== null) onProxy(proxy);
   }, [proxy, onProxy]);
 
-  const names = ORDER.filter((n) => n in job.stages);
   if (quiet) return null;
   return (
     <section className="rounded-xl bg-sheet p-6" aria-live="polite">
       <h2 className="font-display text-xl font-semibold">
         {TITLES[job.kind]}
       </h2>
-      <ul className="mt-4 grid gap-4 sm:grid-cols-2">
-        {names.map((n) => {
-          const value = job.stages[n] ?? 0;
-          return (
-            <li key={n}>
-              <div className="mb-1.5 flex justify-between gap-3 text-sm">
-                <span className={value < 1 ? "font-medium" : "text-soft"}>{STAGES[n]}</span>
-                <span className="text-soft">
-                  {value >= 1 ? "Done" : `${Math.floor(value * 100)}%`}
-                </span>
-              </div>
-              <Bar value={value} label={STAGES[n]!} />
-            </li>
-          );
-        })}
-      </ul>
+      <Stages job={job} columns />
     </section>
   );
 }
@@ -326,7 +277,7 @@ function EditForm(props: {
     <form onSubmit={submit} className="rounded-xl bg-sheet p-6">
       <fieldset>
         <legend className="font-display text-xl font-semibold">
-          How tight should the edit be?
+          Or only remove the silence
         </legend>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {PACES.map((p) => (

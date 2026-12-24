@@ -17,6 +17,7 @@ with workflow.unsafe.imports_passed_through():
         SPEECH_QUEUE,
         EditRequest,
         JobRef,
+        PlanRequest,
         RenderTask,
     )
 
@@ -45,6 +46,13 @@ async def _quick(fn: Callable[..., Any], *args: Any) -> Any:
     )
 
 
+async def _listen(ref: JobRef) -> None:
+    """Does nothing when it is done already. After an update or a change of speech model, older
+    projects catch up here, with their next edit."""
+    await _step(act.analyse_audio, ref)
+    await _step(act.transcribe, ref, queue=SPEECH_QUEUE)
+
+
 async def _tracked(ref: JobRef, body: Awaitable[None]) -> None:
     """Record the outcome, so the user always sees either a result or a reason."""
     try:
@@ -70,12 +78,11 @@ class IngestWorkflow:
         await _step(act.check_upload, ref)
         await _step(act.probe_source, ref)
         await _step(act.extract_audio, ref)
-        await _step(act.analyse_audio, ref)
         # Editing needs only the transcript, so it does not wait for the proxy.
         await asyncio.gather(self._transcribe(ref), _step(act.make_proxy, ref))
 
     async def _transcribe(self, ref: JobRef) -> None:
-        await _step(act.transcribe, ref, queue=SPEECH_QUEUE)
+        await _listen(ref)
         await _quick(act.mark_ready, ref)
 
 
@@ -90,6 +97,7 @@ class EditWorkflow:
     async def _edit(self, ref: JobRef, request: EditRequest | None, edl_id: str | None) -> None:
         if edl_id is None:
             request = request or EditRequest()
+            await _listen(ref)
             edl_id = await _step(act.build_edl, ref, request)
             if not request.render:
                 return
@@ -108,4 +116,36 @@ class EditWorkflow:
             await _quick(act.report_progress, ref, "video", done / task.chunks)
 
 
-WORKFLOWS = [IngestWorkflow, EditWorkflow]
+@workflow.defn
+class PlanWorkflow:
+    """Understand the footage, then plan. The first plan of a file does most of the work."""
+
+    @workflow.run
+    async def run(self, ref: JobRef, request: PlanRequest) -> None:
+        await _tracked(ref, self._plan(ref, request))
+
+    async def _plan(self, ref: JobRef, request: PlanRequest) -> None:
+        await _listen(ref)
+        # A request can arrive while the preview copy is still being made.
+        while not await _quick(act.preview_made, ref):
+            await workflow.sleep(3)
+        await _step(act.watch, ref)
+        await _step(act.understand, ref)
+        await _step(act.make_plan, ref, request)
+
+
+@workflow.defn
+class NoteWorkflow:
+    @workflow.run
+    async def run(self, key: str) -> str:
+        return await workflow.execute_activity(
+            act.note_to_text,
+            key,
+            task_queue=SPEECH_QUEUE,
+            start_to_close_timeout=timedelta(minutes=2),
+            heartbeat_timeout=timedelta(seconds=60),
+            retry_policy=RetryPolicy(maximum_attempts=1),
+        )
+
+
+WORKFLOWS = [IngestWorkflow, EditWorkflow, PlanWorkflow, NoteWorkflow]

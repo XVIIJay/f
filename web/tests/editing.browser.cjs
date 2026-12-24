@@ -35,8 +35,11 @@ const { chromium } = require("playwright");
 
   await page.goto(`${url}/p/${project}`);
   await page.waitForSelector("canvas[data-frame]", { timeout: 20000 });
+  await page.getByRole("tab", { name: "Transcript" }).click();
   await page.waitForSelector("[data-word]");
   const start = await head();
+  const struck = page.locator("[data-word].line-through"); // a plan may have removed words already
+  const struckBefore = await struck.count();
   const total = start.edl.sources[0].durationFrames;
   const box = await lane.boundingBox();
   const scale = box.width / (total - start.removed);
@@ -59,7 +62,7 @@ const { chromium } = require("playwright");
   await page.keyboard.press("Delete");
   let now = await head();
   assert.ok(now.removed > start.removed, "words were not cut");
-  assert.equal(await page.locator("[data-word].line-through").count(), 3);
+  assert.equal(await struck.count(), struckBefore + 3);
   assert.match(now.version.label, /^Cut “/);
   const afterWords = now;
   step("cut words in the transcript");
@@ -71,8 +74,12 @@ const { chromium } = require("playwright");
   await settle();
   step("undo and redo");
 
-  // Trim: drag the end of the clip before the second cut
-  const cut = start.cuts[1];
+  // Trim: drag the end of a clip. Narrow ones have no edges to grab until you zoom in, so find a
+  // cut with a wide clip on both sides.
+  const wide = (i) => (start.cuts[i + 1][0] - start.cuts[i][1]) * scale > 60;
+  const c = start.cuts.findIndex((_, i) => i > 0 && i < start.cuts.length - 1 && wide(i - 1) && wide(i));
+  assert.ok(c > 0, "this project has no cut between two wide clips");
+  const cut = start.cuts[c];
   const edge = at(start, cut[1]);
   const drag = async (from, by, alt) => {
     if (alt) await page.keyboard.down("Alt");
@@ -94,7 +101,7 @@ const { chromium } = require("playwright");
   await settle();
 
   // Slip the clip between the second and third cuts: same length, other footage
-  await drag((at(start, start.cuts[1][1]) + at(start, start.cuts[2][0] - 1)) / 2, -8, true);
+  await drag((at(start, start.cuts[c][1]) + at(start, start.cuts[c + 1][0] - 1)) / 2, -8, true);
   now = await head();
   assert.equal(now.version.label, "Slipped a clip");
   assert.equal(now.removed, start.removed);

@@ -16,9 +16,9 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
       method: request.method,
       headers: {
         authorization: `Bearer ${process.env.OFFCUT_API_TOKEN ?? ""}`,
-        "content-type": "application/json",
+        "content-type": request.headers.get("content-type") ?? "application/json",
       },
-      body: request.method === "GET" ? undefined : await request.text(),
+      body: request.method === "GET" ? undefined : await request.arrayBuffer(),
       signal: request.signal,
       cache: "no-store",
     });
