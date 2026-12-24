@@ -35,5 +35,5 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
   }
 }
 
-export { forward as GET, forward as POST };
+export { forward as GET, forward as PATCH, forward as POST };
 export const dynamic = "force-dynamic";

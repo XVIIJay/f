@@ -38,7 +38,7 @@ export default function Home() {
   }
 
   return (
-    <div className="grid gap-14 lg:grid-cols-[3fr_2fr]">
+    <div className="mx-auto mt-6 grid max-w-6xl gap-14 lg:grid-cols-[3fr_2fr]">
       <section>
         <h1 className="max-w-xl font-display text-4xl text-balance leading-[1.05] font-bold tracking-tight sm:text-5xl">
           Raw footage in. Dead air out.

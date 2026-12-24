@@ -48,6 +48,22 @@ def spoken_regions(
     return merge_regions([*speech, *missed])
 
 
+def refine_words(words: list[Word], speech: list[tuple[float, float]]) -> list[Word]:
+    """Shorten stretched words to the detected speech they overlap most."""
+    refined = []
+    for w in words:
+        overlaps = [
+            (min(e, w.end) - max(s, w.start), max(s, w.start), min(e, w.end))
+            for s, e in speech
+            if s < w.end and e > w.start
+        ]
+        length, start, end = max(overlaps, default=(0.0, w.start, w.end))
+        if length >= 0.04:
+            w = w.model_copy(update={"start": round(start, 3), "end": round(end, 3)})
+        refined.append(w)
+    return refined
+
+
 def quiet_threshold(envelope: np.ndarray, spoken: np.ndarray) -> tuple[float, float | None]:
     """(threshold, median speech level). Halfway from room tone to speech, 12 dB under speech."""
     if not spoken.any():

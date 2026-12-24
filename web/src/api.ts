@@ -1,3 +1,6 @@
+import type { EditOp, Edl } from "./edit/model.ts";
+import type { Word } from "./edit/words.ts";
+
 export type Probe = {
   width: number;
   height: number;
@@ -29,48 +32,49 @@ export type Job = {
 };
 export type Pacing = "relaxed" | "natural" | "fast";
 export type ProjectSummary = { id: string; name: string; createdAt: string };
+export type Version = {
+  id: string;
+  version: number;
+  parentId: string | null;
+  label: string;
+  author: "ai" | "user";
+  branch: string;
+  rendered: boolean;
+  createdAt: string;
+};
 export type Project = {
   id: string;
   name: string;
   sources: Source[];
   jobs: Job[];
-  edls: { id: string; version: number; createdAt: string; brief: { pacing: Pacing } }[];
-};
-export type EditOp = {
-  id: string;
-  type: string;
-  startTick: number;
-  endTick: number;
-  reason: string;
-  confidence: number;
+  headEdlId: string | null;
+  edls: Version[];
 };
 export type Check = { name: string; passed: boolean; level: "error" | "warning"; detail: string };
-export type Edit = {
+export type Render = {
   id: string;
-  edl: {
-    version: number;
-    ops: EditOp[];
-    sources: { frameRate: { num: number; den: number }; durationFrames: number }[];
-  };
-  renders: {
-    id: string;
-    status: "running" | "succeeded" | "failed";
-    url: string | null;
-    downloadUrl: string | null;
-    report: { ok: boolean; expectedSeconds: number; sizeBytes: number; checks: Check[] } | null;
-  }[];
+  status: "running" | "succeeded" | "failed";
+  downloadUrl: string | null;
+  report: { ok: boolean; expectedSeconds: number; sizeBytes: number; checks: Check[] } | null;
+};
+export type EdlView = { id: string; edl: Edl; renders?: Render[] };
+export type Comparison = {
+  added: EditOp[];
+  removed: EditOp[];
+  changed: { before: EditOp; after: EditOp }[];
+  secondsBefore: number;
+  secondsAfter: number;
 };
 export type Media = Record<string, { url: string; meta: Record<string, number> }>;
-export type Transcript = {
-  language: string;
-  words: { start: number; end: number; text: string; confidence: number }[];
-};
+export type Transcript = { language: string; words: Word[] };
 
-export const TICKS = 705_600_000;
-
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(
+  path: string,
+  body?: unknown,
+  method = body === undefined ? "GET" : "POST",
+): Promise<T> {
   const response = await fetch(`/api${path}`, {
-    method: body === undefined ? "GET" : "POST",
+    method,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json().catch(() => null);
@@ -83,6 +87,14 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     );
   }
   return data as T;
+}
+
+/** 1:02.07 - minutes, seconds, frames. */
+export function timecode(frame: number, fps: number): string {
+  const whole = Math.round(fps);
+  const s = Math.floor(frame / whole);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${Math.floor(s / 60)}:${pad(s % 60)}.${pad(frame % whole)}`;
 }
 
 /** Rounds down, as video players do. */

@@ -20,11 +20,12 @@ import numpy as np
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from . import db, storage
+from . import db, storage, versions
 from .analysis import audio, silence
 from .analysis.transcribe import Transcriber, Transcript, make_transcriber
 from .compiler import CompileError, RenderPlan, compile_edl, parse_edl
 from .config import settings
+from .edits import merge_ai_cuts
 from .edl import EDL, Brief, FrameRate, Source, Track
 from .media import proxy, render
 from .media.ffmpeg import MediaError, cpu_count
@@ -254,6 +255,14 @@ def make_proxy(st: Stage) -> None:
             key = _derived_key(st.ref, name)
             storage.upload(tmp / name, key, mime)
             _save_derived(st.ref, kind, key, meta)
+        # The proxy carries track 1. The editor needs the others separately, to mute and solo them.
+        for t in info.audio_tracks[1:]:
+            out = tmp / f"preview{t.index}.m4a"
+            with storage.local_copy(_derived_key(st.ref, f"track{t.index}.flac")) as flac:
+                proxy.encode_audio_preview(flac, out)
+            key = _derived_key(st.ref, out.name)
+            storage.upload(out, key, "audio/mp4")
+            _save_derived(st.ref, f"preview{t.index}", key)
 
 
 @activity.defn
@@ -364,13 +373,19 @@ def build_edl(st: Stage, request: EditRequest) -> str:
         project = db.must(
             conn, "SELECT id FROM projects WHERE id = %s FOR UPDATE", row["project_id"]
         )
-        parent = db.one(
-            conn,
-            "SELECT id, version FROM edls WHERE project_id = %s ORDER BY version DESC LIMIT 1",
-            project["id"],
-        )
+        parent = None
+        if request.base_edl_id:
+            parent = db.must(
+                conn,
+                "SELECT * FROM edls WHERE id = %s AND project_id = %s",
+                request.base_edl_id,
+                project["id"],
+            )
+        base = parse_edl(parent["document"]) if parent else None
+        if base:
+            ops = merge_ai_cuts(base.ops, ops, ticks_per_frame(info.rate))
         edl = EDL(
-            version=parent["version"] + 1 if parent else 1,
+            version=versions.next_version(conn, project["id"]),
             parent_version=parent["version"] if parent else None,
             sources=[
                 Source(
@@ -386,17 +401,19 @@ def build_edl(st: Stage, request: EditRequest) -> str:
             tracks=[Track(id="v1", kind="video", source_id=source_id)],
             ops=ops,
             brief=Brief(request="Remove silence", pacing=request.pacing),  # type: ignore[arg-type]
+            markers=base.markers if base else [],
+            splits=base.splits if base else [],
+            muted_audio_tracks=base.muted_audio_tracks if base else [],
         )
         compile_edl(edl, {source_id})  # never save an edit that cannot be rendered
-        saved = db.must(
+        saved = versions.save(
             conn,
-            "INSERT INTO edls (workspace_id, project_id, version, parent_id, document) "
-            "VALUES (%s, %s, %s, %s, %s) RETURNING id",
             ref.workspace_id,
             project["id"],
-            edl.version,
-            parent["id"] if parent else None,
-            db.Jsonb(edl.dump()),
+            edl,
+            parent=parent,
+            label=f"Removed silence, {request.pacing} pace",
+            author="ai",
         )
         conn.execute("UPDATE jobs SET edl_id = %s WHERE id = %s", (saved["id"], ref.job_id))
     st.meta["cuts"] = len(ops)

@@ -10,7 +10,7 @@ from offcut.analysis.audio import (
     envelope_db,
     to_mono_16k,
 )
-from offcut.analysis.silence import PACING, find_silences, spoken_regions
+from offcut.analysis.silence import PACING, find_silences, refine_words, spoken_regions
 from offcut.analysis.transcribe import Word
 from offcut.timebase import TICKS_PER_SECOND, ticks_per_frame
 
@@ -83,6 +83,11 @@ def test_word_the_detector_missed_is_protected() -> None:
 def test_stretched_word_does_not_block_a_cut() -> None:
     assert spoken_regions([word(2.8, 5)], [(0, 3)]) == [(0, 3)]
     assert len(cuts(scene(10, [(0, 3), (7, 10)]), [word(2.8, 5)])) == 1
+
+
+def test_refined_words_follow_the_speech() -> None:
+    words = refine_words([word(2.8, 5), word(5.9, 7.2), word(20, 20.3)], [(0, 3), (7, 10)])
+    assert [(w.start, w.end) for w in words] == [(2.8, 3), (7, 7.2), (20, 20.3)]
 
 
 def test_constant_background_means_no_cuts() -> None:

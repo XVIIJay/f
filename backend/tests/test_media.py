@@ -141,17 +141,26 @@ def test_hdr_rotation_and_no_audio(tmp_path: Path) -> None:
     assert (q.color_transfer, q.color_space, q.hdr) == ("bt709", "bt709", None)
 
 
+def probe_size(image: Path) -> tuple[int, int]:
+    cmd = ["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0"]
+    w, h = subprocess.check_output([*cmd, str(image)], text=True).strip().split(",")
+    return int(w), int(h)
+
+
 def test_proxy_matches_the_grid(tmp_path: Path) -> None:
-    src = make_video(tmp_path / "src.mp4", NTSC, 12)
+    src = make_video(tmp_path / "src.mp4", NTSC, 100)
     p, _ = probe(src)
     seen: list[float] = []
     layout = proxy.make_proxy(src, p, tmp_path / "proxy.mp4", tmp_path / "sprite.jpg", seen.append)
+    assert 0 < min(seen) < 0.8 * p.duration_seconds, "no progress until the end"
     assert seen[-1] == pytest.approx(p.duration_seconds)
-    assert frame_numbers(read_frames(tmp_path / "proxy.mp4")) == list(range(360))
-    assert (tmp_path / "sprite.jpg").stat().st_size > 0 and layout["intervalSeconds"] == 1.0
+    assert frame_numbers(read_frames(tmp_path / "proxy.mp4")) == list(range(3000))
+    assert layout["intervalSeconds"] == pytest.approx(1.001)
+    size = probe_size(tmp_path / "sprite.jpg")
+    assert size == (10 * layout["tileWidth"], 10 * layout["tileHeight"])
     pcm = proxy.decode_pcm(proxy.extract_audio(src, p, tmp_path)[0], tmp_path / "a.pcm")
     peaks = proxy.waveform_peaks(pcm)
-    assert len(peaks) == pytest.approx(1201, abs=2) and peaks[2] > 90 and peaks[50] == 0
+    assert len(peaks) == pytest.approx(10010, abs=2) and peaks[2] > 90 and peaks[50] == 0
 
 
 def test_editing_one_cut_only_changes_nearby_chunks(tmp_path: Path) -> None:

@@ -13,12 +13,12 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body className="font-sans antialiased">
-        <header className="mx-auto max-w-6xl px-5 pt-6">
+        <header className="px-5 pt-4">
           <Link href="/" className="font-display text-2xl font-bold tracking-tight">
             Offcut
           </Link>
         </header>
-        <main className="mx-auto max-w-6xl px-5 pt-8 pb-24">{children}</main>
+        <main className="px-5 pt-4 pb-8">{children}</main>
       </body>
     </html>
   );

@@ -27,6 +27,9 @@ body {
   .btn {
     @apply inline-flex cursor-pointer items-center justify-center rounded-md bg-keep px-4 py-2.5 font-medium text-white hover:bg-[#164839] disabled:cursor-default disabled:opacity-50;
   }
+  .tool {
+    @apply inline-flex cursor-pointer items-center justify-center rounded-md border border-line bg-sheet px-2.5 py-1.5 text-sm hover:border-ink disabled:cursor-default disabled:opacity-45 disabled:hover:border-line aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white;
+  }
   .btn-plain {
     @apply inline-flex cursor-pointer items-center justify-center rounded-md border border-ink/25 px-4 py-2.5 font-medium hover:border-ink;
   }

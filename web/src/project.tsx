@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api, clock, megabytes, type Job, type Pacing, type Project, type Source } from "./api";
-import { Result } from "./result";
+import { Editor } from "./editor";
+import { openProject, useEditor } from "./store";
 import { beginUpload, uploads, type Upload } from "./upload";
 
 const STAGES: Record<string, string> = {
@@ -19,6 +20,12 @@ const STAGES: Record<string, string> = {
 };
 const ORDER = Object.keys(STAGES);
 
+const TITLES = {
+  ingest: "Getting your footage ready",
+  edit: "Finding the silence",
+  render: "Exporting your video",
+};
+
 const PACES: { id: Pacing; name: string; detail: string }[] = [
   { id: "relaxed", name: "Relaxed", detail: "Cuts pauses over 1.2 s" },
   { id: "natural", name: "Natural", detail: "Cuts pauses over 0.7 s" },
@@ -28,76 +35,91 @@ const PACES: { id: Pacing; name: string; detail: string }[] = [
 export function ProjectView({ id }: { id: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [error, setError] = useState("");
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [proxy, setProxy] = useState(0);
+  const openId = useEditor((s) => s.projectId);
 
-  const load = useCallback(
-    () => api<Project>(`/projects/${id}`).then(setProject, (e: Error) => setError(e.message)),
-    [id],
-  );
+  const load = useCallback(async () => {
+    try {
+      const next = await api<Project>(`/projects/${id}`);
+      const editor = useEditor.getState();
+      // Another tab, or a finished AI pass, may have moved the project to a different version.
+      if (next.headEdlId && !editor.pending) {
+        if (editor.projectId !== id || editor.headId !== next.headEdlId) await openProject(next);
+        else useEditor.setState({ versions: next.edls });
+      }
+      setProject(next);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [id]);
   useEffect(() => void load(), [load]);
 
-  if (error) return <p role="alert" className="text-off">{error}</p>;
-  if (!project) return <p className="text-soft">Loading project</p>;
+  if (!project)
+    return error ? (
+      <div className="flex items-center gap-4">
+        <p role="alert" className="text-off">{error}</p>
+        <button type="button" className="tool" onClick={() => void load()}>
+          Try again
+        </button>
+      </div>
+    ) : (
+      <p className="text-soft">Loading project</p>
+    );
 
   const source = project.sources[0];
   const running = project.jobs.filter((j) => j.status === "running");
   const lastEdit = project.jobs.find((j) => j.kind !== "ingest");
-  const finished = project.edls.filter((e) =>
-    project.jobs.some((j) => j.edlId === e.id && j.status === "succeeded"),
-  );
-  const current = finished.find((e) => e.id === chosen) ?? finished[0];
+  const editing = source?.status === "ready" && project.headEdlId && openId === id;
+  const ingesting = running.some((j) => j.kind === "ingest");
 
+  const jobs = running.map((job) => (
+    <JobProgress
+      key={job.id}
+      job={job}
+      quiet={job.kind === "ingest" && source?.status === "ready"}
+      onProxy={setProxy}
+      onChange={load}
+    />
+  ));
+  // A failed refresh must not take the open editor away.
+  const stale = error && <Problem title="The project could not be refreshed" detail={error} />;
+  const failure = lastEdit?.status === "failed" && (
+    <Problem title="The last job did not finish" detail={lastEdit.error} />
+  );
+
+  if (editing)
+    return (
+      <div className="space-y-4">
+        {jobs}
+        {stale}
+        {failure}
+        <Editor
+          key={project.id}
+          project={project}
+          source={source}
+          proxyProgress={ingesting ? proxy : null}
+          reload={load}
+        />
+      </div>
+    );
   return (
-    <div className="space-y-10">
+    <div className="mx-auto max-w-6xl space-y-8 pt-4">
       <div>
         <h1 className="font-display text-3xl font-bold tracking-tight break-words">
           {project.name}
         </h1>
         {source && <SourceFacts source={source} />}
       </div>
-
       {source?.status === "uploading" && <UploadPanel source={source} onDone={load} />}
       {source?.status === "failed" && (
         <Problem title="This file could not be processed" detail={source.error} />
       )}
-      {running.map((job) => (
-        <JobProgress
-          key={job.id}
-          job={job}
-          background={job.kind === "ingest" && source?.status === "ready"}
-          onChange={load}
-        />
-      ))}
-      {lastEdit?.status === "failed" && (
-        <Problem title="The last edit did not finish" detail={lastEdit.error} />
-      )}
-      {source && current && (
-        <>
-          {finished.length > 1 && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Versions">
-              {finished.map((e) => (
-                <button
-                  key={e.id}
-                  type="button"
-                  aria-pressed={e.id === current.id}
-                  onClick={() => setChosen(e.id)}
-                  className="cursor-pointer rounded-md border border-line px-3 py-1.5 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
-                >
-                  Version {e.version}, {e.brief.pacing}
-                </button>
-              ))}
-            </div>
-          )}
-          <Result
-            key={current.id}
-            edlId={current.id}
-            sourceId={source.id}
-            previewPending={running.some((j) => j.kind === "ingest")}
-          />
-        </>
-      )}
+      {jobs}
+      {stale}
+      {failure}
       {source?.status === "ready" && !running.some((j) => j.kind !== "ingest") && (
-        <EditForm project={project} source={source} again={finished.length > 0} onStart={load} />
+        <EditForm project={project} source={source} onStart={load} />
       )}
     </div>
   );
@@ -216,8 +238,14 @@ function UploadProgress({ upload, total }: { upload: Upload; total: number }) {
   );
 }
 
-function JobProgress(props: { job: Job; background: boolean; onChange: () => void }) {
-  const { job: initial, background, onChange } = props;
+function JobProgress(props: {
+  job: Job;
+  /** The footage is usable already, so only the editor's preview area mentions this job. */
+  quiet: boolean;
+  onProxy: (fraction: number) => void;
+  onChange: () => void;
+}) {
+  const { job: initial, quiet, onProxy, onChange } = props;
   const [job, setJob] = useState(initial);
   const analysed = job.stages.transcript === 1;
   useEffect(() => {
@@ -240,23 +268,17 @@ function JobProgress(props: { job: Job; background: boolean; onChange: () => voi
     return () => clearTimeout(timer);
   }, [analysed, onChange]);
 
+  const proxy = job.kind === "ingest" ? (job.stages.proxy ?? 0) : null;
+  useEffect(() => {
+    if (proxy !== null) onProxy(proxy);
+  }, [proxy, onProxy]);
+
   const names = ORDER.filter((n) => n in job.stages);
-  if (background) {
-    const value = job.stages.proxy ?? 0;
-    return (
-      <div className="rounded-xl bg-sheet px-6 py-4">
-        <p className="mb-2 flex justify-between gap-3 text-sm">
-          <span>You can edit now. A preview copy of the original is still being made.</span>
-          <span className="text-soft">{Math.floor(value * 100)}%</span>
-        </p>
-        <Bar value={value} label={STAGES.proxy!} />
-      </div>
-    );
-  }
+  if (quiet) return null;
   return (
     <section className="rounded-xl bg-sheet p-6" aria-live="polite">
       <h2 className="font-display text-xl font-semibold">
-        {job.kind === "ingest" ? "Getting your footage ready" : "Making your edit"}
+        {TITLES[job.kind]}
       </h2>
       <ul className="mt-4 grid gap-4 sm:grid-cols-2">
         {names.map((n) => {
@@ -281,7 +303,6 @@ function JobProgress(props: { job: Job; background: boolean; onChange: () => voi
 function EditForm(props: {
   project: Project;
   source: Source;
-  again: boolean;
   onStart: () => void;
 }) {
   const [pacing, setPacing] = useState<Pacing>("natural");
@@ -305,7 +326,7 @@ function EditForm(props: {
     <form onSubmit={submit} className="rounded-xl bg-sheet p-6">
       <fieldset>
         <legend className="font-display text-xl font-semibold">
-          {props.again ? "Try another pace" : "How tight should the edit be?"}
+          How tight should the edit be?
         </legend>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {PACES.map((p) => (

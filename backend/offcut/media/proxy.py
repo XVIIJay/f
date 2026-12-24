@@ -25,14 +25,16 @@ def make_proxy(
     gop = max(1, round(p.rate / 2))  # half a second, so scrubbing seeks are cheap
     graph = (
         f"[0:{p.video_stream}]{grid_filters(p)},{picture_filters(p, width, height)},split[v][s];"
-        f"[s]fps=1/{interval:.6f}:start_time=0:round=down,scale={SPRITE_WIDTH}:{thumb_height},"
-        f"tile={SPRITE_COLUMNS}x{SPRITE_ROWS}[tiles]"
+        f"[s]fps=1/{interval:.6f}:start_time=0:round=down,scale={SPRITE_WIDTH}:{thumb_height}[t]"
     )
     audio: list[str] = []
     if p.audio_tracks:
         # Browsers play one track. Separate tracks stay available as their own files.
         audio = ["-map", "0:a:0", "-af", "aresample=async=1:first_pts=0", "-ac", "2"]
         audio += ["-ar", str(AUDIO_RATE), "-c:a", "aac", "-b:a", "128k"]
+    # Thumbnails are tiled afterwards. FFmpeg reports no progress until all outputs have begun, and
+    # a tiled sheet only starts when the last thumbnail is in.
+    thumbs = sprite.with_suffix(".yuv")
     run_ffmpeg(
         [
             *input_args(source),
@@ -44,12 +46,17 @@ def make_proxy(
             *audio,
             *("-t", f"{p.duration_seconds:.6f}", "-map_metadata", "-1"),
             *("-movflags", "+faststart", str(proxy)),
-            *("-map", "[tiles]", "-frames:v", "1", "-q:v", "5", "-update", "1", str(sprite)),
+            *("-map", "[t]", "-frames:v", str(SPRITE_COLUMNS * SPRITE_ROWS)),
+            *("-f", "rawvideo", "-pix_fmt", "yuv420p", str(thumbs)),
         ],
         on_progress,
         background=True,
         frame_rate=float(p.rate),
     )
+    raw = ["-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{SPRITE_WIDTH}x{thumb_height}"]
+    tile = ["-vf", f"tile={SPRITE_COLUMNS}x{SPRITE_ROWS}", "-frames:v", "1", "-q:v", "5"]
+    run_ffmpeg([*raw, "-i", str(thumbs), *tile, "-update", "1", str(sprite)])
+    thumbs.unlink()
     return {
         "intervalSeconds": interval,
         "columns": SPRITE_COLUMNS,
@@ -71,6 +78,12 @@ def extract_audio(
     if outputs:
         run_ffmpeg(args, on_progress)
     return outputs
+
+
+def encode_audio_preview(flac: Path, out: Path) -> None:
+    """Small AAC copy of one track for the browser editor."""
+    codec = ["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]
+    run_ffmpeg([*input_args(flac), *codec, str(out)], background=True)
 
 
 def decode_pcm(flac: Path, out: Path) -> np.ndarray:

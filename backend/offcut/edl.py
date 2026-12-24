@@ -92,6 +92,14 @@ class EditOp(Model):
     confidence: float = Field(ge=0, le=1)
     created_by: Literal["ai", "user"]
     locked: bool = False
+    # False keeps the footage. The op stays, so the decision is visible and can be reversed.
+    enabled: bool = True
+
+
+class Marker(Model):
+    id: str = Field(min_length=1, max_length=100)
+    tick: Annotated[int, Field(strict=True, ge=0)]
+    label: str = Field(default="", max_length=200)
 
 
 class EDL(Model):
@@ -101,6 +109,11 @@ class EDL(Model):
     tracks: list[Track] = Field(min_length=1)
     ops: list[EditOp]
     brief: Brief
+    markers: list[Marker] = []
+    # Clip boundaries the user added. They change what can be selected, not what is rendered.
+    splits: list[Annotated[int, Field(strict=True, ge=0)]] = []
+    # Source audio tracks left out of the output mix.
+    muted_audio_tracks: list[int] = []
 
     def dump(self) -> dict[str, Any]:
         return self.model_dump(mode="json", by_alias=True)
@@ -113,6 +126,7 @@ __all__ = [
     "CutParams",
     "EditOp",
     "FrameRate",
+    "Marker",
     "OpType",
     "Source",
     "Track",

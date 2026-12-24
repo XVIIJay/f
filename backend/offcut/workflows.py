@@ -89,7 +89,10 @@ class EditWorkflow:
 
     async def _edit(self, ref: JobRef, request: EditRequest | None, edl_id: str | None) -> None:
         if edl_id is None:
-            edl_id = await _step(act.build_edl, ref, request or EditRequest())
+            request = request or EditRequest()
+            edl_id = await _step(act.build_edl, ref, request)
+            if not request.render:
+                return
         task: RenderTask = await _quick(act.plan_render, ref, edl_id)
         await _quick(act.report_progress, ref, "video", 0.0)
         await asyncio.gather(self._video(ref, task), _step(act.render_audio, ref, task))

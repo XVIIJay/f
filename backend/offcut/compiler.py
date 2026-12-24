@@ -133,8 +133,15 @@ def compile_edl(edl: EDL, available_sources: set[str] | None = None) -> RenderPl
     for op in edl.ops:
         op_issues = _check_op(op, tracks, tpf, end_tick)
         issues.extend(op_issues)
-        if not op_issues:
+        if not op_issues and op.enabled:
             cuts.append(op)
+
+    for name, ticks in (("markers", [m.tick for m in edl.markers]), ("splits", edl.splits)):
+        for tick in ticks:
+            if tick % tpf or tick > end_tick:
+                issues.append(
+                    CompileIssue("FRAME_ALIGNMENT", f"{tick} is not a source frame", path=name)
+                )
 
     cuts.sort(key=lambda o: (o.start_tick, o.end_tick, o.id))
     # Compare with the furthest-reaching cut so far, so nested overlaps are all reported.
@@ -175,7 +182,9 @@ def compile_edl(edl: EDL, available_sources: set[str] | None = None) -> RenderPl
         rate_den=source.frame_rate.den,
         width=source.width,
         height=source.height,
-        audio_tracks=tuple(source.output_audio_tracks),
+        audio_tracks=tuple(
+            t for t in source.output_audio_tracks if t not in edl.muted_audio_tracks
+        ),
         segments=tuple(segments),
         total_frames=out,
     )

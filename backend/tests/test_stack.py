@@ -106,7 +106,7 @@ def test_upload_to_finished_video_and_cached_rerender(server: str, tmp_path: Pat
     project, job = upload(c, video)
     done = wait(c, job["id"])
     assert done["status"] == "succeeded", done
-    body = {"sourceId": job["source"], "pacing": "fast"}
+    body = {"sourceId": job["source"], "pacing": "fast", "render": True}
     edit = wait(c, c.post(f"/projects/{project}/edits", json=body).json()["id"])
     assert edit["status"] == "succeeded", edit
     result = c.get(f"/edls/{edit['edlId']}").json()
@@ -134,10 +134,50 @@ def test_video_without_sound_is_kept_whole(server: str, tmp_path: Path) -> None:
     video = make_video(tmp_path / "a.mp4", Fraction(30), 4, audio=False).read_bytes()
     project, job = upload(c, video)
     assert wait(c, job["id"])["status"] == "succeeded"
-    created = c.post(f"/projects/{project}/edits", json={"sourceId": job["source"]}).json()
+    created = c.post(
+        f"/projects/{project}/edits", json={"sourceId": job["source"], "render": True}
+    ).json()
     edit = wait(c, created["id"])
     assert edit["status"] == "succeeded", edit
     assert c.get(f"/edls/{edit['edlId']}").json()["edl"]["ops"] == []
+
+
+def test_versions_undo_branch_and_locked_recut(server: str, tmp_path: Path) -> None:
+    c = client(server)
+    project, job = upload(c, make_video(tmp_path / "a.mp4", Fraction(30), 6).read_bytes())
+    assert wait(c, job["id"])["status"] == "succeeded"
+    body = {"sourceId": job["source"], "pacing": "fast"}
+    first = wait(c, c.post(f"/projects/{project}/edits", json=body).json()["id"])["edlId"]
+    before = c.get(f"/edls/{first}").json()
+    assert before["renders"] == []  # editing does not wait for a render
+    op = {**before["edl"]["ops"][2], "enabled": False}
+    change = {"label": "Kept a pause", "ops": [{"action": "put", "id": op["id"], "op": op}]}
+    second = c.patch(f"/edls/{first}/ops", json=change).json()
+    assert second["edl"]["version"] == 2
+    assert c.patch(f"/edls/{first}/ops", json=change).status_code == 409  # no longer open
+
+    # Undo, then a different change: the first line of work survives beside it.
+    assert c.post(f"/projects/{project}/head", json={"edlId": first}).status_code == 200
+    third = c.patch(f"/edls/{first}/ops", json={"label": "Mute", "mutedAudioTracks": [0]}).json()
+    assert third["edl"]["parentVersion"] == 1
+    branch = c.post(f"/edls/{second['id']}/branch", json={"name": "Shorter"})
+    assert branch.status_code == 201
+    again = c.post(f"/edls/{second['id']}/branch", json={"name": "Shorter"})
+    assert again.status_code == 409
+
+    recut = wait(c, c.post(f"/projects/{project}/edits", json=body).json()["id"])["edlId"]
+    ops = {o["id"]: o for o in c.get(f"/edls/{recut}").json()["edl"]["ops"]}
+    assert ops[op["id"]]["enabled"] is False and ops[op["id"]]["locked"]
+    view = c.get(f"/projects/{project}").json()
+    assert view["headEdlId"] == recut and view["edls"][-1]["branch"] == "Shorter"
+    delta = c.get(f"/edls/{first}/compare/{second['id']}").json()
+    assert len(delta["changed"]) == 1 and delta["secondsAfter"] > delta["secondsBefore"]
+    bad = {"label": "x", "ops": [{"action": "delete", "id": "nope"}]}
+    refused = c.patch(f"/edls/{recut}/ops", json=bad)
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["issues"][0]["code"] == "UNKNOWN_OP"
+    other = client(server)
+    assert other.patch(f"/edls/{recut}/ops", json=change).status_code == 404
 
 
 def test_failures_reach_the_user_with_a_reason(server: str, tmp_path: Path) -> None:

@@ -90,7 +90,11 @@ def main() -> None:
     print("ingest")
     follow(job)
     print("edit")
-    job = call("POST", f"/projects/{project}/edits", json={"sourceId": sid, "pacing": args.pacing})
+    job = call(
+        "POST",
+        f"/projects/{project}/edits",
+        json={"sourceId": sid, "pacing": args.pacing, "render": True},
+    )
     follow(job)
     edl = call("GET", f"/edls/{call('GET', '/jobs/' + job['id'])['edlId']}")
     render = edl["renders"][0]

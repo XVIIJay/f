@@ -16,10 +16,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from temporalio.client import Client
 
-from . import db, storage
+from . import db, storage, versions
 from .activities import transcriber
+from .analysis.silence import refine_words
+from .analysis.transcribe import Transcript
 from .compiler import CompileError, compile_edl, parse_edl
 from .config import settings
+from .edits import EdlPatch, apply_patch, diff
 from .types import GENERAL_QUEUE, EditRequest, JobRef
 
 PART_SIZE = 16 * 1024**2
@@ -106,9 +109,10 @@ def get_project(project_id: UUID, ws: Workspace) -> dict[str, Any]:
             "SELECT * FROM jobs WHERE project_id = %s ORDER BY created_at DESC LIMIT 50",
             (project_id,),
         ).fetchall()
-        edls = conn.execute(
-            "SELECT id, version, created_at, document->'brief' AS brief FROM edls "
-            "WHERE project_id = %s ORDER BY version DESC",
+        history = conn.execute(
+            "SELECT e.id, e.version, e.parent_id, e.label, e.author, e.branch, e.created_at, "
+            "EXISTS (SELECT 1 FROM renders r WHERE r.edl_id = e.id AND r.status = 'succeeded') "
+            "AS rendered FROM edls e WHERE project_id = %s ORDER BY version",
             (project_id,),
         ).fetchall()
     return {
@@ -116,14 +120,19 @@ def get_project(project_id: UUID, ws: Workspace) -> dict[str, Any]:
         "name": project["name"],
         "sources": [_source_view(s) for s in sources],
         "jobs": [_job_view(j) for j in jobs],
+        "headEdlId": project["head_edl_id"],
         "edls": [
             {
                 "id": e["id"],
                 "version": e["version"],
+                "parentId": e["parent_id"],
+                "label": e["label"],
+                "author": e["author"],
+                "branch": e["branch"],
+                "rendered": e["rendered"],
                 "createdAt": e["created_at"],
-                "brief": e["brief"],
             }
-            for e in edls
+            for e in history
         ],
     }
 
@@ -263,10 +272,18 @@ def source_transcript(source_id: UUID, ws: Workspace) -> dict[str, Any]:
             source["sha256"],
             transcriber().version,
         )
+        heard = db.one(
+            conn,
+            "SELECT result->'speech' AS speech FROM analyses WHERE source_sha256 = %s "
+            "AND analyser = 'audio' ORDER BY created_at DESC LIMIT 1",
+            source["sha256"],
+        )
     if row is None:
         raise HTTPException(404, "there is no transcript yet")
-    result: dict[str, Any] = row["result"]
-    return result
+    transcript = Transcript.model_validate(row["result"])
+    speech = [(s, e) for s, e in heard["speech"]] if heard else []
+    transcript.words = refine_words(transcript.words, speech)
+    return transcript.model_dump()
 
 
 # --- edits and renders ----------------------------------------------------------------------
@@ -275,12 +292,14 @@ def source_transcript(source_id: UUID, ws: Workspace) -> dict[str, Any]:
 class NewEdit(Body):
     source_id: UUID
     pacing: Literal["relaxed", "natural", "fast"] = "natural"
+    render: bool = False
 
 
 @app.post("/projects/{project_id}/edits", status_code=202)
 def create_edit(project_id: UUID, body: NewEdit, ws: Workspace, request: Request) -> dict[str, Any]:
-    """Remove silence from a source and render the result."""
+    """Remove silence. Builds on the open version and keeps every op the user locked."""
     with db.workspace(ws) as conn:
+        project = _find(conn, "projects", project_id)
         source = _find(conn, "sources", body.source_id)
         if source["project_id"] != project_id:
             raise HTTPException(404, "source not found")
@@ -288,7 +307,9 @@ def create_edit(project_id: UUID, body: NewEdit, ws: Workspace, request: Request
             raise HTTPException(409, f"the source is not ready (status: {source['status']})")
         job = _new_job(conn, ws, project_id, "edit", body.source_id)
     ref = JobRef(ws, str(job["id"]), str(body.source_id))
-    _start(request, ws, job, "EditWorkflow", [ref, EditRequest(body.pacing), None])
+    head = project["head_edl_id"]
+    edit = EditRequest(body.pacing, str(head) if head else None, body.render)
+    _start(request, ws, job, "EditWorkflow", [ref, edit, None])
     return _job_view(job)
 
 
@@ -320,6 +341,95 @@ def get_edl(edl_id: UUID, ws: Workspace) -> dict[str, Any]:
             for r in renders
         ],
     }
+
+
+def _lock_project(conn: db.Conn, project_id: UUID) -> dict[str, Any]:
+    row = db.one(conn, "SELECT * FROM projects WHERE id = %s FOR UPDATE", project_id)
+    if row is None:
+        raise HTTPException(404, "project not found")
+    return row
+
+
+@app.patch("/edls/{edl_id}/ops", status_code=201)
+def change_ops(edl_id: UUID, body: EdlPatch, ws: Workspace) -> dict[str, Any]:
+    """Apply a user's changes as a new version. The given version must be the open one."""
+    with db.workspace(ws) as conn:
+        parent = _find(conn, "edls", edl_id)
+        project = _lock_project(conn, parent["project_id"])
+        if project["head_edl_id"] != edl_id:
+            raise HTTPException(409, "this project was changed somewhere else; reload to continue")
+        try:
+            edl = apply_patch(
+                parse_edl(parent["document"]), body, versions.next_version(conn, project["id"])
+            )
+        except CompileError as exc:
+            raise HTTPException(422, {"message": str(exc), "issues": exc.as_dicts()}) from exc
+        saved = versions.save(
+            conn, ws, project["id"], edl, parent=parent, label=body.label, author="user"
+        )
+    return {"id": saved["id"], "projectId": project["id"], "edl": saved["document"]}
+
+
+class NewBranch(Body):
+    name: str = Field(min_length=1, max_length=60)
+
+
+@app.post("/edls/{edl_id}/branch", status_code=201)
+def create_branch(edl_id: UUID, body: NewBranch, ws: Workspace) -> dict[str, Any]:
+    """Copy any version to the start of a named branch and open it."""
+    with db.workspace(ws) as conn:
+        parent = _find(conn, "edls", edl_id)
+        project = _lock_project(conn, parent["project_id"])
+        if db.one(
+            conn,
+            "SELECT 1 AS x FROM edls WHERE project_id = %s AND branch = %s LIMIT 1",
+            project["id"],
+            body.name,
+        ):
+            raise HTTPException(409, f"there is already a branch called {body.name}")
+        base = parse_edl(parent["document"])
+        edl = base.model_copy(
+            update={
+                "version": versions.next_version(conn, project["id"]),
+                "parent_version": base.version,
+            }
+        )
+        saved = versions.save(
+            conn,
+            ws,
+            project["id"],
+            edl,
+            parent=parent,
+            label=f"Started from version {base.version}",
+            author="user",
+            branch=body.name,
+        )
+    return {"id": saved["id"], "projectId": project["id"], "edl": saved["document"]}
+
+
+class NewHead(Body):
+    edl_id: UUID
+
+
+@app.post("/projects/{project_id}/head")
+def open_version(project_id: UUID, body: NewHead, ws: Workspace) -> dict[str, Any]:
+    """Open an existing version: undo, redo and restore. Nothing is deleted."""
+    with db.workspace(ws) as conn:
+        _lock_project(conn, project_id)
+        row = _find(conn, "edls", body.edl_id)
+        if row["project_id"] != project_id:
+            raise HTTPException(404, "edl not found")
+        versions.set_head(conn, project_id, body.edl_id)
+    return {"headEdlId": body.edl_id}
+
+
+@app.get("/edls/{edl_id}/compare/{other_id}")
+def compare(edl_id: UUID, other_id: UUID, ws: Workspace) -> dict[str, Any]:
+    with db.workspace(ws) as conn:
+        a, b = (_find(conn, "edls", i) for i in (edl_id, other_id))
+    if a["project_id"] != b["project_id"]:
+        raise HTTPException(409, "these versions belong to different projects")
+    return diff(parse_edl(a["document"]), parse_edl(b["document"]))
 
 
 @app.post("/edls/{edl_id}/render", status_code=202)

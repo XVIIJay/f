@@ -20,6 +20,8 @@ class JobRef:
 @dataclass
 class EditRequest:
     pacing: str = "natural"
+    base_edl_id: str | None = None  # version to build on; its locked ops are kept
+    render: bool = False  # also render the finished video
 
 
 @dataclass
