@@ -50,6 +50,8 @@ type Editor = {
   picking: ((x: number, y: number) => void) | null;
   range: { in: number | null; out: number | null };
   showRemoved: boolean;
+  /** Counts the versions that were opened, so the picture can go to a place that is in them. */
+  opened: number;
   original: boolean;
 };
 
@@ -68,6 +70,7 @@ export const useEditor = create<Editor>(() => ({
   picking: null,
   range: { in: null, out: null },
   showRemoved: false,
+  opened: 0,
   original: false,
 }));
 
@@ -93,10 +96,12 @@ export async function openProject(project: Project) {
   const view = await api<EdlView>(`/edls/${project.headEdlId}`);
   if (mine !== epoch) return;
   const same = get().projectId === project.id;
+  if (get().headId !== view.id) set({ redo: [] });
   set({
     projectId: project.id,
     edl: view.edl,
     headId: view.id,
+    opened: get().opened + 1,
     versions: project.edls,
     pending: 0,
     draft: null,
@@ -188,10 +193,17 @@ async function moveHead(edlId: string) {
   set({ headId: edlId, edl: view.edl, draft: null, selection: null });
 }
 
+/** The version before this one. The start of a branch is not a change that can be undone. */
+export function previous(versions: Version[], headId: string): string | null {
+  const now = versions.find((v) => v.id === headId);
+  const parent = versions.find((v) => v.id === now?.parentId);
+  return parent && parent.branch === now!.branch ? parent.id : null;
+}
+
 export function undo() {
   void enqueue(async () => {
     const { headId, versions, redo } = get();
-    const parent = versions.find((v) => v.id === headId)?.parentId;
+    const parent = previous(versions, headId);
     if (!parent) return;
     await moveHead(parent);
     set({ redo: [...redo, headId] });
@@ -210,7 +222,7 @@ export function redo() {
 export function openVersion(id: string) {
   void enqueue(async () => {
     await moveHead(id);
-    set({ redo: [] });
+    set({ redo: [], opened: get().opened + 1 });
   });
 }
 

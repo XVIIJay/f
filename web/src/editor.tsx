@@ -22,15 +22,16 @@ import {
 import type { Pane } from "./player/look.ts";
 import type { Kind } from "./edit/kinds.ts";
 import { panes, recorded, shiftSubject } from "./edit/framing.ts";
-import { compile } from "./edit/plan.ts";
+import { compile, isKept } from "./edit/plan.ts";
 import { AskPanel } from "./ask";
 import { EditsPanel } from "./edits";
 import { ExportMenu } from "./export";
+import { useMenu } from "./fields";
 import { FramePanel } from "./frame";
 import { LibraryPanel } from "./library";
 import { HistoryPanel, TranscriptPanel } from "./panels";
 import { Player } from "./player/player.ts";
-import { commit, geometry, previewOp, putOp, redo, removeOps, saved, undo, useEditor } from "./store";
+import { commit, geometry, previewOp, previous, putOp, redo, removeOps, saved, undo, useEditor } from "./store";
 import { ShortsPanel } from "./shorts";
 import { CaptionsPanel } from "./style";
 import { Timeline } from "./timeline";
@@ -66,6 +67,7 @@ export function Editor(props: {
   const { tpf, fps, total } = useMemo(() => geometry(edl), [edl]);
   const picking = useEditor((s) => s.picking);
   const openOp = useEditor((s) => s.openOp);
+  const opened = useEditor((s) => s.opened);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<Player | null>(null);
@@ -165,6 +167,13 @@ export function Editor(props: {
       voice,
     );
   }, [plan, shown.assets, original, muted, tracks, voice, proxyReady]);
+
+  // Something just opened starts with a picture that is in it.
+  useEffect(() => {
+    const p = player.current;
+    const { frame } = useEditor.getState().playhead;
+    if (p && opened && (!frame || !isKept(compile(useEditor.getState().edl).segments, frame))) p.showOut(0);
+  }, [opened, proxyReady]);
 
   /** The shot under the playhead and the part of it that follows the subject. */
   const drag = useRef<{
@@ -357,7 +366,7 @@ export function Editor(props: {
     }
   };
 
-  const canUndo = Boolean(versions.find((v) => v.id === headId)?.parentId);
+  const canUndo = Boolean(previous(versions, headId));
   const message = problem || error;
   return (
     <div className="space-y-4">
@@ -502,7 +511,7 @@ export function Editor(props: {
                 role="tab"
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
-                className="-mb-px cursor-pointer border-b-2 border-transparent px-2.5 py-2 text-soft aria-selected:border-keep aria-selected:font-medium aria-selected:text-ink"
+                className="-mb-px cursor-pointer border-b-2 border-transparent px-1.5 py-2 text-soft aria-selected:border-keep aria-selected:font-medium aria-selected:text-ink"
               >
                 {t}
               </button>
@@ -545,7 +554,7 @@ export function Editor(props: {
 
 /** Subtitle files and the credits that music and sounds need. */
 function Files({ headId, pending }: { headId: string; pending: number }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, box } = useMenu();
   const [credits, setCredits] = useState<Licences | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -560,7 +569,7 @@ function Files({ headId, pending }: { headId: string; pending: number }) {
     };
   }, [open, headId, pending]);
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <button type="button" className="tool" aria-expanded={open} onClick={() => setOpen(!open)}>
         Subtitles and credits
       </button>

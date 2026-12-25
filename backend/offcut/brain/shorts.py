@@ -336,7 +336,7 @@ def _variants(w: _Window, measure: _Measure, longest: float) -> list[Variant]:
         t = max(tight, key=lambda x: x.marks.total)
         result.append(
             Variant(
-                name="Shorter", detail=f"Only the strongest {t.seconds:.0f} seconds of it.",
+                name="Shorter", detail="Only the strongest part of it.",
                 first=t.first, last=t.last, preset="boxed", seconds=round(t.seconds, 1),
             )
         )  # fmt: skip

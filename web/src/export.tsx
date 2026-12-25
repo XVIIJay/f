@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, megabytes, type EdlView, type Fidelity, type Job } from "./api";
 import { SHAPES } from "./edit/framing.ts";
 import type { Aspect } from "./edit/model.ts";
-import { Choice, Tick } from "./fields";
+import { Choice, Tick, useMenu } from "./fields";
 import { saved, useEditor } from "./store";
 
 const CODECS = {
@@ -23,7 +23,7 @@ export function ExportMenu(props: {
 }) {
   const { headId, pending, working, reload } = props;
   const own = useEditor((s) => s.edl.aspect) ?? "source";
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, box } = useMenu();
   const [view, setView] = useState<EdlView | null>(null);
   const [codec, setCodec] = useState("h264");
   const [shapes, setShapes] = useState<Aspect[] | null>(null);
@@ -57,7 +57,7 @@ export function ExportMenu(props: {
   const renders = view?.renders?.filter((r) => r.downloadUrl) ?? [];
 
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <button type="button" className="btn py-2!" aria-expanded={open} onClick={() => setOpen(!open)}>
         {working ? "Working" : renders.length ? "Download" : "Export"}
       </button>
@@ -121,7 +121,7 @@ export function ExportMenu(props: {
 }
 
 const WORDS: Record<string, string> = {
-  editable: "Editable", approximated: "Close", baked: "Finished clip", "left out": "Left out",
+  editable: "Editable", approximated: "Approximate", baked: "Finished clip", "left out": "Left out",
 }; // prettier-ignore
 
 function Project(props: { view: EdlView | null; working: Job | undefined; onStart: (media: boolean) => void }) {
@@ -172,11 +172,17 @@ function Project(props: { view: EdlView | null; working: Job | undefined; onStar
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.name} title={r.detail} className="border-t border-line align-top">
+              <tr key={r.name} className="border-t border-line align-top">
                 <td className="py-1 pr-2">
                   {r.name} <span className="text-soft">{r.count}</span>
+                  {[r.premiere, r.resolve, r.otio].some((x) => x !== "editable") && (
+                    <span className="block text-soft">{r.detail}</span>
+                  )}
                 </td>
-                <td className="py-1 pr-2">{WORDS[r.premiere]}</td>
+                <td className="py-1 pr-2">
+                  {WORDS[r.premiere]}
+                  {r.resolve !== r.premiere && `, ${WORDS[r.resolve]}`}
+                </td>
                 <td className={`py-1 ${r.otio === "left out" ? "text-off" : ""}`}>{WORDS[r.otio]}</td>
               </tr>
             ))}

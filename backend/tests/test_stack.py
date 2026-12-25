@@ -462,3 +462,98 @@ def test_other_formats_pass_the_same_checks(
     for tag in ("color_space", "color_primaries", "color_transfer"):
         assert streams["video"][tag] == "bt709"
     assert streams["audio"]["codec_name"] == ("pcm_s24le" if codec == "prores" else "aac")
+
+
+def said(source: str, words: list[Any]) -> None:
+    """Replace what was heard, since the test video has tones and no speech."""
+    import psycopg
+    from psycopg.types.json import Jsonb
+
+    with psycopg.connect(os.environ["OFFCUT_DATABASE_OWNER_URL"]) as conn:
+        changed = conn.execute(
+            "UPDATE analyses a SET result = %s FROM sources s WHERE s.id = %s "
+            "AND a.source_sha256 = s.sha256 AND a.workspace_id = s.workspace_id "
+            "AND a.analyser = 'transcript'",
+            (Jsonb({"language": "en", "words": [w.model_dump() for w in words]}), source),
+        )
+        assert changed.rowcount == 1
+        conn.execute(  # made from the old words, if they were made at all
+            "DELETE FROM moments m USING sources s WHERE s.id = %s "
+            "AND m.source_sha256 = s.sha256 AND m.workspace_id = s.workspace_id",
+            (source,),
+        )
+
+
+def test_a_short_is_found_opened_and_leaves_the_long_video_alone(
+    server: str, tmp_path: Path
+) -> None:
+    from .test_shorts import talk
+
+    c = client(server)
+    project, job = upload(c, make_video(tmp_path / "in.mp4", Fraction(30), 163).read_bytes())
+    assert wait(c, job["id"])["status"] == "succeeded"
+    source = job["source"]
+    said(source, talk().words)
+    assert c.get(f"/projects/{project}/shorts").json() == []
+    find = {"sourceId": source, "longest": 60}
+    assert c.post(f"/projects/{project}/shorts", json=find | {"longest": 7}).status_code == 422
+    done = wait(c, c.post(f"/projects/{project}/shorts", json=find).json()["id"])
+    assert done["status"] == "succeeded", done["error"]
+    found = c.get(f"/projects/{project}/shorts").json()
+    assert found and [x["score"] for x in found] == sorted(x["score"] for x in found)[::-1]
+    assert c.get(f"/projects/{project}").json()["headEdlId"] is None  # looking changes nothing
+
+    best = found[0]
+    path = f"/shorts/{best['id']}/open"
+    assert c.post(path, json={"variant": 9}).status_code in (404, 422)
+    assert client(server).post(path, json={"variant": 0}).status_code == 404  # someone else
+    made = wait(c, c.post(path, json={"variant": 0}).json()["id"])
+    assert made["status"] == "succeeded", made["error"]
+    view = c.get(f"/projects/{project}").json()
+    short = next(v for v in view["edls"] if v["id"] == made["edlId"])
+    assert view["headEdlId"] == made["edlId"] and short["branch"].startswith("Short: ")
+    saved = c.get(f"/edls/{made['edlId']}").json()["edl"]
+    assert saved["aspect"] == "9:16"
+    kinds = {o["type"] for o in saved["ops"]}
+    assert {"cut", "caption", "reframe"} <= kinds
+    render = wait(c, c.post(f"/edls/{made['edlId']}/render", json={}).json()["id"])
+    assert render["status"] == "succeeded", render["error"]
+    report = c.get(f"/edls/{made['edlId']}").json()["renders"][0]["report"]
+    assert report["ok"] and abs(report["expectedSeconds"] - best["variants"][0]["seconds"]) < 2
+
+
+def test_a_project_for_other_editors_holds_everything_it_names(server: str, tmp_path: Path) -> None:
+    import io
+    import zipfile
+    from urllib.parse import unquote
+    from xml.etree import ElementTree
+
+    c = client(server)
+    project, job = upload(c, make_video(tmp_path / "in.mp4", Fraction(30), 12).read_bytes())
+    assert wait(c, job["id"])["status"] == "succeeded"
+    _, applied = plan_and_run(
+        c, project, job["source"], "Remove pauses, add zooms, sounds and music"
+    )
+    edit = f"/edls/{applied['id']}"
+    rows = c.get(f"{edit}/fidelity").json()
+    assert rows and all(
+        r[x] in ("editable", "approximated", "baked", "left out")
+        for r in rows
+        for x in ("premiere", "resolve", "otio")
+    )
+    assert client(server).get(f"{edit}/fidelity").status_code == 404
+    for media in (True, False):
+        done = wait(c, c.post(f"{edit}/export", json={"media": media}).json()["id"])
+        assert done["status"] == "succeeded", done["error"]
+        made = next(x for x in c.get(edit).json()["exports"] if x["media"] is media)
+        assert made["report"]["ok"] and made["report"]["checks"]
+        with zipfile.ZipFile(io.BytesIO(httpx.get(made["downloadUrl"]).content)) as z:
+            assert z.testzip() is None
+            names = z.namelist()
+            assert {".xml", ".fcpxml", ".otio"} <= {Path(n).suffix for n in names}
+            assert any(n.endswith("a.mp4") for n in names) is media
+            xml = next(n for n in names if n.endswith(".xml"))
+            tree = ElementTree.fromstring(z.read(xml))
+            held = {Path(n).name for n in names}
+            linked = {unquote(u.text or "").rsplit("/", 1)[-1] for u in tree.iter("pathurl")}
+            assert linked and linked - held <= (set() if media else {"a.mp4"})

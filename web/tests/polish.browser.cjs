@@ -82,6 +82,7 @@ function beep() {
   await page.waitForSelector("canvas[data-out]", { timeout: 20000 });
 
   // One request fills every kind; a kind can be left out before running
+  await page.waitForLoadState("networkidle"); // earlier plans are on the page now
   const cards = await page.locator("article").count();
   await box.fill("An energetic YouTube video with pop captions and playful music");
   await box.press("Enter");

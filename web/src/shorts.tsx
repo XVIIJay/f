@@ -56,7 +56,9 @@ export function ShortsPanel(props: {
   const newest = new Map(versions.map((v) => [v.branch, v]));
   const made = [...newest.values()].filter((v) => isShort(v.branch));
   const here = versions.find((v) => v.id === headId);
-  const long = versions.filter((v) => !isShort(v.branch)).at(-1);
+  // The version this Short was made from, even if newer ones were undone.
+  let long = here;
+  while (long && isShort(long.branch)) long = versions.find((v) => v.id === long!.parentId);
   const blocked = busy || Boolean(running);
 
   return (

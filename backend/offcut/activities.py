@@ -11,6 +11,7 @@ import itertools
 import logging
 import subprocess
 import tempfile
+import textwrap
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -779,7 +780,7 @@ def make_short(st: Stage, request: ShortRequest) -> str:
                 "SELECT DISTINCT branch FROM edls WHERE project_id = %s", (project["id"],)
             )
         }
-        stem = f"Short: {candidate.title}"[:52].rstrip()
+        stem = textwrap.shorten(f"Short: {candidate.title}", 56, placeholder="…")
         names = (stem if n == 1 else f"{stem} ({n})" for n in itertools.count(1))
         branch = next(n for n in names if n not in branches)
         changes: dict[str, Any] = {
