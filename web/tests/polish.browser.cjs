@@ -148,6 +148,31 @@ function beep() {
   assert.ok(differs(plain, await pixels()) > 1, "the preview did not change");
   step("effects: seen in the preview, and a circle that follows");
 
+  // Big words and a light on one place
+  const quiet = await pixels();
+  await page.getByLabel("Effect to add").selectOption("bigText");
+  await button("Add an effect").click();
+  await page.getByLabel("Big words", { exact: true }).fill("So cool");
+  await page.getByLabel("Big words", { exact: true }).press("Enter");
+  await page.getByLabel("Design").selectOption("frost");
+  await page.getByLabel("Arrives").selectOption("letters");
+  now = await head();
+  const big = on(now.edl, "effect").find((o) => o.params.kind === "bigText");
+  assert.deepEqual(
+    [big.params.text, big.params.design, big.params.enter], ["So cool", "frost", "letters"],
+  ); // prettier-ignore
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => document.activeElement.blur());
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Shift+ArrowRight");
+  await page.waitForTimeout(500);
+  assert.ok(differs(quiet, await pixels()) > 5, "the big words are not in the preview");
+  await page.getByLabel("Effect to add").selectOption("spotlight");
+  await button("Add an effect").click();
+  await slide("Darkness", 1);
+  now = await head();
+  assert.equal(on(now.edl, "effect").find((o) => o.params.kind === "spotlight").params.strength, 1);
+  step("effects: big words in a chosen design, and a spotlight");
+
   // Speed changes the length
   const length = async () => Number(await page.locator('canvas[role="img"]').getAttribute("data-length"));
   const before = await length();
@@ -170,6 +195,9 @@ function beep() {
   await text.fill("Exactly what I typed");
   await text.press("Enter");
   now = await head();
+  await page.locator("label", { hasText: /^Style/ }).locator("select").selectOption("impact");
+  now = await head();
+  assert.ok(on(now.edl, "caption").some((o) => o.params.look === "impact"));
   const typed = on(now.edl, "caption").find(
     (o) => o.params.words.map((w) => w.text).join(" ") === "Exactly what I typed",
   );

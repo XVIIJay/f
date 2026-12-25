@@ -3,7 +3,8 @@
 
 import { AUDIO_RATE, framesOf, frameToSample, sourceIn, type Asset } from "../edit/model.ts";
 import { isKept, outputFrame, type Plan } from "../edit/plan.ts";
-import { drawCaption, loadFonts } from "./captions.ts";
+import { designFont, shownBig } from "./bigtext.ts";
+import { drawCaption, fontFor, loadFonts, PRESETS, styleOf } from "./captions.ts";
 import { FrameStore, SampleStore } from "./decode.ts";
 import { drawOnTop } from "./drawings.ts";
 import { Shader } from "./gl.ts";
@@ -104,13 +105,21 @@ export class Player {
     const same = out >= 0 && out < this.length && this.toSource(out) === frame;
     this.set({ out: same ? out : this.outOf(frame) });
     for (const id of this.assets.keys()) void this.fetchAsset(id);
-    const text = plan.layers.flatMap((l) =>
-      l.type === "caption" ? l.params.words.map((w: { text: string }) => w.text) : [],
-    );
-    if (text.length)
-      loadFonts(plan.style, text.join(" ")).then(
+    const fonts = new Set<string>();
+    for (const { type, params } of plan.layers) {
+      if (type === "caption") {
+        const own = PRESETS[styleOf(params, plan.style).preset].font;
+        fonts.add(own);
+        const text = params.words.map((w: { text: string }) => w.text).join(" ");
+        for (const sample of text.match(/[\u0250-\uffff]/g) ?? []) fonts.add(fontFor(sample, own));
+      } else if (params.kind === "title") fonts.add(fontFor(params.text, PRESETS.boxed.font));
+      else if (params.kind === "bigText")
+        fonts.add(designFont(shownBig(params.text, params.design), params.design));
+    }
+    if (fonts.size)
+      loadFonts(fonts).then(
         () => this.refresh(),
-        () => this.onProblem?.("A caption font did not load, so captions look different here."),
+        () => this.onProblem?.("A font did not load, so some text looks different here."),
       );
     if (rate) void this.play(rate);
     else this.refresh();
@@ -233,9 +242,9 @@ export class Player {
       g.drawImage(picture, (width - w) / 2, (height - h) / 2, w, h);
     }
     else g.drawImage(this.shader!.canvas, 0, 0);
-    for (const d of look.drawings) drawOnTop(g, d, picture, this.pictures);
+    for (const d of look.drawings) drawOnTop(g, d, picture, this.pictures, this.fps);
     for (const l of here)
-      if (l.type === "caption") drawCaption(g, l.params, out - l.start, plan!.style, width, height);
+      if (l.type === "caption") drawCaption(g, l.params, out - l.start, plan!.style, width, height, this.fps);
     canvas.dataset.frame = String(frame);
     canvas.dataset.out = exact ? String(out) : ""; // empty while a nearby picture stands in
   }

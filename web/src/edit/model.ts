@@ -31,7 +31,8 @@ export type Asset = {
   height: number;
 };
 export type CaptionStyle = {
-  preset: "clean" | "pop" | "karaoke" | "boxed" | "comic" | "minimal";
+  preset: "clean" | "pop" | "karaoke" | "boxed" | "comic" | "minimal"
+    | "word" | "impact" | "neon";
   size: number;
   colour: string;
   accent: string;

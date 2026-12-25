@@ -6,6 +6,8 @@ import { LINES, linePattern, type Look } from "./look.ts";
 const SOFT = 0.011; // blur radius, share of the height
 const BACKDROP = 0.03;
 const BACKDROP_LIGHT = 0.55;
+const SHUTTER = 0.8; // how much of a frame's movement is seen as blur
+const SPOT_DARK = 0.82;
 
 const VERTEX = `#version 300 es
 in vec2 p;
@@ -23,18 +25,28 @@ uniform vec2 size;
 
 // Camera, motion blur and colour split.
 const PLACE = `${HEAD}
-uniform float zoom, turn, smear, split;
+uniform float zoom, turn, smear, split, steps;
 uniform vec2 centre;
-vec3 at(vec2 q) {
-  float c = cos(turn) / zoom, s = sin(turn) / zoom;
+uniform vec3 was;
+vec3 seen(vec2 q, float t) {
+  float now = mix(was.x, zoom, t);
+  float c = cos(turn) / now, s = sin(turn) / now;
   vec2 d = (q - 0.5) * size;
-  return texture(image, centre + vec2(c * d.x - s * d.y, s * d.x + c * d.y) / size).rgb;
+  return texture(image, mix(was.yz, centre, t) + vec2(c * d.x - s * d.y, s * d.x + c * d.y) / size).rgb;
 }
+// A fast move is seen as the average of the way it went.
+float way(float i) { return steps > 0.0 ? 1.0 - ${SHUTTER} * (mod(i, steps) + 0.5) / steps : 1.0; }
 vec3 moved(vec2 q) {
-  if (smear * size.x < 2.0) return at(q);
+  if (smear * size.x < 2.0) {
+    if (steps < 1.0) return seen(q, 1.0);
+    vec3 all = vec3(0);
+    for (float i = 0.0; i < steps; i++) all += seen(q, way(i));
+    return all / steps;
+  }
   vec3 sum = vec3(0);
   for (int i = 0; i < 48; i++)
-    sum += at(vec2(clamp(q.x + smear * ((float(i) + 0.5) / 48.0 - 0.5), 0.0, 1.0), q.y));
+    sum += seen(vec2(clamp(q.x + smear * ((float(i) + 0.5) / 48.0 - 0.5), 0.0, 1.0), q.y),
+      way(float(i)));
   return sum / 48.0;
 }
 void main() {
@@ -66,8 +78,8 @@ void main() {
 
 const FINISH = `${HEAD}
 uniform sampler2D soft;
-uniform float blur, glow, colour, vignette, grain, lines, flash, dim, seed, shape, shown;
-uniform vec3 cover;
+uniform float blur, glow, colour, vignette, grain, lines, flash, dim, seed, shape, shown, tinted, dark;
+uniform vec3 cover, tint, spot;
 uniform float pattern[${LINES}];
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 float noise(vec2 q) {
@@ -82,6 +94,12 @@ void main() {
   if (glow > 0.0) c = min(c + max(dot(s, LUMA) - 0.6, 0.0) * 1.1 * glow, 1.0);
   float y = dot(c, LUMA);
   c = clamp(y + (c - y) * colour, 0.0, 1.0);
+  c = mix(c, tint, tinted);
+  if (dark > 0.0) {
+    float far = length(vec2((uv.x - spot.x) * size.x / size.y / (spot.z * 0.4), (uv.y - spot.y) / (spot.z / 2.0)));
+    c *= 1.0 - smoothstep(0.82, 1.2, far) * ${SPOT_DARK} * dark;
+    c = mix(c, vec3(1), exp(-pow((far - 0.92) / 0.14, 2.0)) * 0.22 * dark);
+  }
   vec2 d = uv - 0.5;
   float r = length(d) * sqrt(2.0);
   c *= 1.0 - smoothstep(0.45, 1.05, r) * 0.75 * vignette;
@@ -266,6 +284,8 @@ export class Shader {
       turn: (look.turn * Math.PI) / 180,
       smear: look.smear,
       split: look.split,
+      was: look.was ?? [look.zoom, look.x, look.y],
+      steps: look.was ? look.steps : 0,
     });
     let soft = placed;
     if (look.blur || look.glow) {
@@ -276,6 +296,7 @@ export class Shader {
       this.pass("blur", [placed.texture], across, { step: [(reach * height) / width, 0] });
       this.pass("blur", [across.texture], soft, { step: [0, reach] });
     }
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
     const [shape, shown, colour] = look.reveal ?? ["", 1, "#000000"];
     this.pass("finish", [placed.texture, soft.texture], null, {
       size,
@@ -291,7 +312,11 @@ export class Shader {
       pattern: linePattern(look.lines ? look.seed : 0),
       shape: shape === "circle" ? 1 : shape === "wipe" ? 2 : 0,
       shown,
-      cover: [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255),
+      cover: rgb(colour),
+      tint: rgb(look.tint?.[0] ?? "#000000"),
+      tinted: look.tint?.[1] ?? 0,
+      spot: look.spot?.slice(0, 3) ?? [0.5, 0.5, 1],
+      dark: look.spot?.[3] ?? 0,
     });
   }
 

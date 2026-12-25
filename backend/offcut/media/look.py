@@ -16,9 +16,17 @@ EASES = {
     "snappy": (0.1, 0.9, 0.2, 1.0),
     "linear": (0.0, 0.0, 1.0, 1.0),
 }
-# Seconds a move takes to arrive and to return.
-MOVE_IN = {"punch": 0.13, "snap": 0.067, "hold": 0.35, "follow": 0.4, "whip": 0.2}
-MOVE_OUT = {"punch": 0.25, "snap": 0.0, "hold": 0.5, "follow": 0.4, "whip": 0.3}
+# Seconds a move takes to arrive and to return, at most half of it each. A drift never rests.
+MOVE_IN = {"punch": 0.13, "snap": 0.067, "hold": 0.35, "follow": 0.4, "whip": 0.2,
+           "drift": 60}  # fmt: skip
+MOVE_OUT = {"punch": 0.25, "snap": 0.0, "hold": 0.5, "follow": 0.4, "whip": 0.3,
+            "drift": 60}  # fmt: skip
+FAST = 0.003  # movement at the edge in one frame, share of the picture, that is blurred
+TINTS = {  # of the picture behind big words, by design
+    "sticker": "#0b1712", "frost": "#0c3f4b", "candy": "#2c1030", "gold": "#211605",
+    "alert": "#2b0605", "neon": "#070d26",
+}  # fmt: skip
+MOST_STEPS = 24
 LINES = 64  # speed lines around the centre
 
 
@@ -32,6 +40,8 @@ class Drawing:
     size: float
     opacity: float
     params: dict[str, Any]
+    away: float = 0.0  # how far a pointer stands back from its target, share of the height
+    at: tuple[int, int] = (0, 0)  # frames since it appeared, and how many it is there
 
 
 Rect = tuple[float, float, float, float]
@@ -55,10 +65,14 @@ class Look:
     y: float = 0.5
     turn: float = 0.0  # degrees
     smear: float = 0.0  # horizontal motion blur, share of the width
+    was: tuple[float, float, float] | None = None  # zoom, x and y a frame ago, if it moves fast
+    steps: int = 0  # pictures that make up the blur of a fast move
     split: float = 0.0  # distance between red and blue, share of the width
     blur: float = 0.0
     glow: float = 0.0
     colour: float = 1.0  # saturation
+    tint: tuple[str, float] | None = None  # colour over the picture, and how strong
+    spot: tuple[float, float, float, float] | None = None  # x, y, height, darkness around it
     vignette: float = 0.0
     grain: float = 0.0
     lines: float = 0.0
@@ -196,6 +210,11 @@ def _random(seed: int) -> list[float]:
     return values
 
 
+def placed(look: Look, x: float, y: float) -> tuple[float, float]:
+    """Where a point is on the frame once the camera has moved."""
+    return 0.5 + (x - look.x) * look.zoom, 0.5 + (y - look.y) * look.zoom
+
+
 def look_at(layers: Sequence[Layer], frame: int, fps: float) -> Look:
     """Everything except captions, for one output frame."""
     here = [x for x in layers if x.start <= frame < x.end and x.type != "caption"]
@@ -225,6 +244,10 @@ def look_at(layers: Sequence[Layer], frame: int, fps: float) -> Look:
             continue
         p, k, length = layer.params, frame - layer.start, layer.end - layer.start
         if layer.type == "zoom":
+            now.pop("was", None)
+            if k:
+                before = _camera(layer, k - 1, fps, show)
+                now["was"] = before["zoom"], before["x"], before["y"]
             for name, value in _camera(layer, k, fps, show).items():
                 if name == "smear":
                     most(name, value)
@@ -270,18 +293,55 @@ def look_at(layers: Sequence[Layer], frame: int, fps: float) -> Look:
                     continue  # what it points at is outside the picture
             grown = ease("spring", (k + 1) / max(1, math.floor(0.3 * fps + 0.5)))
             size = p["size"] * grown * larger
-            drawings.append(Drawing(kind, x, y, size, min(1.0, (length - k) / fade), p))
+            away = 0.0
+            if kind == "arrow":  # it taps on what it points at
+                away = 0.09 * size * (1 - math.cos(9.5 * k / fps))
+            drawings.append(Drawing(kind, x, y, size, min(1.0, (length - k) / fade), p, away))
         elif kind == "overlay":
             drawings.append(Drawing(kind, p["x"], p["y"], p["size"], p["opacity"] * steady, p))
         elif kind == "pip":
             drawings.append(Drawing(kind, p["x"], p["y"], p["size"], steady, p))
         elif kind == "title":
             drawings.append(Drawing(kind, 0.5, 0.5, 1.0, steady, p))
+        elif kind == "bigText":
+            soft = max(1, move_frames(0.2, fps, length))
+            behind = p["backdrop"] * min(1.0, (k + 1) / soft, (length - k) / soft)
+            most("blur", behind)
+            now["tint"] = TINTS[p["design"]], 0.6 * behind
+            drawings.append(Drawing(kind, 0.5, 0.5, 1.0, 1.0, p, at=(k, length)))
+        elif kind == "spotlight":
+            x, y = show(*along(p["path"], k, p["x"], p["y"]))
+            larger = panes[0].to[3] / panes[0].of[3] if panes else 1.0
+            soft = max(1, move_frames(0.25, fps, length))
+            t = min(1.0, (k + 1) / soft, (length - k) / soft)
+            # The light narrows onto the subject.
+            now["spot"] = x, y, p["size"] * larger * (1.6 - 0.6 * ease("smooth", t)), s * t
     cover = now.pop("cover", 0.0)
     look = Look(**now, panes=panes, drawings=tuple(drawings))
     if cover:
         # A shaken picture is a little larger, so its edges stay out of sight.
         look = replace(look, zoom=look.zoom * (1 + cover), x=look.x + shake_x, y=look.y + shake_y)
+        if look.was:
+            zoom, x, y = look.was
+            look = replace(look, was=(zoom * (1 + cover), x + shake_x, y + shake_y))
+    if look.was:
+        zoom, x, y = look.was
+        speed = abs(look.zoom / zoom - 1) / 2 + math.hypot(look.x - x, look.y - y) * look.zoom
+        look = replace(
+            look, was=look.was if speed >= FAST else None,
+            steps=min(MOST_STEPS, math.ceil(speed / 0.008) + 3) if speed >= FAST else 0,
+        )  # fmt: skip
+    if look.moves:  # what sits on the subject stays on it
+        on = [
+            replace(d, x=x, y=y, size=d.size * look.zoom)
+            if d.kind in ("arrow", "circle") else d
+            for d in look.drawings
+            for x, y in [placed(look, d.x, d.y)]
+        ]  # fmt: skip
+        look = replace(look, drawings=tuple(on))
+        if look.spot:
+            x, y, size, dark = look.spot
+            look = replace(look, spot=(*placed(look, x, y), size * look.zoom, dark))
     return look
 
 

@@ -13,6 +13,7 @@ from PIL import Image
 from offcut.compiler import RenderPlan, compile_edl, parse_edl
 from offcut.edl import Asset
 from offcut.media import flashes, proxy
+from offcut.media.bigtext import DESIGNS
 from offcut.media.compose import Composer
 from offcut.media.mix import SoundFile, Voice, ducking, render_audio
 from offcut.media.probe import Probe, probe
@@ -122,7 +123,49 @@ def test_a_zoom_holds_its_target_and_peaks_when_promised() -> None:
     want = (110 / W - max(110 / W, half)) * 1.5 * W + W / 2
     assert abs(x - want) < 1.5 and abs(row - H / 2) < 1.5
     size = [int((draw(("zoom", at), k) > 140).sum()) for k in range(8)]
-    assert size == sorted(size) and size[4] == size[7] == pytest.approx(400 * 1.5**2, rel=0.08)
+    # Motion blur softens the edges on the way, by a pixel or two.
+    assert all(b >= 0.99 * a for a, b in itertools.pairwise(size)) and size[0] < size[2] < size[4]
+    assert size[4] == pytest.approx(size[7], rel=0.01) and size[7] == pytest.approx(900, rel=0.08)
+
+
+def light(plan: Any, k: int, fill: int = 120) -> np.ndarray:
+    """Brightness of a finished frame over a plain grey picture."""
+    raw = bytes([fill]) * (W * H) + bytes([128]) * (2 * (W // 2) * (H // 2))
+    composer = Composer(W, H, 30, list(plan.layers), plan.caption_style, None)
+    return np.frombuffer(composer.frame(raw, k), np.uint8)[: W * H].reshape(H, W).astype(int)
+
+
+def test_big_words_arrive_darken_the_picture_and_leave() -> None:
+    for design, enter in itertools.product(DESIGNS, ("letters", "slam", "drop", "rise")):
+        at = {"kind": "bigText", "text": "WOW yes", "design": design, "enter": enter}
+        plan = edl(op("effect", "b", 0, 60, TPF, **at), frames=100)
+        y = light(plan, 30)
+        assert y.max() > 150, (design, enter)
+        assert y[5, 5] < 115  # the picture around them steps back
+        ink = np.argwhere(y > 135)
+        (top, left), (bottom, right) = ink.min(0), ink.max(0)
+        assert abs((left + right) / 2 - W / 2) < 0.04 * W
+        assert bottom < 0.76 * H and top > 0.02 * H  # captions keep their place
+        assert light(plan, 0).max() < y.max()  # it is still arriving
+        assert abs(light(plan, 70) - 120).max() <= 1
+
+
+def test_a_spotlight_keeps_its_subject_light() -> None:
+    at = {"kind": "spotlight", "x": 0.3, "y": 0.4, "size": 0.4, "strength": 1.0}
+    y = light(edl(op("effect", "s", 0, 60, TPF, **at), frames=100), 30)
+    assert abs(y[int(0.4 * H), int(0.3 * W)] - 120) <= 3 and y[int(0.9 * H), int(0.9 * W)] < 45
+
+
+def test_a_caption_leaves_out_what_big_words_already_say() -> None:
+    style = {"preset": "word"}
+    said = op("caption", "t", 0, 60, TPF, words=words("really amazing trick here", 500))
+    big = op("effect", "b", 15, 30, TPF, kind="bigText", text="AMAZING!")
+    plan = edl(said, big, frames=100, captionStyle=style)
+    assert [w["big"] for w in plan.layers[-1].params["words"]] == [False, True, False, False]
+    low = slice(int(0.78 * H), H)
+    assert light(plan, 10)[low].max() > 200 and light(plan, 25)[low].max() < 125
+    without = edl(said, frames=100, captionStyle=style)
+    assert light(without, 25)[low].max() > 200
 
 
 def test_a_dip_is_black_exactly_at_the_join() -> None:

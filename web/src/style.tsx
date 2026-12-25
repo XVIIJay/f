@@ -8,13 +8,16 @@ import { PRESETS as CAPTIONS } from "./player/captions.ts";
 import { Colour, Slider, Tick } from "./fields";
 import { commit, useEditor } from "./store";
 
-const PRESETS: Record<CaptionStyle["preset"], string> = {
+export const PRESETS: Record<CaptionStyle["preset"], string> = {
   clean: "Clean",
   pop: "Pop",
   karaoke: "Karaoke",
   boxed: "Boxed",
   comic: "Comic",
   minimal: "Minimal",
+  word: "One word",
+  impact: "Impact",
+  neon: "Neon",
 };
 
 /** How every caption looks, and how names are written. */

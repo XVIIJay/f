@@ -232,6 +232,8 @@ function Add({ kind, onLibrary }: { kind: Kind; onLibrary: () => void }) {
     if (effect === "freeze") return addOp(label, "effect", [at, at + 1], { kind: "freeze", seconds: 1 });
     if (effect === "title")
       return addOp(label, "effect", [from, until(3)], { kind: "title", text: "New title", place: "top" });
+    if (effect === "bigText")
+      return addOp(label, "effect", [from, until(1.5)], { kind: "bigText", text: "Big words" });
     const params = effect in EFFECTS || effect === "reveal" ? {} : { x: 0.5, y: 0.5 };
     const seconds = effect === "flash" ? 0.2 : effect === "shake" || effect === "rgbSplit" ? 0.5 : 2;
     addOp(label, "effect", [from, until(seconds)], { kind: effect, ...params });

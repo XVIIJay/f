@@ -1,5 +1,6 @@
 // Arrows, circles, pictures and insets over the preview, as in backend/offcut/media/compose.py.
 
+import { drawBigText } from "./bigtext.ts";
 import { drawTitle } from "./captions.ts";
 import type { Drawing } from "./look.ts";
 
@@ -15,12 +16,14 @@ export function drawOnTop(
   d: Drawing,
   original: ImageBitmap,
   pictures: Map<string, ImageBitmap>,
+  fps: number,
 ) {
   if (d.opacity <= 0 || d.size <= 0) return;
   const { width: w, height: h } = g.canvas;
   g.save();
   g.globalAlpha = Math.min(1, d.opacity);
   if (d.kind === "pip") inset(g, d, original);
+  else if (d.kind === "bigText") drawBigText(g, d, fps);
   else if (d.kind === "title") drawTitle(g, d.params.text, d.params.place, w, h);
   else if (d.kind === "overlay") {
     const picture = pictures.get(d.params.assetId);
@@ -55,7 +58,9 @@ export function drawOnTop(
       s.fillStyle = d.params.colour;
       s.fill();
     }
-    g.drawImage(sheet, d.x * w - reach, d.y * h - reach);
+    const back = ((d.params.angle ?? 0) * Math.PI) / 180;
+    const [x, y] = [d.x * w + d.away * h * Math.cos(back), d.y * h + d.away * h * Math.sin(back)];
+    g.drawImage(sheet, x - reach, y - reach);
   }
   g.restore();
 }

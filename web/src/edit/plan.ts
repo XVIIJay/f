@@ -72,7 +72,7 @@ const DEFAULTS: Record<string, Params> = {
   zoom: { x: 0.5, y: 0.5, ease: "smooth", target: "centre", path: [] },
   sfx: { gainDb: 0, pitchPercent: 0 },
   music: { gainDb: -8, duckDb: 12, firstBar: 0, drops: [] },
-  caption: { place: "bottom", speaker: 0 },
+  caption: { place: "bottom", speaker: 0, look: null },
   reframe: {
     layout: "crop", x: 0.5, y: 0.5, path: [], box: null, share: 0.36, corner: "topLeft",
     atShot: false,
@@ -86,7 +86,22 @@ const EFFECT_DEFAULTS: Record<string, Params> = {
   overlay: { x: 0.5, y: 0.5, size: 0.3, opacity: 1 },
   pip: { region: 0.3, size: 0.28, corner: "bottomRight" },
   title: { place: "top" },
+  spotlight: { x: 0.5, y: 0.5, size: 0.5, strength: 0.8, path: [] },
+  bigText: { design: "sticker", enter: "slam", place: "middle", size: 1, backdrop: 0.7 },
 };
+
+const EARLY = 3; // frames by which big text may come before its first word
+const lettersOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Whether an effect shows this word large as it is said, so its caption would repeat it. */
+const shownBig = (word: string, at: number, layers: Layer[]) =>
+  layers.some(
+    ({ params, start, end }) =>
+      params.kind === "bigText" &&
+      start - EARLY <= at &&
+      at < end &&
+      params.text.split(/\s+/).map(lettersOf).includes(lettersOf(word)),
+  );
 
 /** An op's settings with everything that was left out. */
 export function settings(op: EditOp): Params {
@@ -361,6 +376,7 @@ export function compile(edl: Edl, original = false): Plan {
           )
           .map((w: Params) => ({ ...w, start: reach(here, frame(w.startMs)) - a }));
         if (!params.words.length) continue;
+        for (const w of params.words) w.big = shownBig(w.text, a + w.start, layers);
       }
       layers.push({ opId: op.id, type, start: a, end: b, params });
     }

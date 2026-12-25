@@ -4,9 +4,7 @@ import math
 import re
 from dataclasses import dataclass
 
-from ..compiler import is_kept
-from ..edl import EditOp, OpType
-from ..media.look import edges, panes_at
+from ..edl import EditOp, OpType, Preset
 from .arrange import Line, Work
 from .cutter import length
 from .events import Scene
@@ -14,6 +12,7 @@ from .forms import (
     Amount,
 )
 from .moments import plain
+from .places import caption_places
 
 RUDE = re.compile(
     r"^(fuck\w*|motherfuck\w*|shit\w*|bullshit|bitch\w*|asshole\w*|bastards?|cunts?|dick(head)?s?"
@@ -22,6 +21,7 @@ RUDE = re.compile(
 PHRASE_CHARS = 38
 PHRASE_WORDS = 7
 READING = 20.0  # characters per second
+OWN_LOOK = 6.0  # seconds between two captions that look different from the rest
 EARLY = 0.4  # seconds a caption may appear before its first word, when nothing else is shown
 BORROW = 0.12  # seconds it may take from the caption before it
 
@@ -127,48 +127,16 @@ def spell(texts: list[str], dictionary: dict[str, str]) -> list[str]:
     return result
 
 
-def _reframed(s: Scene, a: int, b: int) -> dict[str, float]:
-    """The same as _place, where the picture is arranged in another shape."""
-    plan, p = s.plan, s.places
-    low, high = edges(plan.height / plan.width)
-    areas = {"bottom": (high - 0.13, high), "top": (low, low + 0.13), "middle": (0.44, 0.56)}
-    count, hits = 0, dict.fromkeys(areas, 0)
-    for f in range(a, b, max(1, round(p.interval * s.fps))):
-        out = plan.output(f)
-        layer = next(
-            (x for x in plan.layers if x.type == "reframe" and x.start <= out < x.end), None
-        )
-        faces = p.faces[min(len(p.faces) - 1, round(f / s.fps / p.interval))] if p.faces else []
-        if layer is None or not is_kept(plan.segments, f):
-            continue
-        count += 1
-        spans = [
-            (pane.to[1] + (y - pane.of[1]) / pane.of[3] * pane.to[3], h / pane.of[3] * pane.to[3])
-            for pane in panes_at(layer.params, out - layer.start)
-            for x, y, w, h in faces
-            if not pane.soft and pane.of[0] < x + w / 2 < pane.of[0] + pane.of[2]
-        ]
-        for name, (top, bottom) in areas.items():
-            hits[name] += any(y < bottom and y + h > top for y, h in spans)
-    return {name: n / max(1, count) for name, n in hits.items()}
-
-
-def _place(s: Scene, a: int, b: int) -> dict[str, float]:
-    """How much of each caption area is taken by faces or fixed displays."""
-    if any(x.type == "reframe" for x in s.plan.layers):
-        return _reframed(s, a, b)
-    p = s.places
-    lo = int(a / s.fps / p.interval)
-    samples = p.faces[lo : int(b / s.fps / p.interval) + 2]
-    taken = {}
-    for name, (top, bottom) in {"bottom": (0.78, 0.92), "top": (0.07, 0.21)}.items():
-        faces = sum(
-            any(y < bottom and y + h > top and x < 0.85 and x + w > 0.15 for x, y, w, h in f)
-            for f in samples
-        )
-        fixed = any(top * 9 < r + 0.7 and bottom * 9 > r + 0.3 and 3 <= c <= 12 for c, r in p.fixed)
-        taken[name] = faces / max(1, len(samples)) + fixed
-    return taken
+def _marked(w: Work, amount: Amount) -> list[tuple[int, int, Preset]]:
+    """Moments of a fast video whose caption looks different from the rest."""
+    if w.pace not in ("fast", "frantic") or amount == "light":
+        return []
+    looks: dict[str, Preset] = {
+        "payoff": "impact", "fail": "impact", "joke": "comic", "reaction": "comic",
+    }  # fmt: skip
+    return [
+        (e.frame, e.frame + 1, looks[e.kind]) for e in w.events if e.kind in looks
+    ]
 
 
 def caption_ops(
@@ -178,8 +146,10 @@ def caption_ops(
     ops: list[EditOp] = []
     place = "bottom"
     since = -1e9
+    moments = _marked(w, amount)
+    changed = -1e9
     for n, p in enumerate(found):
-        taken = _place(s, p.a, p.b)
+        taken = caption_places(s, p.a, p.b)
         other = min((k for k in taken if k != place), key=lambda k: taken[k])
         # Captions that jump around are hard to read, so they move only for a good reason.
         if taken[place] > 0.3 and taken[other] < taken[place] - 0.2:
@@ -224,5 +194,9 @@ def caption_ops(
             where = "at the top" if place == "top" else "in the middle"
             reason += f"; {where} because something is in the way below"
         params = {"words": entries, "place": place}
+        look = next((x for a, b, x in moments if p.a < b and p.b > a), None)
+        if look and start - changed >= OWN_LOOK:
+            params["look"], changed = look, start
+            reason += "; it has its own look because the moment matters"
         ops.append(w.op(OpType.CAPTION, p.a, p.b, params, reason, 0.9))
     return ops

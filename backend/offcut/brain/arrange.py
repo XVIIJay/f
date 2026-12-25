@@ -11,7 +11,7 @@ from pydantic import Field
 
 from ..analysis.embed import Embedder
 from ..compiler import CompileError, MusicCue, compile_edl, is_kept
-from ..edl import EDL, TRACK_OF, EditOp, Move, OpType
+from ..edl import EDL, TRACK_OF, Design, EditOp, Move, OpType
 from ..media.look import MOVE_IN
 from ..timebase import AUDIO_RATE, seconds_to_ticks, ticks_to_samples
 from .cutter import Pace
@@ -22,6 +22,8 @@ from .forms import (
     PolishKind,
 )
 from .llm import Budget, LanguageModel
+from .moments import plain
+from .places import big_places
 
 ACTIVE: tuple[Amount, ...] = ("light", "medium", "strong")
 GAP = {
@@ -32,15 +34,17 @@ GAP = {
 }
 AMOUNT = {"light": 1.7, "medium": 1.0, "strong": 0.6}
 KIND_GAP = {"zooms": 1.0, "sounds": 1.3, "effects": 2.0}
+BIG_GAP = {"relaxed": 60.0, "natural": 30.0, "fast": 11.0, "frantic": 7.0}  # between big words
 REUSE_AFTER = 90.0  # seconds before the same sound may come again
 
 PlainEffect = Literal[
     "flash", "shake", "glow", "rgbSplit", "blur", "vignette", "speedLines", "colourPop", "grain",
-    "freeze", "dipBlack", "dipWhite", "whip",
+    "freeze", "dipBlack", "dipWhite", "whip", "spotlight", "arrow",
 ]  # fmt: skip
 SECONDS = {
     "flash": 0.25, "shake": 0.5, "glow": 1.2, "rgbSplit": 0.4, "blur": 0.6, "vignette": 3.0,
     "speedLines": 0.8, "colourPop": 1.5, "grain": 2.0,
+    "spotlight": 1.8, "arrow": 1.8,
 }  # fmt: skip
 TRANSITIONS = {"dipBlack": 0.3, "dipWhite": 0.25, "whip": 0.17}  # seconds on each side
 GAIN = {
@@ -58,7 +62,8 @@ class Zoom(Form):
     move: Move = Field(
         description="punch: quick, for a stressed word. snap: hard, for a reaction or joke. "
         "hold: closer framing after a cut. push: slow, builds tension. pull: slow, gives room. "
-        "follow: stays on something that moves. whip: fast, into a new section."
+        "follow: stays on something that moves. whip: fast, into a new section. drift: closer and "
+        "back again, so slowly that it is hardly noticed."
     )
     scale: float = Field(ge=1.05, le=1.6, description="1.1 is subtle, 1.35 is strong")
     why: str = Field(max_length=160)
@@ -96,13 +101,32 @@ class Music(Form):
 
 class Effect(Form):
     event: int
-    effect: PlainEffect = Field(description="dipBlack, dipWhite and whip only for start and join")
+    effect: PlainEffect = Field(
+        description="dipBlack, dipWhite and whip only for start and join. spotlight and arrow only "
+        "where 'sees' is given: they single out what is seen"
+    )
     strength: float = Field(ge=0.1, le=1)
+    why: str = Field(max_length=160)
+
+
+class BigWords(Form):
+    event: int
+    text: str = Field(
+        min_length=2, max_length=32,
+        description="1 to 4 words that carry the point, exactly as they are said in the event",
+    )  # fmt: skip
+    design: Design = Field(
+        description="gold: money, numbers, success. alert: danger, mistakes. candy: fun. frost: "
+        "secrets, news. neon: surprise, technology. sticker: everything else. Vary them."
+    )
     why: str = Field(max_length=160)
 
 
 class Effects(Form):
     effects: list[Effect] = Field(max_length=100)
+    words: list[BigWords] = Field(
+        default=[], max_length=100, description="Words shown huge in the middle of the picture"
+    )
 
 
 class Line(Form):
@@ -177,8 +201,9 @@ def zoom_ops(w: Work, picks: Sequence[Zoom], amount: Amount) -> list[EditOp]:
         move = p.move
         if moves[-2:] == [move, move]:  # a third time in a row looks like a machine
             move = "push" if move != "push" else "hold"
-        long = {"push": 7.0, "pull": 7.0, "hold": 6.0, "follow": 4.0}.get(move, 1.8)
-        lead = round(MOVE_IN.get(move, 0) * fps) if move not in ("hold", "push", "pull") else 0
+        long = {"push": 7.0, "pull": 7.0, "hold": 6.0, "follow": 4.0, "drift": 7.0}.get(move, 1.8)
+        quick = move in ("punch", "snap", "follow", "whip")
+        lead = round(MOVE_IN[move] * fps) if quick else 0
         a = max(e.frame - lead, shot[0], ops[-1].end_tick // _tpf(w) if ops else 0)
         b = min(max(e.until, a + round(1.2 * fps)), a + round(long * fps), shot[1])
         scale = s.closest(e.x, e.y, p.scale)
@@ -196,7 +221,33 @@ def zoom_ops(w: Work, picks: Sequence[Zoom], amount: Amount) -> list[EditOp]:
             params["path"] = path
         ops.append(w.op(OpType.ZOOM, a, b, params, p.why, e.strength))
         moves.append(move)
-    return ops
+    if w.pace in ("fast", "frantic") and amount != "light":
+        ops += drifts(w, ops)
+    return sorted(ops, key=lambda o: o.start_tick)
+
+
+def drifts(w: Work, ops: Sequence[EditOp]) -> list[EditOp]:
+    """A slow camera where a lively video would stand still. It never jumps: it ends or begins
+    on a cut, or else eases in and out."""
+    s, tpf = w.scene, _tpf(w)
+    result: list[EditOp] = []
+    for first, last in s.shots():
+        at = first
+        taken = [(o.start_tick // tpf, o.end_tick // tpf) for o in ops]
+        for a, b in [*sorted(x for x in taken if first <= x[0] < last), (last, last)]:
+            if a - at >= 2 * s.fps:
+                move: Move = "push" if a == last else "pull" if at == first else "drift"
+                if move == "push" and at == first and len(result) % 2:
+                    move = "pull"
+                target, x, y = s.spot((at + a) // 2)
+                scale = s.closest(x, y, 1.1)
+                if scale >= 1.04:
+                    params = {"move": move, "scale": scale, "x": x, "y": y, "target": target,
+                              "ease": "smooth"}  # fmt: skip
+                    why = "Keeps the picture moving slowly between two stronger moments"
+                    result.append(w.op(OpType.ZOOM, at, a, params, why, 0.3))
+            at = max(at, b)
+    return result
 
 
 def _tpf(w: Work) -> int:
@@ -277,11 +328,157 @@ def effect_ops(w: Work, picks: Sequence[Effect], amount: Amount) -> list[EditOp]
             params["seconds"] = 1.0
             ops.append(w.op(OpType.EFFECT, e.frame, e.frame + 1, params, p.why, e.strength))
             continue
+        if p.effect in ("spotlight", "arrow"):
+            shot = next(((a, b) for a, b in shots if a <= e.frame < b), None)
+            if e.target == "centre" or shot is None:
+                continue  # there is nothing to single out
+            b = min(e.frame + round(SECONDS[p.effect] * fps), shot[1])
+            if b - e.frame < 0.6 * fps:
+                continue
+            params |= {"x": e.x, "y": e.y, "path": _path(w.scene, e.frame, b)}
+            if p.effect == "arrow":
+                # From the side with more room, and from above, where no captions are.
+                params |= {"size": 0.22, "colour": "#ff3b30", "angle": 325 if e.x < 0.5 else 215}
+            else:
+                params |= {"size": 0.62, "strength": round(p.strength, 2)}
+            ops.append(w.op(OpType.EFFECT, e.frame, b, params, p.why, e.strength))
+            continue
         params["strength"] = round(p.strength, 2)
         b = min(e.frame + round(SECONDS[p.effect] * fps), w.scene.footage.total)
         if b - e.frame >= 2:
             ops.append(w.op(OpType.EFFECT, e.frame, b, params, p.why, e.strength))
     return ops
+
+
+ENTERS = {
+    "sticker": "drop", "frost": "letters", "candy": "rise", "gold": "slam", "alert": "slam",
+    "neon": "letters",
+}  # fmt: skip
+
+
+def said_at(s: Scene, frame: int, text: str) -> tuple[int, int] | None:
+    """First and last index of the words of `text` near an event, if they are said there."""
+    wanted, words = plain(text), s.footage.words
+    at = frame / s.fps
+    best: tuple[float, tuple[int, int]] | None = None
+    for i, first in enumerate(words):
+        if not -4 <= first.start - at <= 8:
+            continue
+        said: list[str] = []
+        for j in range(i, min(len(words), i + len(wanted))):
+            said += plain(words[j].text)
+            if said == wanted and all(s.seen(round(words[k].start * s.fps)) for k in (i, j)):
+                if best is None or abs(first.start - at) < best[0]:
+                    best = abs(first.start - at), (i, j)
+                break
+    return best[1] if best else None
+
+
+def big_word_ops(w: Work, picks: Sequence[BigWords], amount: Amount) -> list[EditOp]:
+    """Each one appears as its first word is said, and stays as long as it takes to read."""
+    s, fps = w.scene, w.scene.fps
+    shots = s.shots()
+    found: list[tuple[Event, BigWords, int, int, str]] = []
+    for p in picks:
+        if not 0 <= p.event < len(w.events):
+            continue
+        e = w.events[p.event]
+        said = said_at(s, e.frame, p.text)
+        if said is None:
+            continue
+        first, final = (s.footage.words[i] for i in said)
+        a = max(0, round(first.start * fps) - 1)
+        shot = next(((x, y) for x, y in shots if x <= a + 1 < y), None)
+        if shot is None:
+            continue
+        a = max(a, shot[0])
+        need = max(1.2, 0.5 + 0.055 * len(p.text), final.end - first.start + 0.5)
+        b = min(a + round(min(need, 3.0) * fps), shot[1])
+        free = big_places(s, a, b)
+        place = min(free, key=lambda k: free[k])  # the first of equals
+        # It must stay long enough to read, and may cover a face only for something important.
+        if b - a >= 0.8 * fps and (free[place] <= 0.6 or e.strength >= 0.7):
+            found.append((e, p, a, b, place))
+    apart = BIG_GAP[w.pace] * AMOUNT[amount]
+    chosen: list[tuple[Event, BigWords, int, int, str]] = []
+    for x in sorted(found, key=lambda x: (-x[0].strength, x[2])):
+        if all(
+            abs(s.at(x[2]) - s.at(c[2])) >= apart
+            and (x[3] <= c[2] or x[2] >= c[3])
+            and not set(plain(x[1].text)) & set(plain(c[1].text))
+            for c in chosen
+        ):
+            chosen.append(x)
+    ops, last = [], ""
+    for e, p, a, b, place in sorted(chosen, key=lambda x: x[2]):
+        design = p.design
+        if design == last:  # the same look twice in a row is dull
+            order = list(ENTERS)
+            design = order[(order.index(design) + 1) % len(order)]  # type: ignore[assignment]
+        last = design
+        params = {
+            "kind": "bigText", "text": p.text, "design": design, "enter": ENTERS[design],
+            "place": place, "size": 1.0, "backdrop": 0.7,
+        }  # fmt: skip
+        ops.append(w.op(OpType.EFFECT, a, b, params, p.why, e.strength))
+    return ops
+
+
+# --- a sound for everything that moves ----------------------------------------------------------
+
+CALM_FOR = 0.35  # seconds around a sound in which another one would only be noise
+AGAIN = 12.0  # seconds before a quiet accent may come again
+ACCENTS: dict[str, tuple[str, float, float]] = {  # category, intensity, dB below its usual level
+    "slam": ("impact", 0.6, 1), "drop": ("impact", 0.45, 2), "rise": ("whoosh", 0.35, 1),
+    "letters": ("whoosh", 0.45, 2), "arrow": ("interface", 0.3, 0),
+    "spotlight": ("interface", 0.3, 0), "whip": ("whoosh", 0.4, 1), "snap": ("whoosh", 0.3, 4),
+    "punch": ("whoosh", 0.3, 6), "freeze": ("interface", 0.25, 0),
+}  # fmt: skip
+
+
+def accents(w: Work, ops: Sequence[EditOp], amount: Amount) -> list[EditOp]:
+    """Sounds for the words, pointers and camera moves in `ops` that have none yet."""
+    s, tpf = w.scene, _tpf(w)
+    busy = [s.at(o.start_tick // tpf) for o in ops if o.type is OpType.SFX]
+    rows = w.assets("sound")
+    last: dict[str, float] = {}
+    result: list[EditOp] = []
+    lively = w.pace in ("fast", "frantic") or amount == "strong"
+
+    def rank(o: EditOp) -> int:
+        return 0 if o.type is OpType.EFFECT else 1 if o.type is OpType.TRANSITION else 2
+
+    for o in sorted(ops, key=lambda o: (rank(o), o.start_tick)):
+        p = o.params
+        name = str(p.get("enter") or p.get("move") or p.get("kind"))
+        frame = o.start_tick // tpf
+        if name not in ACCENTS or not o.enabled or not s.seen(frame):
+            continue
+        if o.type is OpType.ZOOM and not lively:
+            continue
+        at = s.at(frame)
+        if any(abs(at - x) < CALM_FOR for x in busy):
+            continue
+        category, intensity, quieter = ACCENTS[name]
+        fits = [
+            r for r in rows
+            if r["category"] == category and abs(r["intensity"] - intensity) <= 0.25
+            and abs(at - last.get(r["id"], -1e9)) >= AGAIN
+        ]  # fmt: skip
+        # The one that was not heard for longest, then the one that fits best.
+        row = min(
+            fits, key=lambda r: (last.get(r["id"], -1e9), abs(r["intensity"] - intensity), r["id"]),
+            default=None,
+        )  # fmt: skip
+        if row is None:
+            continue
+        last[row["id"]] = at
+        busy.append(at)
+        params = {"assetId": row["id"], "gainDb": GAIN.get(category, -7) - quieter}
+        what = {OpType.EFFECT: "what appears", OpType.TRANSITION: "the change"}
+        why = f"Gives {what.get(o.type, 'the camera move')} a sound"
+        result.append(w.op(OpType.SFX, frame, frame + 1, params, why, 0.6))
+    return result
 
 
 def music_ops(w: Work, pick: Music, amount: Amount) -> list[EditOp]:

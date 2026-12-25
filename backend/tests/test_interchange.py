@@ -229,6 +229,8 @@ def exported(tmp_path_factory: pytest.TempPathFactory) -> tuple[Any, Probe, Path
         op("zoom", "z", 62, 95, TPF30, move="push", scale=1.5, x=0.3, y=0.4),
         op("effect", "f", 120, 130, TPF30, kind="flash"),
         op("effect", "h", 0, 30, TPF30, kind="title", text="A title", place="top"),
+        op("effect", "w", 196, 208, TPF30, kind="bigText", text="WOW", design="gold"),
+        op("effect", "l", 212, 224, TPF30, kind="spotlight", x=0.3, y=0.4),
         op("speed", "s", 150, 180, TPF30, startPercent=150, endPercent=150),
         op("caption", "t", 65, 90, TPF30, words=words("one two")),
         op("sfx", "b", 70, 71, TPF30, assetId="hit"),

@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { frameToSample, type CaptionStyle, type Edl } from "../src/edit/model.ts";
 import { compile, outputFrame } from "../src/edit/plan.ts";
-import { activeWord, layoutCaption, wordColour } from "../src/player/captions.ts";
+import { bigLayout, bigMotion } from "../src/player/bigtext.ts";
+import {
+  activeWord, arrival, layoutCaption, shownAlone, wordColour,
+} from "../src/player/captions.ts"; // prettier-ignore
 import { linePattern, lookAt } from "../src/player/look.ts";
 import { addSounds, ducking, Stretch, type Pcm, type SoundFile } from "../src/player/mix.ts";
 
@@ -46,7 +49,7 @@ test("edits with everything in them compile as on the server", () => {
     close(plan.layers.map((x) => [x.opId, x.type, x.start, x.end, x.params]), c.layers, `layers ${i}`);
     for (const [frame, want] of c.looks) {
       const look = lookAt(plan.layers, frame, plan.fps);
-      const drawings = look.drawings.map((d) => [d.kind, d.x, d.y, d.size, d.opacity]);
+      const drawings = look.drawings.map((d) => [d.kind, d.x, d.y, d.size, d.opacity, d.away, d.at]);
       const panes = look.panes.map((p) => [...p.to, ...p.of, p.soft, p.edge]);
       close({ ...look, panes, drawings }, want, `look ${i} at ${frame}`);
     }
@@ -57,7 +60,7 @@ test("edits with everything in them compile as on the server", () => {
       "music",
     );
     close(plan.gains, c.gains, "gains");
-    assert.deepEqual(plan.shifts, c.shifts);
+    close(plan.shifts, c.shifts, "shifts");
     close(ducking(plan, c.speech), c.ducking, "ducking");
   });
 });
@@ -79,6 +82,23 @@ test("captions break and sit as in the export", () => {
     assert.deepEqual(words.map((w, i) => wordColour(w, i, active, "#ffffff", style)), shades);
   }
   for (const [seed, pattern] of cases.lines) assert.deepEqual(linePattern(seed), pattern);
+});
+
+test("words arrive, stand and leave as in the export", () => {
+  const measure = (t: string) =>
+    [...t].reduce((sum, c) => sum + 0.4 + (c.codePointAt(0)! % 7) * 0.05, 0);
+  const { alone, words, layouts, big } = cases.arrivals;
+  for (const [line, want] of alone)
+    assert.deepEqual(line.map((_: unknown, i: number) => shownAlone(line, i)), want);
+  for (const [kind, k, want] of words) close(arrival(kind, k, 30), want, `${kind} ${k}`);
+  for (const [text, [w, h, size, place], letter, lines, centre, letters] of layouts) {
+    const got = bigLayout(text, measure, w, h, size, place);
+    assert.equal(got.lines, lines);
+    close([got.size, got.centre], [letter, centre], text, 1e-5);
+    close(got.letters.map((x) => [x.text, x.x, x.y, x.line]), letters, text, 1e-5);
+  }
+  for (const [enter, i, k, want] of big)
+    close(bigMotion(enter, i, 6, k, 45, 29.97), want, `${enter} ${i} ${k}`);
 });
 
 test("sounds and music mix as in the export, whatever the blocks", () => {

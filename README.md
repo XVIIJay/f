@@ -8,6 +8,7 @@ touches pixels.
 asking again, on the timeline or in the transcript, with full version history. It makes the cuts and adds zooms, sound
 effects, music, captions and visual effects. Export videos in any shape, Shorts, and projects for Premiere Pro,
 DaVinci Resolve and OTIO.
+[docs/lively-edits.md](docs/lively-edits.md) covers fast edits with big words and single-word captions.
 [docs/phase-5.md](docs/phase-5.md) covers those outputs: how to use them, measurements and what is missing.
 [docs/phase-4.md](docs/phase-4.md) covers zooms, sound, captions and effects.
 [docs/phase-3.md](docs/phase-3.md) covers planning.

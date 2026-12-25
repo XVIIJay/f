@@ -8,8 +8,16 @@ const EASES: Record<string, [number, number, number, number]> = {
   snappy: [0.1, 0.9, 0.2, 1],
   linear: [0, 0, 1, 1],
 };
-const MOVE_IN: Record<string, number> = { punch: 0.13, snap: 0.067, hold: 0.35, follow: 0.4, whip: 0.2 };
-const MOVE_OUT: Record<string, number> = { punch: 0.25, snap: 0, hold: 0.5, follow: 0.4, whip: 0.3 };
+// Seconds, at most half of the move: a drift is always on its way.
+const MOVE_IN: Record<string, number> = { punch: 0.13, snap: 0.067, hold: 0.35, follow: 0.4, whip: 0.2, drift: 60 };
+const MOVE_OUT: Record<string, number> = { punch: 0.25, snap: 0, hold: 0.5, follow: 0.4, whip: 0.3, drift: 60 };
+const FAST = 0.003; // movement at the edge in one frame, share of the picture, that is blurred
+const MOST_STEPS = 24;
+/** Of the picture behind big words, by design. */
+const TINTS: Record<string, string> = {
+  sticker: "#0b1712", frost: "#0c3f4b", candy: "#2c1030", gold: "#211605", alert: "#2b0605",
+  neon: "#070d26",
+}; // prettier-ignore
 export const LINES = 64;
 
 export type Drawing = {
@@ -19,6 +27,10 @@ export type Drawing = {
   size: number;
   opacity: number;
   params: Params;
+  /** How far a pointer stands back from its target, share of the height. */
+  away: number;
+  /** Frames since it appeared, and how many it is there. */
+  at: [number, number];
 };
 type Rect = [left: number, top: number, width: number, height: number];
 /** Part of the recording at a place in the finished picture. */
@@ -30,10 +42,17 @@ export type Look = {
   y: number;
   turn: number;
   smear: number;
+  /** Zoom, x and y a frame ago, if the camera moves fast. */
+  was: [zoom: number, x: number, y: number] | null;
+  /** Pictures that make up the blur of a fast move. */
+  steps: number;
   split: number;
   blur: number;
   glow: number;
   colour: number;
+  tint: [colour: string, amount: number] | null;
+  /** A light on one place: x, y, height, and how dark it is around it. */
+  spot: [x: number, y: number, size: number, dark: number] | null;
   vignette: number;
   grain: number;
   lines: number;
@@ -46,7 +65,8 @@ export type Look = {
 
 export const PLAIN: Look = {
   panes: [],
-  zoom: 1, x: 0.5, y: 0.5, turn: 0, smear: 0, split: 0, blur: 0, glow: 0, colour: 1, vignette: 0,
+  zoom: 1, x: 0.5, y: 0.5, turn: 0, smear: 0, was: null, steps: 0, split: 0,
+  blur: 0, glow: 0, colour: 1, tint: null, spot: null, vignette: 0,
   grain: 0, lines: 0, seed: 0, flash: 0, dim: 0, reveal: null, drawings: [],
 }; // prettier-ignore
 
@@ -55,7 +75,7 @@ export function isPlain(k: Look): boolean {
   return (
     k.zoom === 1 && k.x === 0.5 && k.y === 0.5 && !k.turn && !k.smear && !k.split && !k.blur &&
     !k.glow && k.colour === 1 && !k.vignette && !k.grain && !k.lines && !k.flash && !k.dim &&
-    !k.reveal && !k.panes.length
+    !k.reveal && !k.panes.length && !k.was && !k.tint && !k.spot
   ); // prettier-ignore
 }
 
@@ -178,6 +198,8 @@ export function lookAt(layers: Layer[], frame: number, fps: number): Look {
     const length = layer.end - layer.start;
     if (layer.type === "zoom") {
       const { smear, ...rest } = camera(layer, k, fps, show);
+      const before = k ? camera(layer, k - 1, fps, show) : null;
+      look.was = before && [before.zoom, before.x, before.y];
       Object.assign(look, rest);
       look.smear = Math.max(look.smear, smear);
       continue;
@@ -219,18 +241,59 @@ export function lookAt(layers: Layer[], frame: number, fps: number): Look {
       }
       const larger = main ? main.to[3] / main.of[3] : 1;
       const size = larger * p.size * ease("spring", (k + 1) / Math.max(1, Math.floor(0.3 * fps + 0.5)));
-      look.drawings.push({ kind, x, y, size, opacity: Math.min(1, (length - k) / fade), params: p });
+      const opacity = Math.min(1, (length - k) / fade);
+      // An arrow taps on what it points at.
+      const away = kind === "arrow" ? 0.09 * size * (1 - Math.cos((9.5 * k) / fps)) : 0;
+      look.drawings.push({ kind, x, y, size, opacity, params: p, away, at: [0, 0] });
     } else if (kind === "overlay" || kind === "pip") {
       const opacity = kind === "overlay" ? p.opacity * steady : steady;
-      look.drawings.push({ kind, x: p.x, y: p.y, size: p.size, opacity, params: p });
+      const { x, y, size } = p;
+      look.drawings.push({ kind, x, y, size, opacity, params: p, away: 0, at: [0, 0] });
     } else if (kind === "title") {
-      look.drawings.push({ kind, x: 0.5, y: 0.5, size: 1, opacity: steady, params: p });
+      const middle = { x: 0.5, y: 0.5, size: 1, away: 0 };
+      look.drawings.push({ kind, ...middle, opacity: steady, params: p, at: [0, 0] });
+    } else if (kind === "bigText") {
+      const soft = Math.max(1, moveFrames(0.2, fps, length));
+      const behind = p.backdrop * Math.min(1, (k + 1) / soft, (length - k) / soft);
+      look.blur = Math.max(look.blur, behind);
+      look.tint = [TINTS[p.design]!, 0.6 * behind];
+      const middle = { x: 0.5, y: 0.5, size: 1, away: 0 };
+      look.drawings.push({ kind, ...middle, opacity: 1, params: p, at: [k, length] });
+    } else if (kind === "spotlight") {
+      const [x, y] = show(...along(p.path, k, p.x, p.y));
+      const larger = main ? main.to[3] / main.of[3] : 1;
+      const soft = Math.max(1, moveFrames(0.25, fps, length));
+      const t = Math.min(1, (k + 1) / soft, (length - k) / soft);
+      // The light narrows onto the subject.
+      look.spot = [x, y, p.size * larger * (1.6 - 0.6 * ease("smooth", t)), s * t];
     }
   }
   if (cover) {
     look.zoom *= 1 + cover;
     look.x += shakeX;
     look.y += shakeY;
+    if (look.was) {
+      const [zoom, x, y] = look.was;
+      look.was = [zoom * (1 + cover), x + shakeX, y + shakeY];
+    }
+  }
+  if (look.was) {
+    const [zoom, x, y] = look.was;
+    const speed =
+      Math.abs(look.zoom / zoom - 1) / 2 + Math.hypot(look.x - x, look.y - y) * look.zoom;
+    if (speed >= FAST) look.steps = Math.min(MOST_STEPS, Math.ceil(speed / 0.008) + 3);
+    else look.was = null;
+  }
+  // What sits on the subject stays on it when the camera moves.
+  const placed: Show = (x, y) => [0.5 + (x - look.x) * look.zoom, 0.5 + (y - look.y) * look.zoom];
+  look.drawings = look.drawings.map((d) => {
+    if (d.kind !== "arrow" && d.kind !== "circle") return d;
+    const [x, y] = placed(d.x, d.y);
+    return { ...d, x, y, size: d.size * look.zoom };
+  });
+  if (look.spot) {
+    const [x, y, size, dark] = look.spot;
+    look.spot = [...placed(x, y), size * look.zoom, dark];
   }
   return look;
 }

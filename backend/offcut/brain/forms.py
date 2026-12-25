@@ -8,7 +8,7 @@ from typing import Any, Literal
 from annotated_types import MaxLen
 from pydantic import Field, model_validator
 
-from ..edl import Aspect, Framing, Model, OpType
+from ..edl import Aspect, Framing, Model, OpType, Preset
 from .cutter import Choice, Pace, Weights
 from .llm import BadAnswer, Budget, Effort, LanguageModel, ModelError, Prompt, Tool
 from .moments import Kind
@@ -109,7 +109,10 @@ class Direction(Form):
         default=None, description="Only if the request names a layout for the new shape"
     )
     mood: str = Field(max_length=120, description="Mood of music and sounds, in a few words")
-    caption_style: Literal["clean", "pop", "karaoke", "boxed", "comic", "minimal"] | None
+    caption_style: Preset | None = Field(
+        description="word: one word at a time, for fast videos. impact: heavy capitals. neon: "
+        "glowing. null keeps the usual one"
+    )
     caption_language: str | None = Field(
         max_length=40, description="Only if a translation was asked for"
     )

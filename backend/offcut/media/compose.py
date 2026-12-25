@@ -7,7 +7,7 @@ blends, which give the same result in YUV as in RGB.
 import functools
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -17,7 +17,19 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from ..compiler import Layer
-from .captions import Sprite, active_word, draw_caption, draw_title
+from .bigtext import Letter, big_motion, drift, paint, pieces, plan_for
+from .captions import (
+    PRESETS,
+    STILL,
+    Motion,
+    Sprite,
+    active_word,
+    arrival,
+    draw_caption,
+    draw_title,
+    shown_alone,
+    style_of,
+)
 from .look import LINES, WHOLE, Drawing, Look, Pane, line_pattern, look_at
 
 BLACK, WHITE, GREY = 16.0, 235.0, 128.0
@@ -25,6 +37,8 @@ SOFT_SIZE = 0.011  # blur radius, share of the height
 GLOW_FROM = 0.6  # brightness that starts to glow
 BACKDROP = 0.03  # blur radius of the backdrop, share of the height
 BACKDROP_LIGHT = 0.55
+SHUTTER = 0.8  # how much of a frame's movement is seen as blur
+SPOT_DARK = 0.82
 KR_KB = {"bt709": (0.2126, 0.0722), "bt601": (0.299, 0.114)}
 
 Planes = list[np.ndarray]
@@ -88,6 +102,54 @@ def _stretch(p: np.ndarray, m: np.ndarray, w: int, h: int) -> np.ndarray | None:
     return np.asarray(out[top : top + h, left : left + w])
 
 
+@dataclass(frozen=True)
+class Ready:
+    """A sprite in the colours of the video. Its place is even, so both sizes fit."""
+
+    light: np.ndarray  # brightness and opacity
+    colour: np.ndarray  # both colour parts and opacity, at half the size
+    x: int
+    y: int
+
+    @property
+    def centre(self) -> tuple[float, float]:
+        return self.x + self.light.shape[1] / 2, self.y + self.light.shape[0] / 2
+
+
+def moved(
+    r: Ready, m: Motion, letter: float, frame: tuple[int, int], grown: float = 1.0,
+    around: tuple[float, float] = (0, 0),
+) -> Ready:  # fmt: skip
+    """The sprite while it arrives, turned and scaled around its middle. After that the whole
+    group is `grown` around a point of the frame. What falls outside the frame is left out."""
+    h, w = r.light.shape[:2]
+    blur = m.blur * letter * grown
+    size = m.scale * grown
+    c, d = size * math.cos(math.radians(m.turn)), size * math.sin(math.radians(m.turn))
+    cx, cy = r.centre
+    across = around[0] + (cx + m.dx * letter - around[0]) * grown
+    down = around[1] + (cy + m.dy * letter - around[1]) * grown
+
+    def to(x: float, y: float) -> tuple[float, float]:
+        return across + c * (x - cx) - d * (y - cy), down + d * (x - cx) + c * (y - cy)
+
+    corners = [to(x, y) for x in (r.x, r.x + w) for y in (r.y, r.y + h)]
+    room = 3 * blur + 2
+    x0 = max(0, math.floor(min(x for x, _ in corners) - room)) & ~1
+    y0 = max(0, math.floor(min(y for _, y in corners) - room)) & ~1
+    x1 = max(x0 + 2, min(frame[0] + 1, math.ceil(max(x for x, _ in corners) + room))) + 1 & ~1
+    y1 = max(y0 + 2, min(frame[1] + 1, math.ceil(max(y for _, y in corners) + room))) + 1 & ~1
+    result = []
+    for p, k in ((r.light, 1), (r.colour, 2)):
+        a, b = to(r.x + 0.5 * k, r.y + 0.5 * k)  # pixel centres are at .5
+        matrix = np.array([[c, -d, (a - x0) / k - 0.5], [d, c, (b - y0) / k - 0.5]])
+        out = cv2.warpAffine(p, matrix, ((x1 - x0) // k, (y1 - y0) // k), flags=cv2.INTER_LINEAR)
+        if blur / k >= 0.3:
+            out = cv2.GaussianBlur(out, (0, 0), blur / k)
+        result.append(np.asarray(out) * np.float32(m.opacity))
+    return Ready(result[0], result[1], x0, y0)
+
+
 class Composer:
     """Draws the frames of one plan. Keeps what repeats from frame to frame."""
 
@@ -108,7 +170,8 @@ class Composer:
         self.layers = [x for x in layers if x.type != "caption"]
         self.style, self.pictures = style or {}, pictures or {}
         self._noise: np.ndarray | None = None
-        self._caption: tuple[tuple[str, int], tuple[Any, ...]] | None = None
+        self._caption: tuple[Any, ...] | None = None
+        self._big: dict[Any, list[Ready]] = {}
 
     def touches(self, frame: int) -> bool:
         return any(x.start <= frame < x.end for x in (*self.layers, *self.captions))
@@ -130,7 +193,7 @@ class Composer:
             # The crop and the zoom in one step keep the picture as sharp as it can be.
             of = look.panes[0].of
             planes = [self._warp(p, look, i > 0, of) for i, p in enumerate(planes)]
-            look = replace(look, zoom=1, x=0.5, y=0.5, turn=0)
+            look = replace(look, zoom=1, x=0.5, y=0.5, turn=0, was=None)
         elif look.panes:
             planes = self._arrange(planes, look.panes)
         planes = self.picture(planes, look, frame)
@@ -140,7 +203,8 @@ class Composer:
             self._draw(planes, original, d)
         for layer in self.captions:
             if layer.start <= frame < layer.end:
-                self._blend(planes, *self._caption_at(layer, frame - layer.start))
+                for ready in self._caption_at(layer, frame - layer.start):
+                    self._blend(planes, ready)
         return b"".join(np.ascontiguousarray(p) for p in planes)
 
     # --- the picture ---------------------------------------------------------------------------
@@ -157,6 +221,12 @@ class Composer:
         if look.colour != 1:
             table = np.clip(GREY + (np.arange(256) - GREY) * look.colour + 0.5, 0, 255)
             planes = [planes[0], *(cv2.LUT(p, table.astype(np.uint8)) for p in planes[1:])]
+        if look.tint:
+            colour, amount = look.tint
+            y, u, v = to_yuv(np.array(_hex(colour)) / 255, self.matrix)
+            planes = self._towards(planes, amount, y, (u, v))
+        if look.spot:
+            planes = self._light(planes, *look.spot)
         if look.vignette:
             planes = self._towards(planes, self._shade * 0.75 * look.vignette, BLACK)
         if look.grain:
@@ -198,6 +268,37 @@ class Composer:
     def _warp(
         self, p: np.ndarray, look: Look, small: bool, of: Sequence[float] = WHOLE
     ) -> np.ndarray:
+        """The camera's picture. A fast move is seen as the average of the way it went."""
+        if look.was is None:
+            return self._seen(p, look, small, of)
+        zoom, x, y = look.was
+        total: np.ndarray | None = None
+        for i in range(look.steps):
+            t = 1 - SHUTTER * (i + 0.5) / look.steps
+            step = replace(
+                look, zoom=zoom + (look.zoom - zoom) * t, x=x + (look.x - x) * t,
+                y=y + (look.y - y) * t,
+            )  # fmt: skip
+            seen = self._seen(p, step, small, of, quick=True)
+            total = seen.astype(np.uint16) if total is None else cv2.add(
+                total, seen, dtype=cv2.CV_16U)  # fmt: skip
+        assert total is not None
+        return np.asarray((total + look.steps // 2) // look.steps, dtype=np.uint8)
+
+    def _light(self, planes: Planes, x: float, y: float, size: float, dark: float) -> Planes:
+        """Dark around the subject, with a soft bright rim. Worked out small: it has no detail."""
+        h, w = max(2, self.h // 4), max(2, self.w // 4)
+        down = ((np.arange(h, dtype=np.float32) + 0.5) / h - y)[:, None] / (size / 2)
+        across = ((np.arange(w, dtype=np.float32) + 0.5) / w - x) * self.w / self.h / (size * 0.4)
+        far = np.sqrt(across * across + down * down)
+        shade = cv2.resize(_smooth(0.82, 1.2, far) * SPOT_DARK * dark, (self.w, self.h))
+        rim = np.exp(-(((far - 0.92) / 0.14) ** 2)) * 0.22 * dark
+        planes = self._towards(planes, shade, BLACK)
+        return self._towards(planes, cv2.resize(rim, (self.w, self.h)), WHITE)
+
+    def _seen(
+        self, p: np.ndarray, look: Look, small: bool, of: Sequence[float], quick: bool = False
+    ) -> np.ndarray:
         h, w = ((self.h + 1) // 2, (self.w + 1) // 2) if small else (self.h, self.w)
         # Square pixels: turn in units of the full frame's pixels, for both plane sizes.
         a = math.radians(look.turn)
@@ -213,11 +314,11 @@ class Composer:
         m[:, 2] += of[0] * p.shape[1], of[1] * p.shape[0]
         # Pixel centres are at .5.
         m[:, 2] += m[:, 0] * 0.5 + m[:, 1] * 0.5 - 0.5
-        if not small and not look.turn:
+        if not small and not look.turn and not quick:
             fast = _stretch(p, m, w, h)
             if fast is not None:
                 return fast
-        flags = cv2.INTER_LINEAR if small else cv2.INTER_CUBIC
+        flags = cv2.INTER_LINEAR if small or quick else cv2.INTER_CUBIC
         flags |= cv2.WARP_INVERSE_MAP
         out = cv2.warpAffine(p, m, (w, h), flags=flags, borderMode=cv2.BORDER_REPLICATE)
         return np.asarray(out)
@@ -334,46 +435,98 @@ class Composer:
 
     # --- on top --------------------------------------------------------------------------------
 
-    def _prepare(self, sprite: Sprite) -> tuple[Any, ...]:
-        """Colour and transparency for the large plane and the two small ones."""
+    def _prepare(self, sprite: Sprite) -> Ready:
+        """In the colours of the video: brightness and opacity, and colour at half the size."""
         rgba = sprite.rgba
         h, w = rgba.shape[0] & ~1 or 2, rgba.shape[1] & ~1 or 2
         rgba = rgba[:h, :w]
         yuv = to_yuv(rgba[..., :3], self.matrix, offset=False)
         alpha = rgba[..., 3]
         a2 = _half(alpha)
-        parts = [
-            (yuv[..., 0] + BLACK * alpha, alpha),
-            (_half(yuv[..., 1]) + GREY * a2, a2),
-            (_half(yuv[..., 2]) + GREY * a2, a2),
-        ]
-        return parts, sprite.x & ~1, sprite.y & ~1
+        return Ready(
+            np.dstack([yuv[..., 0] + BLACK * alpha, alpha]).astype(np.float32),
+            np.dstack([
+                _half(yuv[..., 1]) + GREY * a2, _half(yuv[..., 2]) + GREY * a2, a2
+            ]).astype(np.float32),
+            sprite.x & ~1, sprite.y & ~1,
+        )  # fmt: skip
 
-    def _blend(self, planes: Planes, parts: Any, x: int, y: int) -> None:
-        for i, (colour, alpha) in enumerate(parts):
-            px, py = (x, y) if i == 0 else (x // 2, y // 2)
+    def _blend(self, planes: Planes, r: Ready) -> None:
+        parts = ((r.light, 0, 1), (r.colour, 0, 2), (r.colour, 1, 2))
+        for i, (part, at, last) in enumerate(parts):
+            at, last = (0, 1) if i == 0 else (at, last)
+            px, py = (r.x, r.y) if i == 0 else (r.x // 2, r.y // 2)
             h, w = planes[i].shape
             ax, ay = max(0, -px), max(0, -py)
-            bx, by = min(colour.shape[1], w - px), min(colour.shape[0], h - py)
+            bx, by = min(part.shape[1], w - px), min(part.shape[0], h - py)
             if bx <= ax or by <= ay:
                 continue
             area = planes[i][py + ay : py + by, px + ax : px + bx]
-            mixed = colour[ay:by, ax:bx] + area * (1 - alpha[ay:by, ax:bx])
+            inside = part[ay:by, ax:bx]
+            mixed = inside[..., at] + area * (1 - inside[..., last])
             area[:] = (mixed + 0.5).astype(np.uint8)
 
-    def _caption_at(self, layer: Layer, k: int) -> tuple[Any, ...]:
-        active = active_word(layer.params["words"], k)
-        key = (layer.op_id, active)
+    def _caption_at(self, layer: Layer, k: int) -> list[Ready]:
+        """What to draw, from the bottom up. While a word arrives it is apart from the rest."""
+        words = layer.params["words"]
+        active = active_word(words, k)
+        preset = PRESETS[style_of(layer.params, self.style)["preset"]]
+        first = shown_alone(words, active)[0] if preset.fills == "alone" else active
+        motion = arrival(preset.enters, k - (words[first]["start"] if first else 0), self.fps)
+        resting = motion == STILL
+        key = (layer.op_id, active, resting)
         if self._caption is None or self._caption[0] != key:
-            sprite = draw_caption(layer.params, active, self.style, self.w, self.h)
-            self._caption = (key, self._prepare(sprite))
-        return self._caption[1]
+            parts = ("all",) if resting else ("old", "new")
+            drawn = [
+                draw_caption(layer.params, active, self.style, self.w, self.h, part=part)
+                for part in parts
+            ]
+            self._caption = (key, [self._prepare(s) for s in drawn if s], bool(drawn[-1]))
+        _, ready, arriving = self._caption
+        if resting or not arriving:
+            return list(ready)
+        letter = preset.size * self.style["size"] * min(self.w, self.h)
+        return [*ready[:-1], moved(ready[-1], motion, letter, (self.w, self.h))]
+
+    def _painted(self, letters: tuple[Letter, ...], name: str, font: str, size: float,
+                 together: bool) -> list[Ready]:  # fmt: skip
+        key = (letters, name, together)
+        if key not in self._big:
+            if len(self._big) > 60:
+                self._big.clear()
+            under, over = paint(letters, name, font, size)
+            if together:
+                rest = under.rgba * (1 - over.rgba[..., 3:]) + over.rgba
+                self._big[key] = [self._prepare(Sprite(rest, under.x, under.y))]
+            else:
+                self._big[key] = [self._prepare(under), self._prepare(over)]
+        return self._big[key]
+
+    def _big_text(self, planes: Planes, d: Drawing) -> None:
+        p, (k, length) = d.params, d.at
+        plan, font = plan_for(p["text"], p["design"], self.w, self.h, p["size"], p["place"])
+        parts = pieces(plan, p["enter"])
+        motions = [
+            big_motion(p["enter"], i, len(parts), k, length, self.fps) for i in range(len(parts))
+        ]
+        if all(m == motions[0] for m in motions):  # they move as one
+            parts, motions = [list(plan.letters)], motions[:1]
+        painted = [self._painted(tuple(x), p["design"], font, plan.size, len(parts) == 1)
+                   for x in parts]  # fmt: skip
+        for layer in range(len(painted[0])):  # every edge lies under every letter
+            for ready, m in zip(painted, motions, strict=True):
+                if m.opacity > 0:
+                    self._blend(planes, moved(
+                        ready[layer], m, plan.size, (self.w, self.h), drift(k, length), plan.centre
+                    ))  # fmt: skip
 
     def _draw(self, planes: Planes, original: Planes, d: Drawing) -> None:
         if d.opacity <= 0 or d.size <= 0:
             return
         if d.kind == "pip":
             return self._inset(planes, original, d)
+        if d.kind == "bigText":
+            return self._big_text(planes, d)
         if d.kind == "overlay":
             image = _picture(self.pictures[d.params["assetId"]], max(2, round(d.size * self.w)))
             h, w = image.shape[:2]
@@ -385,7 +538,7 @@ class Composer:
             sprite = Sprite(sprite.rgba * d.opacity, sprite.x, sprite.y)
         else:
             sprite = pointer(d, self.w, self.h)
-        self._blend(planes, *self._prepare(sprite))
+        self._blend(planes, self._prepare(sprite))
 
     def _inset(self, planes: Planes, original: Planes, d: Drawing) -> None:
         """Part of the original frame, in a corner with a light border."""
@@ -481,12 +634,15 @@ ARROW = [
 def pointer(d: Drawing, width: int, height: int) -> Sprite:
     size = d.size * height
     reach = size * 1.6 + 8
-    x0, y0 = math.floor(d.x * width - reach) & ~1, math.floor(d.y * height - reach) & ~1
+    a = math.radians(d.params["angle"])
+    x = d.x * width + d.away * height * math.cos(a)
+    y = d.y * height + d.away * height * math.sin(a)
+    x0, y0 = math.floor(x - reach) & ~1, math.floor(y - reach) & ~1
     side = math.ceil(2 * reach) + 2
     k = 2  # drawn at twice the size, for smooth edges
     image = Image.new("RGBA", (side * k, side * k), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    cx, cy = (d.x * width - x0) * k, (d.y * height - y0) * k
+    cx, cy = (x - x0) * k, (y - y0) * k
     colour = d.params["colour"]
     if d.kind == "circle":
         for extra, fill in ((0.035, "#0c0c0e"), (0, colour)):

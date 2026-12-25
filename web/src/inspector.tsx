@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { api } from "./api";
-import { EFFECTS, MOVES, retext, TRANSITIONS, zoomLimit } from "./edit/kinds.ts";
+import { DESIGNS, EFFECTS, MOVES, retext, TRANSITIONS, zoomLimit } from "./edit/kinds.ts";
 import { ticksPerFrame, type EditOp } from "./edit/model.ts";
 import { settings, type Params } from "./edit/plan.ts";
 import { Choice, Colour, Line, Slider, Tick } from "./fields";
 import { FramingFields } from "./frame";
+import { PRESETS } from "./style";
 import { previewOp, putOp, useEditor } from "./store";
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
@@ -141,6 +142,12 @@ export function Inspector({ op, sourceId }: { op: EditOp; sourceId: string }) {
           onChange={(place) => change({ place })}
         />
         <Choice
+          label="Style"
+          value={p.look ?? ""}
+          options={{ "": "Same as the rest", ...PRESETS }}
+          onChange={(look) => change({ look: look || null })}
+        />
+        <Choice
           label="Speaker"
           value={String(p.speaker)}
           options={{ 0: "Same colour as the rest", 1: "Green", 2: "Blue", 3: "Pink", 4: "Orange" }}
@@ -196,6 +203,35 @@ export function Inspector({ op, sourceId }: { op: EditOp; sourceId: string }) {
             options={{ top: "Top", middle: "Middle", bottom: "Bottom" }}
             onChange={(place) => change({ place })}
           />
+        </>
+      );
+    if (p.kind === "bigText")
+      return (
+        <>
+          <Line label="Big words" value={p.text} onDone={(text) => change({ text: text.slice(0, 48) }, "Changed the big words")} />
+          <Choice label="Design" value={p.design} options={DESIGNS} onChange={(design) => change({ design })} />
+          <Choice
+            label="Arrives"
+            value={p.enter}
+            options={{ slam: "Slams in", letters: "Letter by letter", drop: "From above and below", rise: "Rises" }}
+            onChange={(enter) => change({ enter })}
+          />
+          <Choice
+            label="Position"
+            value={p.place}
+            options={{ top: "Top", middle: "Middle", bottom: "Bottom" }}
+            onChange={(place) => change({ place })}
+          />
+          {slide("size", "Size", 0.4, 1, 0.05, percent)}
+          {slide("backdrop", "Soften the picture", 0, 1, 0.05, percent)}
+        </>
+      );
+    if (p.kind === "spotlight")
+      return (
+        <>
+          {slide("size", "Size", 0.1, 1, 0.01, percent)}
+          {slide("strength", "Darkness", 0, 1, 0.05, percent)}
+          {point}
         </>
       );
     if (p.kind === "pip")

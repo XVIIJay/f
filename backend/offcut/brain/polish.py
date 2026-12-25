@@ -8,17 +8,21 @@ or the budget is used up.
 
 import json
 import logging
+import re
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..edl import EDL, CaptionStyle, EditOp, Move
+from ..edl import EDL, CaptionStyle, Design, EditOp, Move, OpType
 from ..library import closeness
 from ..timebase import AUDIO_RATE
 from .arrange import (
     ACTIVE,
+    AMOUNT,
+    BIG_GAP,
     REUSE_AFTER,
+    BigWords,
     Camera,
     Effect,
     Effects,
@@ -31,6 +35,8 @@ from .arrange import (
     Titles,
     Work,
     Zoom,
+    accents,
+    big_word_ops,
     closest_sound,
     effect_ops,
     gap,
@@ -39,7 +45,7 @@ from .arrange import (
     zoom_ops,
 )
 from .cutter import length
-from .events import Event, Scene, find_events, stressed_words
+from .events import Event, Scene, find_events, is_common, stressed_words
 from .forms import (
     AMOUNT_KINDS,
     KIND_TYPES,
@@ -52,6 +58,8 @@ from .llm import ModelError, Prompt
 from .moments import plain
 from .titles import Phrase, caption_ops, phrases
 
+GOLD = re.compile(r"\d|[$€£%]|\b(million|billion|thousand|money|dollars?|win|best)\b", re.I)
+ALERT = re.compile(r"\b(never|don't|danger\w*|wrong|worst|mistakes?|kill\w*|dead)\b", re.I)
 PER_REQUEST = 80  # caption lines
 
 log = logging.getLogger("offcut.polish")
@@ -100,10 +108,16 @@ def rule_camera(w: Work, amount: Amount) -> Camera:
         "motion": ("follow", 1.2, "Follows the movement"),
         "loud": ("punch", 1.2, "Zooms in on the sudden sound"),
         "calm": ("push", 1.1, "Moves in slowly to keep a longer explanation alive"),
+        "word": ("snap", 1.16, "Moves in on the word {q}"),
     }
     zooms = []
+    lively = w.pace in ("fast", "frantic")
+    more = 1.5 if w.pace == "frantic" and amount == "strong" else 1.0
     for e in w.events:
+        if e.kind == "word" and not lively:
+            continue
         move, scale, why = choice[e.kind]
+        scale = round(1 + (scale - 1) * more, 2)
         if (e.kind == "start" and e.at < 1) or (move == "follow" and e.target == "centre"):
             continue
         zooms.append(Zoom(event=e.n, move=move, scale=scale, why=why.format(q=_quote(e))))
@@ -179,7 +193,7 @@ def rule_music(w: Work, amount: Amount) -> Music:
 def rule_effects(w: Work, amount: Amount) -> Effects:
     calm = w.pace in ("relaxed", "natural")
     if calm and amount != "strong":
-        too_much = {"motion", "loud", "joke"}
+        too_much = {"motion", "loud", "joke", "stress"}
     else:
         too_much = set()
     choice: dict[str, tuple[PlainEffect, float, str]] = {
@@ -188,17 +202,85 @@ def rule_effects(w: Work, amount: Amount) -> Effects:
         "fail": ("shake", 0.6, "Shakes as it goes wrong"),
         "reaction": ("colourPop", 0.6, "Stronger colours for the reaction {q}"),
         "motion": ("speedLines", 0.5, "Speed lines for the movement"),
+        "stress": ("spotlight", 0.8, "Darkens the rest while {q} is said"),
         "loud": ("shake", 0.5, "Shakes with the sudden sound"),
         "hook": ("vignette", 0.5, "Darker edges draw the eye to the opening"),
         "joke": ("flash", 0.35, "A short flash on the joke {q}"),
     }
+    lit = [e.n for e in w.events if e.kind == "stress" and e.target != "centre"]
+    skip = {n for i, n in enumerate(lit) if i % 3}  # a light on every word wears off
     picks = [
         Effect(event=e.n, effect=k, strength=s, why=why.format(q=_quote(e)))
         for e in w.events
-        if e.kind in choice and e.kind not in too_much and not (e.kind == "start" and e.at < 1)
+        if e.kind in choice and e.kind not in too_much and e.n not in skip
+        and not (e.kind == "start" and e.at < 1)
         for k, s, why in [choice[e.kind]]
     ]
-    return Effects(effects=picks[:100])
+    words = rule_words(w) if amount != "light" and (not calm or amount == "strong") else []
+    return Effects(effects=picks[:100], words=words[:100])
+
+
+def _worth(text: str, said: dict[int, float], i: int) -> float:
+    """How well a word stands alone."""
+    parts = plain(text)
+    if not parts:
+        return 0
+    if re.search(r"\d", text):
+        return 1.6
+    if is_common(text) or len("".join(parts)) < 3:
+        return 0
+    return 0.6 + said.get(i, 0.0) + min(0.4, 0.05 * len("".join(parts)))
+
+
+def key_words(w: Work, e: Event, stress: dict[int, float]) -> str | None:
+    """One to three words near an event that say most: a stressed word, a number, a name."""
+    s, words = w.scene, w.scene.footage.words
+    lo, hi = e.frame / s.fps - 0.6, max(e.until / s.fps, e.frame / s.fps + 1.5)
+    hi = min(hi, e.frame / s.fps + 4)
+    near = [i for i, x in enumerate(words) if lo <= x.start <= hi and x.confidence >= 0.55
+            and s.seen(round(x.start * s.fps))]  # fmt: skip
+    best: tuple[float, str] | None = None
+    for i in near:
+        for n in (1, 2, 3):
+            run = range(i, i + n)
+            if run[-1] not in near:
+                break
+            texts = [words[j].text for j in run]
+            if any(re.search(r"[.,;:?!…]$", t) for t in texts[:-1]):
+                break
+            worth = [_worth(t, stress, j) for t, j in zip(texts, run, strict=True)]
+            text = re.sub(r"^\W+|[^\w%$€£!?]+$", "", " ".join(texts))
+            if not worth[0] or not worth[-1] or not 5 <= len(text) <= 24:
+                continue
+            score = sum(worth) / n**0.6
+            if best is None or score > best[0]:
+                best = score, text
+    return best[1] if best else None
+
+
+def rule_words(w: Work) -> list[BigWords]:
+    """The few words of the strongest moments, each in a design that suits them."""
+    stress = stressed_words(w.scene.footage)
+    usual: dict[str, Design] = {
+        "hook": "frost", "payoff": "sticker", "fail": "alert", "joke": "candy", "reaction": "candy",
+        "loud": "alert",
+    }  # fmt: skip
+    turn: list[Design] = ["sticker", "neon", "frost", "candy"]
+    result: list[BigWords] = []
+    for e in w.events:
+        if e.kind not in usual and e.kind not in ("stress", "word"):
+            continue
+        text = key_words(w, e, stress)
+        if text is None:
+            continue
+        design = usual.get(e.kind) or turn[len(result) % len(turn)]
+        if GOLD.search(text):
+            design = "gold"
+        if ALERT.search(text):
+            design = "alert"
+        result.append(BigWords(event=e.n, text=text, design=design,
+                               why=f"Shows the words that matter here: {text}"[:160]))  # fmt: skip
+    return result
 
 
 def rule_titles(w: Work, found: list[Phrase], amount: Amount) -> dict[int, Line]:
@@ -336,10 +418,22 @@ def effects(w: Work, amount: Amount, by_model: bool) -> list[EditOp]:
     if by_model:
         form = _ask(
             w, "effects artist", event_list(w),
-            f"Choose visual effects. {_many(w, 'effects', amount)} Most events need none.",
-            Effects, lambda f: _events_exist(w, [x.event for x in f.effects]),
+            f"Choose visual effects. {_many(w, 'effects', amount)} Most events need none. "
+            "Then choose the words of the strongest events that are shown huge, at least "
+            f"{BIG_GAP[w.pace] * AMOUNT[amount]:.0f} seconds apart.",
+            Effects, lambda f: _events_exist(
+                w, [*(x.event for x in f.effects), *(x.event for x in f.words)]
+            ),
         )  # fmt: skip
-    return effect_ops(w, form.effects, amount)
+    words = big_word_ops(w, form.words, amount)
+    spans = [(o.start_tick, o.end_tick) for o in words]
+    # One idea at a time: nothing else plays around the picture while big words are read.
+    others = [
+        o for o in effect_ops(w, form.effects, amount)
+        if o.type is OpType.TRANSITION or o.params["kind"] in ("shake", "flash", "glow")
+        or not any(o.start_tick < b and o.end_tick > a for a, b in spans)
+    ]  # fmt: skip
+    return [*words, *others]
 
 
 def titles(w: Work, amount: Amount, by_model: bool) -> list[EditOp]:
@@ -418,11 +512,18 @@ def polish(w: Work, amounts: dict[PolishKind, Amount], preset: str | None) -> Po
         done.planner[kind] = planner
         if note:
             done.notes.append(note)
+    if "sounds" in done.kinds:
+        types = {t for k in done.kinds for t in KIND_TYPES[k]}
+        kept = [o for o in w.scene.edl.ops if o.type not in types]
+        done.ops += accents(w, [*done.ops, *kept], amounts["sounds"])
     for kind in AMOUNT_KINDS:
         if amounts[kind] in ("none", "less"):
             done.kinds.add(kind)
             if amounts[kind] == "less":
                 done.ops += thinned(w.scene.edl, kind)
+    first = not any(o.type is OpType.CAPTION for o in w.scene.edl.ops)
+    if first and w.pace in ("fast", "frantic") and w.scene.edl.caption_style.preset == "clean":
+        preset = preset or "word"
     if "captions" in done.kinds and preset:
         done.style = CaptionStyle.model_validate(
             w.scene.edl.caption_style.model_dump() | {"preset": preset}

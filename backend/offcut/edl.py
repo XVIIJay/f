@@ -103,7 +103,7 @@ class SpeedParams(Model):
     end_percent: int = Field(ge=25, le=800)
 
 
-Move = Literal["punch", "push", "pull", "snap", "follow", "whip", "hold"]
+Move = Literal["punch", "push", "pull", "snap", "follow", "whip", "hold", "drift"]
 
 
 class ZoomParams(Model):
@@ -168,6 +168,11 @@ class AudioMixParams(Model):
     gain_db: float = Field(ge=-60, le=12)
 
 
+Preset = Literal[
+    "clean", "pop", "karaoke", "boxed", "comic", "minimal", "word", "impact", "neon"
+]
+
+
 class CaptionWord(Model):
     text: str = Field(min_length=1, max_length=100)
     start_ms: Milliseconds  # from the start of the op, in source time
@@ -180,12 +185,16 @@ class CaptionParams(Model):
     words: list[CaptionWord] = Field(min_length=1, max_length=40)
     place: Literal["bottom", "middle", "top"] = "bottom"
     speaker: int = Field(default=0, ge=0, le=4)
+    look: Preset | None = None  # another style than the rest, for one moment
 
     @model_validator(mode="after")
     def _two_strong(self) -> Self:
         if sum(w.strong for w in self.words) > 2:
             raise ValueError("at most two words of a caption can be emphasised")
         return self
+
+
+Design = Literal["sticker", "frost", "candy", "gold", "alert", "neon"]
 
 
 class Plain(Model):
@@ -249,9 +258,32 @@ class Title(Model):
     place: Literal["top", "middle", "bottom"] = "top"
 
 
+class Spotlight(Model):
+    """Darkens everything except the subject."""
+
+    kind: Literal["spotlight"]
+    x: Unit = 0.5
+    y: Unit = 0.5
+    size: float = Field(default=0.5, gt=0.05, le=1)  # its height, share of the picture's
+    strength: Unit = 0.8
+    path: Path = []
+
+
+class BigText(Model):
+    """A few large decorated words over a softened picture."""
+
+    kind: Literal["bigText"]
+    text: str = Field(min_length=1, max_length=48)
+    design: Design = "sticker"
+    enter: Literal["letters", "slam", "drop", "rise"] = "slam"
+    place: Literal["top", "middle", "bottom"] = "middle"
+    size: float = Field(default=1, ge=0.4, le=1)  # share of the largest size that fits
+    backdrop: Unit = 0.7  # how much the picture behind is blurred and tinted
+
+
 class EffectParams(RootModel[
     Annotated[
-        Plain | Freeze | Reveal | Pointer | Overlay | Inset | Title,
+        Plain | Freeze | Reveal | Pointer | Overlay | Inset | Title | Spotlight | BigText,
         Field(discriminator="kind"),
     ]
 ]):  # fmt: skip
@@ -305,9 +337,6 @@ class Asset(Model):
     bars: list[int] = []  # samples
     width: int = 0
     height: int = 0
-
-
-Preset = Literal["clean", "pop", "karaoke", "boxed", "comic", "minimal"]
 
 
 class CaptionStyle(Model):

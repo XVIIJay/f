@@ -5,6 +5,7 @@ events, so a zoom or a sound always sits on something that really happens in the
 """
 
 import itertools
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -20,9 +21,10 @@ from .moments import Moment, plain
 
 EventKind = Literal[
     "start", "join", "hook", "payoff", "joke", "reaction", "fail", "stress", "motion", "loud",
-    "calm",
+    "calm", "word",
 ]  # fmt: skip
 BIG_JOIN = 1.5  # seconds removed; a shorter gap is a tightened pause, not a new shot
+DRY = 3.0  # seconds in which nothing happens, before a word that carries meaning may count
 CLOSE = 0.4  # events nearer than this are the same event
 MOST = 240
 COMMON = set(
@@ -116,6 +118,12 @@ class Scene:
         return 1.0
 
 
+def is_common(text: str) -> bool:
+    """Words that say nothing on their own: "the", "I'll", "that's"."""
+    own = {re.split(r"['’]", p)[0] for p in plain(text)}
+    return own <= COMMON or bool(re.fullmatch(r"\W*\w{1,2}['’]\w+\W*", text))
+
+
 def _word_levels(f: Footage) -> np.ndarray:
     """How much louder each word is than the words around it, in dB."""
     envelope = np.asarray(f.audio.envelope_db)
@@ -140,7 +148,7 @@ def stressed_words(f: Footage) -> dict[int, float]:
         if louder[i] >= 2.5
         and w.confidence >= 0.5
         and sum(len(p) for p in plain(w.text)) >= 4
-        and not set(plain(w.text)) <= COMMON
+        and not is_common(w.text)
     }
 
 
@@ -198,6 +206,14 @@ def find_events(s: Scene) -> list[Event]:
             if not any(abs(at - x) < 1 for x in s.picture.shots):  # a cut in the footage itself
                 add("motion", at, at + 1.5, 0.4 + 0.4 * float(motion[i]), "")
 
+    for w in f.words:
+        own = plain(w.text)
+        size = len("".join(own))
+        if w.confidence >= 0.6 and own and (any(c.isdigit() for c in w.text) or (
+            size >= 5 and not is_common(w.text)
+        )):  # fmt: skip
+            add("word", w.start, w.end + 1.2, 0.2 + min(0.1, size / 100), w.text)
+
     envelope = np.asarray(f.audio.envelope_db)
     if len(envelope) > 100:
         frames = envelope[: len(envelope) // 5 * 5].reshape(-1, 5).max(axis=1)  # 50 ms
@@ -212,7 +228,8 @@ def find_events(s: Scene) -> list[Event]:
     found.sort(key=lambda e: (-e[3], e[1]))
     taken: list[tuple[EventKind, int, int, float, str]] = []
     for e in found:
-        if all(abs(e[1] - t[1]) >= CLOSE * fps for t in taken):
+        room = DRY if e[0] == "word" else CLOSE
+        if all(abs(e[1] - t[1]) >= room * fps for t in taken if t[0] != "calm" or room == CLOSE):
             taken.append(e)
     return [
         Event(

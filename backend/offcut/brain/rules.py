@@ -13,8 +13,9 @@ from .forms import AMOUNT_KINDS, Amount, Ask, Beat, Direction, Draft, Part, choi
 from .moments import Moment, plain
 
 PACE_WORDS: list[tuple[str, Pace]] = [
-    (r"\b(frantic|hyper|super fast|very fast|as fast as)\b", "frantic"),
-    (r"\b(fast(er)?|tight(er)?|snappy|energetic|quick(er)?|punchy)\b", "fast"),
+    (r"\b(frantic|hyper|hype|viral|super fast|very fast|as fast as|top youtuber)\b", "frantic"),
+    (r"\b(fast(er)?|tight(er)?|snappy|energetic|quick(er)?|punchy|"
+     r"youtuber|gaming|gamer|gameplay)\b", "fast"),
     (r"\b(relaxed|calm|slow(er)?|gentle|breath(e|ing)?|loose(r)?)\b", "relaxed"),
 ]
 SHORT_FORM = re.compile(r"\b(shorts?|tiktok|reels?)\b", re.I)
@@ -222,9 +223,14 @@ def about_the_cut(text: str) -> str:
 def asked_kinds(ask: Ask, text: str) -> dict[str, Any]:
     """Whether to cut, and how much of everything else, from the words of the request."""
     found: dict[str, Any] = dict.fromkeys(AMOUNT_KINDS, "keep")
+    listed: Amount = "medium"
     for clause, named in _clauses(text):
         for kind, names in named.items():
             found[kind] = _amount(clause, names)
+            alone = re.fullmatch(rf"\W*({names})\W*", clause)
+            if alone and listed in ("strong", "light"):  # "lots of zooms, sounds and effects"
+                found[kind] = listed
+        listed = next((found[k] for k in named), listed)
     aspect, layout = asked_shape(text)
     if ask.scope:
         aspect = None
@@ -285,9 +291,12 @@ def asked_mood(text: str) -> str:
 
 
 def asked_style(text: str) -> Any:
-    found = re.search(r"\b(clean|pop|karaoke|boxed|comic|minimal)\b[^.;]*\bcaption", text, re.I)
+    if re.search(r"\b(word by word|(one|single) word( at a time)?)\b", text, re.I):
+        return "word"
+    names = "clean|pop|karaoke|boxed|comic|minimal|impact|neon"
+    found = re.search(rf"\b({names})\b[^.;]*\bcaption", text, re.I)
     found = found or re.search(
-        r"\b(?:captions?|subtitles?)\b[^.;]*\b(clean|pop|karaoke|boxed|comic|minimal)\b", text, re.I
+        rf"\b(?:captions?|subtitles?)\b[^.;]*\b({names})\b", text, re.I
     )
     return found[1].lower() if found else None
 

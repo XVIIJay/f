@@ -107,6 +107,7 @@ EFFECT_NAMES = {
     "blur": "Blur", "vignette": "Dark edges", "speedLines": "Speed lines",
     "colourPop": "Strong colours", "grain": "Film grain", "reveal": "Reveals",
     "arrow": "Arrows", "circle": "Circles", "pip": "Insets", "overlay": "Pictures",
+    "spotlight": "Spotlights", "bigText": "Big words",
 }  # fmt: skip
 
 

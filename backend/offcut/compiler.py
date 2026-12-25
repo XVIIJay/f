@@ -8,6 +8,7 @@ import hashlib
 import itertools
 import json
 import math
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from fractions import Fraction
@@ -18,7 +19,7 @@ from pydantic import ValidationError
 from .edl import EDL, PARAMS_BY_TYPE, TRACK_OF, EditOp, OpType, ReframeParams, Source, Track
 from .timebase import AUDIO_RATE, ticks_per_frame, ticks_to_samples
 
-COMPILER_VERSION = 3
+COMPILER_VERSION = 4
 MAX_FLASHES = 3  # in any one second; more can cause seizures
 FLASHING = {"flash", "dipWhite"}
 SHARP_LINES = 675  # a zoom must leave at least this many real lines, or stay at 1.6x
@@ -407,7 +408,7 @@ def _layers(
     edl: EDL, active: dict[OpType, list[EditOp]], segments: list[Segment], tpf: int
 ) -> list[Layer]:
     levels = edl.levels
-    layers = []
+    layers: list[Layer] = []
     for type_, level in (
         (OpType.ZOOM, levels.zoom),
         (OpType.EFFECT, levels.effects),
@@ -442,8 +443,27 @@ def _layers(
                 ]
                 if not params["words"]:
                     continue
+                for w in params["words"]:
+                    w["big"] = _shown_big(w["text"], a + w["start"], layers)
             layers.append(Layer(op.id, type_.value, a, b, params))
     return layers
+
+
+EARLY = 3  # frames by which big text may come before its first word
+
+
+def letters_of(text: str) -> str:
+    return re.sub(r"[\W_]", "", text.lower())
+
+
+def _shown_big(word: str, at: int, layers: list[Layer]) -> bool:
+    """Whether an effect shows this word large as it is said, so its caption would repeat it."""
+    return any(
+        x.params.get("kind") == "bigText"
+        and x.start - EARLY <= at < x.end
+        and letters_of(word) in map(letters_of, x.params["text"].split())
+        for x in layers
+    )
 
 
 def output_size(width: int, height: int, aspect: str) -> tuple[int, int]:

@@ -33,7 +33,7 @@ export const kindOf = (type: string) => KINDS.find((k) => k.types.includes(type)
 
 export const MOVES: Record<string, string> = {
   punch: "Punch in", push: "Slow push", pull: "Pull out", snap: "Snap", follow: "Follow",
-  whip: "Whip", hold: "Hold and release",
+  whip: "Whip", hold: "Hold and release", drift: "Slow drift",
 }; // prettier-ignore
 export const EFFECTS: Record<string, string> = {
   flash: "Flash", shake: "Shake", glow: "Glow", rgbSplit: "Colour split", blur: "Blur",
@@ -41,7 +41,10 @@ export const EFFECTS: Record<string, string> = {
 }; // prettier-ignore
 export const OTHER_EFFECTS: Record<string, string> = {
   freeze: "Freeze", reveal: "Reveal", arrow: "Arrow", circle: "Circle", pip: "Inset",
-  overlay: "Picture", title: "Title",
+  overlay: "Picture", title: "Title", bigText: "Big words", spotlight: "Spotlight",
+};
+export const DESIGNS: Record<string, string> = {
+  sticker: "Sticker", frost: "Frost", candy: "Candy", gold: "Gold", alert: "Alert", neon: "Neon",
 }; // prettier-ignore
 export const TRANSITIONS: Record<string, string> = {
   dipBlack: "Dip to black", dipWhite: "Dip to white", whip: "Whip across",
@@ -57,7 +60,7 @@ export function describe(op: EditOp, edl: Edl): string {
     case "zoom":
       return `${MOVES[p.move]}, ${p.scale.toFixed(2)}×`;
     case "effect":
-      if (p.kind === "title") return p.text;
+      if (p.kind === "title" || p.kind === "bigText") return p.text;
       return p.kind === "overlay" ? asset() : (EFFECTS[p.kind] ?? OTHER_EFFECTS[p.kind] ?? p.kind);
     case "transition":
       return TRANSITIONS[p.kind]!;

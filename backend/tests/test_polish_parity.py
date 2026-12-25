@@ -16,7 +16,15 @@ import pytest
 
 from offcut.compiler import CompileError, compile_edl, parse_edl
 from offcut.edl import Asset
-from offcut.media.captions import PRESETS, active_word, layout, word_colour
+from offcut.media.bigtext import big_layout, big_motion
+from offcut.media.captions import (
+    PRESETS,
+    active_word,
+    arrival,
+    layout,
+    shown_alone,
+    word_colour,
+)
 from offcut.media.look import line_pattern, look_at
 from offcut.media.mix import SoundFile, _music, _sound, ducking, stretch
 from offcut.timebase import ticks_to_samples
@@ -82,12 +90,14 @@ def _ops(rng: random.Random) -> list[dict]:
     ops += [
         op("zoom", f"z{i}", a, b, scale=round(rng.uniform(1.05, 1.6), 3),
            x=round(rng.random(), 3), y=round(rng.random(), 3), path=path(),
-           move=rng.choice(["punch", "push", "pull", "snap", "follow", "whip", "hold"]),
+           move=rng.choice(["punch", "push", "pull", "snap", "follow", "whip", "hold",
+                            "drift"]),
            ease=rng.choice(["smooth", "snappy", "spring", "linear"]))
         for i, (a, b) in enumerate(row(rng.randint(1, 5), 6, 120))
     ]  # fmt: skip
     ops += [
-        op("caption", f"t{i}", a, b, words=words("One two three four five", rng.randint(90, 400)))
+        op("caption", f"t{i}", a, b, words=words("One two three four five", rng.randint(90, 400)),
+           **({"look": "impact"} if i == 1 else {}))
         for i, (a, b) in enumerate(row(rng.randint(0, 5), 40, 80))
     ]
     boxed = {"box": [0.02, 0.6, 0.3, 0.35]}
@@ -111,9 +121,14 @@ def _ops(rng: random.Random) -> list[dict]:
         {"kind": "overlay", "assetId": "logo", "opacity": 0.8},
         {"kind": "pip", "x": 0.2, "y": 0.8},
         {"kind": "title", "text": "What this is about"},
+        {"kind": "spotlight", "x": 0.4, "y": 0.3, "path": path()},
     ]
     for i, params in enumerate(rng.sample(effects, 6)):
         ops.append(op("effect", f"e{i}", *span(3, 90), **params))
+    for i in range(2):
+        a = rng.randrange(0, FRAMES - 60)
+        ops.append(op("effect", f"b{i}", a, a + rng.randint(5, 60), kind="bigText",
+                      text="Three, FOUR!", design=rng.choice(["gold", "neon"])))  # fmt: skip
     for i in range(2):
         kind = rng.choice(["dipBlack", "dipWhite", "whip"])
         ops.append(op("transition", f"x{i}", *span(4, 30), kind=kind))
@@ -155,7 +170,7 @@ def edits() -> list[dict]:
             looks.append([frame, {**asdict(look), "panes": [
                 [*p.to, *p.of, p.soft, p.edge] for p in look.panes
             ], "drawings": [
-                [d.kind, d.x, d.y, d.size, d.opacity] for d in look.drawings
+                [d.kind, d.x, d.y, d.size, d.opacity, d.away, d.at] for d in look.drawings
             ]}])  # fmt: skip
         result.append(rounded({
             "edl": document,
@@ -219,6 +234,36 @@ def colours() -> list[list]:
     return result
 
 
+def arrivals() -> dict:
+    """Which words stand alone, and how words, big and small, arrive and leave."""
+
+    def measure(text: str) -> float:
+        return sum(0.4 + (ord(c) % 7) * 0.05 for c in text)
+
+    alone = []
+    for text in ("one of these is so INSANE", "Wait, you can do that? I am in", "Übergrößenträger"):
+        line = [
+            {"text": t, "strong": t.isupper(), "big": t == "you"} for t in text.split()
+        ]  # fmt: skip
+        alone.append([line, [shown_alone(line, i) for i in range(len(line))]])
+    layouts = []
+    for text in ("MOST EXPENSIVE", "do not ever do this again", "25th", "שלום לכולם"):
+        for w, h, size, place in ((1920, 1080, 1, "middle"), (1080, 1920, 0.7, "top"),
+                                  (1280, 720, 1, "bottom")):  # fmt: skip
+            got = big_layout(text, measure, w, h, size, place)
+            layouts.append([text, [w, h, size, place], got.size, got.lines, got.centre,
+                            [[x.text, x.x, x.y, x.line] for x in got.letters]])  # fmt: skip
+    return rounded({
+        "alone": alone,
+        "words": [[kind, k, asdict(arrival(kind, k, 30))]
+                  for kind in ("none", "rise", "pop") for k in range(7)],
+        "layouts": layouts,
+        "big": [[enter, i, k, asdict(big_motion(enter, i, 6, k, 45, 29.97))]
+                for enter in ("letters", "slam", "drop", "rise") for i in (0, 5)
+                for k in (0, 2, 5, 9, 15, 30, 42, 44)],
+    })  # fmt: skip
+
+
 def sound_mix() -> dict:
     """Sounds and music, laid into a short soundtrack."""
     document = doc(
@@ -274,6 +319,7 @@ def cases() -> dict:
                 "edits": edits(),
                 "captions": captions(),
                 "colours": colours(),
+                "arrivals": arrivals(),
                 "lines": [[s, line_pattern(s)] for s in (0, 1, 44)],
                 "mix": sound_mix(),
                 "stretch": stretched(),
@@ -287,7 +333,7 @@ def test_shared_cases_match() -> None:
     if os.environ.get("OFFCUT_WRITE_FIXTURES"):
         FILE.write_text(json.dumps(now, separators=(",", ":"), ensure_ascii=False) + "\n")
     saved = json.loads(FILE.read_text())
-    for part in ("edits", "captions", "colours", "lines"):
+    for part in ("edits", "captions", "colours", "arrivals", "lines"):
         assert saved[part] == now[part], part
     # Sums of many single-precision numbers may differ in the last digits between processors.
     for part in ("mix", "stretch"):

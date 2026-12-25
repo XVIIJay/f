@@ -14,7 +14,15 @@ from PIL import Image
 from ..compiler import Layer, RenderPlan
 from ..config import library_dir
 from ..media import mix
-from ..media.captions import PRESETS, Sprite, draw_caption, draw_title, font_for, shown_text
+from ..media.captions import (
+    PRESETS,
+    Sprite,
+    draw_caption,
+    draw_title,
+    font_for,
+    shown_text,
+    style_of,
+)
 from ..media.conform import color_args, grid_filters, picture_filters
 from ..media.ffmpeg import input_args, run_ffmpeg, run_ffprobe
 from ..media.probe import Probe
@@ -198,6 +206,7 @@ class Maker:
         for x in plan.layers:
             if x.type == "caption" and plan.caption_style:
                 sprite = draw_caption(x.params, -1, plan.caption_style, *size, still=True)
+                assert sprite
                 captions.append((x, self.picture(f"Caption {len(captions) + 1:04}", sprite)))
             elif x.type == "effect" and x.params["kind"] == "title":
                 sprite = draw_title(x.params["text"], x.params["place"], *size)
@@ -392,8 +401,9 @@ def _fonts(plan: RenderPlan) -> list[str]:
     found, style = set(), plan.caption_style
     for x in plan.layers:
         if x.type == "caption" and style:
-            text = " ".join(shown_text(w, style) for w in x.params["words"])
-            found.add(font_for(text, PRESETS[style["preset"]]))
+            own = style_of(x.params, style)
+            text = " ".join(shown_text(w, own) for w in x.params["words"])
+            found.add(font_for(text, PRESETS[own["preset"]]))
         elif x.params.get("kind") == "title":
             found.add(font_for(x.params["text"], PRESETS["boxed"]))
     return sorted(found)
