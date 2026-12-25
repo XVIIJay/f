@@ -57,7 +57,10 @@ export type Edl = {
   assets?: Asset[];
   captionStyle?: CaptionStyle;
   levels?: Levels;
+  aspect?: Aspect;
+  opening?: { startTick: number; endTick: number } | null;
 };
+export type Aspect = "source" | "16:9" | "9:16" | "1:1" | "4:5";
 export type Span = [start: number, end: number];
 /** Kept footage. Speeds are percents; with `hold`, srcStart is shown for that many frames. */
 export type Segment = {
@@ -67,6 +70,8 @@ export type Segment = {
   speedIn: number;
   speedOut: number;
   hold: number;
+  /** Moved to the front of the finished video. */
+  opening: boolean;
 };
 export type OpChange =
   | { action: "put"; id: string; op: EditOp }
@@ -249,7 +254,8 @@ export function layout(
   };
   const marks = [...splits].sort((a, b) => a - b);
   let next = 0;
-  for (const s of segments) {
+  // The timeline follows the recording, also where a line was moved to the front.
+  for (const s of [...segments].sort((a, b) => a.srcStart - b.srcStart || a.srcEnd - b.srcEnd)) {
     if (s.srcStart > cursor)
       add(cursor, s.srcStart, null, showRemoved ? s.srcStart - cursor : 0);
     cursor = s.srcEnd;

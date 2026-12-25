@@ -14,12 +14,13 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from ..config import library_dir
+from .look import edges
 
 WIDEST = 0.8  # share of the frame's width
+TALL_WIDEST = 0.72  # leaves room for the buttons of phone apps
 LINE = 1.22  # line height, in letter sizes
 BASELINE = 0.92  # from the top of a line, in letter sizes
 SPACE = 0.27
-EDGE = {"bottom": 0.91, "top": 0.08, "middle": 0.5}
 SPEAKERS = ["", "#8ce99a", "#74c0fc", "#ffa8d9", "#ffc078"]
 
 
@@ -99,14 +100,17 @@ def layout(
 
     n = len(texts)
     breaks = [n]
-    if length(0, n) * letter > WIDEST * width and n > 1:
+    highest, lowest = edges(height / width)
+    widest = (TALL_WIDEST if height / width > 1.5 else WIDEST) * width
+    if length(0, n) * letter > widest and n > 1:
         half = min(range(1, n), key=lambda i: (max(length(0, i), length(i, n)), i))
         breaks = [half, n]
     longest = max(length(a, b) for a, b in zip([0, *breaks], breaks, strict=False))
-    letter = min(letter, WIDEST * width / longest)
+    letter = min(letter, widest / longest)
     tall = LINE * letter * len(breaks)
     above = {"bottom": 1.0, "middle": 0.5, "top": 0.0}[place]
-    top = EDGE[place] * height - above * tall
+    edge = {"bottom": lowest, "top": highest, "middle": 0.5}[place]
+    top = edge * height - above * tall
     backwards = right_to_left(" ".join(texts))
     words = []
     for row, (a, b) in enumerate(zip([0, *breaks], breaks, strict=False)):
@@ -155,6 +159,17 @@ class Sprite:
     rgba: np.ndarray
     x: int
     y: int
+
+
+TITLE = {
+    "preset": "boxed", "size": 0.95, "colour": "#ffffff", "accent": "#ffffff", "uppercase": False,
+    "hideRude": False,
+}  # fmt: skip
+
+
+def draw_title(text: str, place: str, width: int, height: int) -> Sprite:
+    words = [{"text": t, "strong": False, "rude": False} for t in text.split()]
+    return draw_caption({"words": words, "place": place, "speaker": 0}, -1, TITLE, width, height)
 
 
 def draw_caption(

@@ -15,15 +15,18 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from .edl import EDL, PARAMS_BY_TYPE, TRACK_OF, EditOp, OpType, Track
+from .edl import EDL, PARAMS_BY_TYPE, TRACK_OF, EditOp, OpType, ReframeParams, Source, Track
 from .timebase import AUDIO_RATE, ticks_per_frame, ticks_to_samples
 
-COMPILER_VERSION = 2
+COMPILER_VERSION = 3
 MAX_FLASHES = 3  # in any one second; more can cause seizures
 FLASHING = {"flash", "dipWhite"}
 SHARP_LINES = 675  # a zoom must leave at least this many real lines, or stay at 1.6x
 SOFT_ZOOM = 1.6
-ONE_AT_A_TIME = {OpType.CUT, OpType.SPEED, OpType.ZOOM, OpType.CAPTION, OpType.MUSIC}
+ONE_AT_A_TIME = {
+    OpType.CUT, OpType.SPEED, OpType.ZOOM, OpType.CAPTION, OpType.MUSIC, OpType.REFRAME,
+}  # fmt: skip
+BRIDGE = 0.25  # seconds on each side in which one camera path passes into the next
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,7 @@ class Segment:
     speed_in: int = 100
     speed_out: int = 100
     hold: int = 0
+    opening: bool = False  # moved to the front
 
     @property
     def frames(self) -> int:
@@ -132,8 +136,10 @@ class RenderPlan:
     source_sha256: str
     rate_num: int
     rate_den: int
-    width: int
+    width: int  # of the finished picture
     height: int
+    source_width: int
+    source_height: int
     audio_tracks: tuple[int, ...]
     segments: tuple[Segment, ...]
     total_frames: int
@@ -158,7 +164,21 @@ class RenderPlan:
         return output_frame(self.segments, frame)
 
 
+def _side(segments: Sequence[Segment], frame: int) -> Sequence[Segment]:
+    """Footage moved to the front, or the rest, depending on where a source frame belongs."""
+    if not segments[0].opening:
+        return segments
+    front = [s for s in segments if s.opening]
+    if front[0].src_start <= frame < front[-1].src_end:
+        return front
+    return segments[len(front) :]
+
+
 def output_frame(segments: Sequence[Segment], frame: int) -> int:
+    return _reach(_side(segments, frame), frame)
+
+
+def _reach(segments: Sequence[Segment], frame: int) -> int:
     for s in segments:
         if frame < s.src_start or (s.hold and frame == s.src_start):
             return s.out_start
@@ -239,6 +259,12 @@ def compile_edl(edl: EDL, available_sources: set[str] | None = None) -> RenderPl
                 issues.append(
                     CompileIssue("FRAME_ALIGNMENT", f"{tick} is not a source frame", path=name)
                 )
+    if edl.opening:
+        a, b = edl.opening.start_tick, edl.opening.end_tick
+        if a % tpf or b % tpf or not a < b <= end_tick:
+            issues.append(
+                CompileIssue("BOUNDS", "the opening is not a range of frames", path="opening")
+            )
 
     for type_, ops in active.items():
         ops.sort(key=lambda o: (o.start_tick, o.end_tick, o.id))
@@ -248,23 +274,30 @@ def compile_edl(edl: EDL, available_sources: set[str] | None = None) -> RenderPl
     if issues:
         raise CompileError(issues)
 
-    segments = _segments(active, source.duration_frames, tpf, float(source.frame_rate.fraction))
+    fps = float(source.frame_rate.fraction)
+    segments = _segments(active, source.duration_frames, tpf, fps, edl)
     if not segments:
         raise CompileError([CompileIssue("EMPTY_OUTPUT", "the cuts remove the entire video")])
 
+    width, height = output_size(source.width, source.height, edl.aspect)
     plan = RenderPlan(
         source_id=source.id,
         source_sha256=source.sha256,
         rate_num=source.frame_rate.num,
         rate_den=source.frame_rate.den,
-        width=source.width,
-        height=source.height,
+        width=width,
+        height=height,
+        source_width=source.width,
+        source_height=source.height,
         audio_tracks=tuple(
             t for t in source.output_audio_tracks if t not in edl.muted_audio_tracks
         ),
         segments=tuple(segments),
         total_frames=segments[-1].out_end,
-        layers=tuple(_layers(edl, active, segments, tpf)),
+        layers=(
+            *_framing(active[OpType.REFRAME], segments, tpf, fps, source, (width, height)),
+            *_layers(edl, active, segments, tpf),
+        ),
         sounds=tuple(_sounds(edl, active, segments, tpf)),
         music=tuple(_music(edl, active, segments, tpf)),
         gains=tuple(
@@ -299,7 +332,7 @@ def _overlaps(type_: OpType, ops: list[EditOp]) -> list[CompileIssue]:
 
 
 def _segments(
-    active: dict[OpType, list[EditOp]], total: int, tpf: int, fps: float
+    active: dict[OpType, list[EditOp]], total: int, tpf: int, fps: float, edl: EDL
 ) -> list[Segment]:
     """Kept footage in order, split where the speed changes and where the picture is held."""
     kept, cursor = [], 0
@@ -309,6 +342,13 @@ def _segments(
         cursor = op.end_tick // tpf
     if cursor < total:
         kept.append((cursor, total))
+
+    front: list[tuple[int, int]] = []
+    if edl.opening:
+        x, y = edl.opening.start_tick // tpf, edl.opening.end_tick // tpf
+        front = [(max(a, x), min(b, y)) for a, b in kept if a < y and b > x]
+        rest = [p for a, b in kept for p in ((a, min(b, x)), (max(a, y), b)) if p[1] > p[0]]
+        kept = [*front, *rest]
 
     speeds = [
         (o.start_tick // tpf, o.end_tick // tpf, o.params["startPercent"], o.params["endPercent"])
@@ -321,20 +361,21 @@ def _segments(
     }
     segments: list[Segment] = []
     out = 0
-    for start, end in kept:
+    for n, (start, end) in enumerate(kept):
+        first_part = n < len(front)
         edges = {start, end, *(h for h in holds if start < h < end)}
         for a, b, _, _ in speeds:
             edges |= {e for e in (a, b) if start < e < end}
         for a, b in zip(sorted(edges), sorted(edges)[1:], strict=False):
             if a in holds:
-                segments.append(Segment(a, a, out, hold=holds[a]))
+                segments.append(Segment(a, a, out, hold=holds[a], opening=first_part))
                 out = segments[-1].out_end
             first = last = 100
             for x, y, p, q in speeds:
                 if x <= a and b <= y:  # part of a ramp keeps its part of the slope
                     first = p + (q - p) * (a - x) // (y - x)
                     last = p + (q - p) * (b - x) // (y - x)
-            segments.append(Segment(a, b, out, first, last))
+            segments.append(Segment(a, b, out, first, last, opening=first_part))
             out = segments[-1].out_end
     return segments
 
@@ -342,9 +383,12 @@ def _segments(
 def _placed(ops: list[EditOp], segments: list[Segment], tpf: int) -> list[tuple[EditOp, int, int]]:
     """Ops with the output frames they cover. An op whose footage is cut out is left out."""
     placed = []
+    moved = sum(s.frames for s in segments if s.opening)
     for op in ops:
-        a = output_frame(segments, op.start_tick // tpf)
-        b = output_frame(segments, op.end_tick // tpf)
+        side = _side(segments, op.start_tick // tpf)
+        a, b = (_reach(side, tick // tpf) for tick in (op.start_tick, op.end_tick))
+        if moved and a == moved and op.type in (OpType.MUSIC, OpType.AUDIO_MIX):
+            a = 0  # what plays from the beginning also plays under the moved opening
         if b > a:
             placed.append((op, a, b))
     return placed
@@ -368,15 +412,14 @@ def _layers(
             if params.get("kind") == "freeze":
                 continue
             first = op.start_tick // tpf
+            side = _side(segments, first)
             if type_ is OpType.ZOOM:
                 scale = 1 + (params["scale"] - 1) * level
                 params["scale"] = min(scale, max_zoom(edl.sources[0].height))
             elif "strength" in params:
                 params["strength"] = min(1.0, params["strength"] * level)
             if params.get("path"):
-                params["path"] = [
-                    [output_frame(segments, first + f) - a, x, y] for f, x, y in params["path"]
-                ]
+                params["path"] = [[_reach(side, first + f) - a, x, y] for f, x, y in params["path"]]
             if type_ is OpType.TRANSITION:
                 middle = (a + b) / 2
                 joins = [s.out_start for s in segments[1:]] or [a]
@@ -384,14 +427,119 @@ def _layers(
             if type_ is OpType.CAPTION:
                 # A word whose sound was cut out disappears from the caption too.
                 params["words"] = [
-                    dict(w, start=output_frame(segments, _frame(first, w["startMs"], tpf)) - a)
+                    dict(w, start=_reach(side, _frame(first, w["startMs"], tpf)) - a)
                     for w in params["words"]
-                    if is_kept(segments, _frame(first, (w["startMs"] + w["endMs"]) // 2, tpf))
+                    if is_kept(side, _frame(first, (w["startMs"] + w["endMs"]) // 2, tpf))
                 ]
                 if not params["words"]:
                     continue
             layers.append(Layer(op.id, type_.value, a, b, params))
     return layers
+
+
+def output_size(width: int, height: int, aspect: str) -> tuple[int, int]:
+    """Size of the finished picture. Its shorter side is as long as the recording's."""
+    if aspect == "source":
+        return width, height
+    a, b = map(int, aspect.split(":"))
+    if abs(width * b / (height * a) - 1) < 0.01:
+        return width, height
+    short = min(width, height)
+    w, h = (short * a / b, short) if a > b else (short, short * b / a)
+    return math.floor(w / 2 + 0.5) * 2, math.floor(h / 2 + 0.5) * 2
+
+
+@dataclass
+class _Run:
+    """Footage that plays on without a jump. The layout can only change between two of these."""
+
+    segments: list[Segment]
+    a: int  # source frames
+    b: int
+    start: int  # output frames
+    end: int
+
+
+def _runs(segments: Sequence[Segment], shots: set[int]) -> list[_Run]:
+    runs: list[_Run] = []
+    for s in segments:
+        joined = runs and runs[-1].b == s.src_start and runs[-1].segments[-1].opening == s.opening
+        if joined and s.src_start not in shots:
+            runs[-1].segments.append(s)
+            runs[-1].b, runs[-1].end = s.src_end, s.out_end
+        else:
+            runs.append(_Run([s], s.src_start, s.src_end, s.out_start, s.out_end))
+        for f in sorted(f for f in shots if s.src_start < f < s.src_end):
+            last, at = runs[-1], s.output(f)
+            if last.start < at < s.out_end:
+                runs.append(_Run([s], f, s.src_end, at, s.out_end))
+                last.b, last.end = f, at
+    return runs
+
+
+def _framing(
+    ops: list[EditOp],
+    segments: list[Segment],
+    tpf: int,
+    fps: float,
+    source: Source,
+    size: tuple[int, int],
+) -> list[Layer]:
+    """The layout of every moment, if the finished picture has another shape than the recording.
+
+    Each run of footage gets the layout that covers most of it, so a layout changes only at a cut,
+    whatever is cut or restored later. Camera paths that meet inside a run pass into each other.
+    """
+    if size == (source.width, source.height):
+        return []
+    layers = []
+    bridge = math.floor(BRIDGE * fps + 0.5)
+    spans = [(o, o.start_tick // tpf, o.end_tick // tpf) for o in ops]
+    shots = {a for o, a, _ in spans if o.params["atShot"]}
+    shape = {"shape": size[0] / size[1], "source": source.width / source.height}
+    for run in _runs(segments, shots):
+        end = max(run.b, run.a + 1)
+        own = [(o, max(a, run.a), min(b, end)) for o, a, b in spans if a < end and b > run.a]
+        if not own:
+            params = ReframeParams(layout="fill").model_dump(by_alias=True)
+            layers.append(Layer("", "reframe", run.start, run.end, params | shape))
+            continue
+        chosen = max(own, key=lambda x: x[2] - x[1])[0]  # the first of equals
+        points: list[tuple[int, float, float]] = []
+        for n, (o, a, b) in enumerate(own):
+            first, p = o.start_tick // tpf, o.params
+            lo = a + (bridge if n else 0)
+            hi = b - 1 - (bridge if n + 1 < len(own) else 0)
+            if hi < lo:
+                lo = hi = (a + b) // 2
+            inner = [first + k for k, *_ in p["path"] if lo < first + k < hi]
+            for f in dict.fromkeys([lo, *inner, hi]):
+                points.append((f, *along(p["path"], f - first, p["x"], p["y"])))
+        path = [[_within(run, f) - run.start, x, y] for f, x, y in points]
+        layers.append(
+            Layer(chosen.id, "reframe", run.start, run.end, chosen.params | shape | {"path": path})
+        )
+    return layers
+
+
+def _within(run: _Run, frame: int) -> int:
+    for s in run.segments:
+        if not s.hold and frame < s.src_end:
+            return s.output(max(frame, s.src_start))
+    return run.start
+
+
+def along(path: Sequence[Sequence[float]], k: int, x: float, y: float) -> tuple[float, float]:
+    """The point at frame k of a path, or the fixed point if there is no path."""
+    if not path:
+        return x, y
+    if k <= path[0][0]:
+        return path[0][1], path[0][2]
+    for a, b in itertools.pairwise(path):
+        if k < b[0]:
+            t = (k - a[0]) / (b[0] - a[0])
+            return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t
+    return path[-1][1], path[-1][2]
 
 
 def _frame(first: int, ms: int, tpf: int) -> int:
@@ -541,18 +689,13 @@ def _check_op(
     def add(code: str, message: str, path: str | None = None) -> None:
         issues.append(CompileIssue(code, message, op_id=op.id, path=path))
 
-    params_model = PARAMS_BY_TYPE.get(op.type)
-    if params_model is None:
-        # Never drop an op silently: the user would think it was applied.
-        add("UNSUPPORTED_OP", f"op type {op.type.value!r} is not implemented yet", "type")
+    try:
+        PARAMS_BY_TYPE[op.type].model_validate(op.params)
+    except ValidationError as exc:
+        for e in exc.errors():
+            add("PARAMS", e["msg"], ".".join(["params", *(str(p) for p in e["loc"])]))
     else:
-        try:
-            params_model.model_validate(op.params)
-        except ValidationError as exc:
-            for e in exc.errors():
-                add("PARAMS", e["msg"], ".".join(["params", *(str(p) for p in e["loc"])]))
-        else:
-            _check_params(op, edl, add)
+        _check_params(op, edl, add)
 
     expected = TRACK_OF.get(op.type)
     if expected == "v1":
@@ -607,5 +750,6 @@ __all__ = [
     "compile_edl",
     "max_zoom",
     "output_frame",
+    "output_size",
     "parse_edl",
 ]

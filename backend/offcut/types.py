@@ -65,6 +65,19 @@ class TrackRequest:
 
 
 @dataclass
+class ReframeRequest:
+    aspect: str  # edl.Aspect
+    layout: str | None = None  # edl.Framing; None chooses for each shot
+    base_edl_id: str | None = None
+
+
+@dataclass
+class RenderRequest:
+    codec: str = "h264"  # media.render.Codec
+    aspects: list[str] | None = None  # None: the shape of the edit
+
+
+@dataclass
 class RenderTask:
     edl_id: str
     render_id: str
@@ -72,3 +85,5 @@ class RenderTask:
     # Fixed when the render starts, so a settings change cannot mix encodes within one file.
     preset: str
     crf: int
+    codec: str = "h264"
+    aspect: str = "source"

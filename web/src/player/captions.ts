@@ -2,12 +2,13 @@
 
 import type { CaptionStyle } from "../edit/model.ts";
 import type { Params } from "../edit/plan.ts";
+import { edges } from "./look.ts";
 
 const WIDEST = 0.8;
+const TALL_WIDEST = 0.72;
 const LINE = 1.22;
 const BASELINE = 0.92;
 const SPACE = 0.27;
-const EDGE: Record<string, number> = { bottom: 0.91, top: 0.08, middle: 0.5 };
 export const SPEAKERS = ["", "#8ce99a", "#74c0fc", "#ffa8d9", "#ffc078"];
 const DARK = "#0c0c0e";
 
@@ -68,8 +69,11 @@ export function layoutCaption(
   const length = (a: number, b: number) =>
     sizes.slice(a, b).reduce((sum, v) => sum + v, 0) + SPACE * (b - a - 1);
   const n = texts.length;
+  const tallness = height / width;
+  const widest = (tallness > 1.5 ? TALL_WIDEST : WIDEST) * width;
+  const [highest, lowest] = edges(tallness);
   let breaks = [n];
-  if (length(0, n) * letter > WIDEST * width && n > 1) {
+  if (length(0, n) * letter > widest && n > 1) {
     let half = 1;
     let low = Infinity;
     for (let i = 1; i < n; i++) {
@@ -80,10 +84,11 @@ export function layoutCaption(
   }
   const rows = breaks.map((b, i) => [i ? breaks[i - 1]! : 0, b] as const);
   const longest = Math.max(...rows.map(([a, b]) => length(a, b)));
-  letter = Math.min(letter, (WIDEST * width) / longest);
+  letter = Math.min(letter, widest / longest);
   const tall = LINE * letter * rows.length;
   const above = place === "bottom" ? 1 : place === "middle" ? 0.5 : 0;
-  const top = EDGE[place]! * height - above * tall;
+  const edge = place === "bottom" ? lowest : place === "middle" ? 0.5 : highest;
+  const top = edge * height - above * tall;
   const backwards = /[\u0590-\u08ff\ufb1d-\ufeff]/.test(texts.join(" "));
   const words: Layout["words"] = [];
   rows.forEach(([a, b], row) => {
@@ -116,6 +121,16 @@ export function wordColour(
     (fills === "spoken" && i <= active);
   return lit ? style.accent : base;
 } // prettier-ignore
+
+const TITLE: CaptionStyle = {
+  preset: "boxed", size: 0.95, colour: "#ffffff", accent: "#ffffff", uppercase: false,
+  hideRude: false, burnIn: true,
+}; // prettier-ignore
+
+export function drawTitle(g: Canvas, text: string, place: string, width: number, height: number) {
+  const words = text.split(/\s+/).filter(Boolean).map((t) => ({ text: t, start: 0, strong: false }));
+  drawCaption(g, { words, place, speaker: 0 }, 0, TITLE, width, height);
+}
 
 type Canvas = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 

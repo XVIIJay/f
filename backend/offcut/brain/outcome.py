@@ -7,6 +7,7 @@ import numpy as np
 
 from .. import db
 from ..analysis.places import PlacesAnalysis
+from ..analysis.subjects import SubjectsAnalysis
 from ..analysis.vision import PictureAnalysis
 from ..compiler import compile_edl, is_kept, output_frame
 from ..edl import EDL, TRACK_OF, Asset, CaptionStyle, EditOp, OpType
@@ -14,6 +15,7 @@ from .arrange import cuts_on_beats
 from .cutter import Choice, Footage, Range, covered, cut, frames_of, moment_range, subtract
 from .events import Scene
 from .forms import AMOUNT_KINDS, KIND_TYPES, Direction, PolishKind, choice_of
+from .framing import plan_framing
 from .polish import make_work, polish
 from .scope import Target, TickRange, decided, propose
 
@@ -161,6 +163,8 @@ def apply(base: EDL, result: dict[str, Any], kinds: Collection[str] | None = Non
     """The edit a planned result leads to. `kinds` leaves parts of it out."""
     chosen = [k for k in result["kinds"] if kinds is None or k in kinds]
     types = {t for k in chosen for t in KIND_TYPES[k]}
+    if result.get("aspect") == "source":
+        types -= KIND_TYPES["reframe"]  # the framing waits until another shape is wanted again
     ops = [EditOp.model_validate(o) for o in result["ops"]]
     style = result.get("captionStyle") if "captions" in chosen else None
     return propose(
@@ -170,6 +174,7 @@ def apply(base: EDL, result: dict[str, Any], kinds: Collection[str] | None = Non
         types,
         [Asset.model_validate(a) for a in result["assets"]],
         CaptionStyle.model_validate(style) if style else None,
+        result.get("aspect") if "reframe" in chosen else None,
     )
 
 
@@ -179,6 +184,7 @@ def outcome(
     d: Direction,
     target: Target,
     seen: tuple[PictureAnalysis, PlacesAnalysis] | None = None,
+    subjects: Callable[[], SubjectsAnalysis] | None = None,
     **tools: Any,
 ) -> dict[str, Any]:
     """Everything a direction leads to, and what the person sees about it.
@@ -189,13 +195,29 @@ def outcome(
     after, fresh = locked_cut(base, footage, d, target)
     result: dict[str, Any] = {
         "ops": fresh, "kinds": ["cut"] if d.cut else [], "assets": [], "captionStyle": None,
-        "target": goal.model_dump(by_alias=True), "notes": [], "planners": {},
+        "target": goal.model_dump(by_alias=True), "notes": [], "planners": {}, "aspect": None,
     }  # fmt: skip
+    framed: list[EditOp] = []
+    if d.aspect and subjects and goal.kind == "all":
+        result["kinds"].append("reframe")
+        result["aspect"] = d.aspect
+        if d.aspect != "source":
+            size = base.sources[0]
+            framed, notes, who = plan_framing(
+                subjects(), footage, size.width / size.height, d.layout,
+                tools.get("request", ""), tools.get("model"), tools.get("budget"),
+            )  # fmt: skip
+            result["planners"]["reframe"] = who
+            after = propose(after, framed, goal, KIND_TYPES["reframe"], aspect=d.aspect)
+        else:
+            notes = []
+            after = after.model_copy(update={"aspect": "source"})
+        result["notes"] += notes
+        result["ops"] = [*fresh, *framed]
     amounts: dict[PolishKind, Any] = {k: getattr(d, k) for k in AMOUNT_KINDS}
     if seen and any(a != "keep" for a in amounts.values()):
-        timing = [
-            o for o in after.ops if o.type in KIND_TYPES["cut"] or o.params.get("kind") == "freeze"
-        ]
+        shown = KIND_TYPES["cut"] | KIND_TYPES["reframe"]
+        timing = [o for o in after.ops if o.type in shown or o.params.get("kind") == "freeze"]
         plan = compile_edl(after.model_copy(update={"ops": timing}))
         starts = []
         for b in d.beats:
@@ -205,9 +227,10 @@ def outcome(
         scene = Scene(after, plan, footage, *seen, starts, goal.frames(footage.ticks_per_frame))
         work = make_work(scene, pace=d.pace, mood=d.mood, language=d.caption_language, **tools)
         added = polish(work, amounts, d.caption_style)
-        result["ops"] = [*fresh, *added.ops]
+        result["ops"] = [*fresh, *framed, *added.ops]
         result["kinds"] += [k for k in AMOUNT_KINDS if k in added.kinds]
-        result["notes"], result["planners"] = added.notes, added.planner
+        result["notes"] += added.notes
+        result["planners"] |= added.planner
         if added.style:
             result["captionStyle"] = added.style.model_dump(by_alias=True)
         used = {o.params.get("assetId") for o in added.ops}

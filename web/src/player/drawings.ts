@@ -1,5 +1,6 @@
 // Arrows, circles, pictures and insets over the preview, as in backend/offcut/media/compose.py.
 
+import { drawTitle } from "./captions.ts";
 import type { Drawing } from "./look.ts";
 
 const DARK = "#0c0c0e";
@@ -16,10 +17,11 @@ export function drawOnTop(
   pictures: Map<string, ImageBitmap>,
 ) {
   if (d.opacity <= 0 || d.size <= 0) return;
-  const { width: w, height: h } = original;
+  const { width: w, height: h } = g.canvas;
   g.save();
   g.globalAlpha = Math.min(1, d.opacity);
   if (d.kind === "pip") inset(g, d, original);
+  else if (d.kind === "title") drawTitle(g, d.params.text, d.params.place, w, h);
   else if (d.kind === "overlay") {
     const picture = pictures.get(d.params.assetId);
     if (picture) {
@@ -59,9 +61,10 @@ export function drawOnTop(
 }
 
 function inset(g: CanvasRenderingContext2D, d: Drawing, original: ImageBitmap) {
-  const { width: w, height: h } = original;
+  const { width: w, height: h } = g.canvas;
+  const { width: ow, height: oh } = original;
   const { corner, region } = d.params as { corner: string; region: number };
-  const [wide, tall] = [d.size * w, d.size * h];
+  const [wide, tall] = [d.size * w, (d.size * w * oh) / ow];
   const gap = 0.03 * h;
   const left = corner.endsWith("Left") ? gap : w - wide - gap;
   const top = corner.startsWith("top") ? gap : h - tall - gap;
@@ -70,6 +73,6 @@ function inset(g: CanvasRenderingContext2D, d: Drawing, original: ImageBitmap) {
   g.fillStyle = LIGHT;
   g.fillRect(left - edge, top - edge, wide + 2 * edge, tall + 2 * edge);
   g.drawImage(
-    original, within(d.x) * w, within(d.y) * h, region * w, region * h, left, top, wide, tall,
+    original, within(d.x) * ow, within(d.y) * oh, region * ow, region * oh, left, top, wide, tall,
   ); // prettier-ignore
 }

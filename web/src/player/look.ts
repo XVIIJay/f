@@ -1,7 +1,7 @@
 // What every output frame looks like: camera position and effect strengths, as plain numbers.
 // The same formulas as backend/offcut/media/look.py; fixtures/polish-cases.json tests both.
 
-import type { Layer, Params } from "../edit/plan.ts";
+import { along, type Layer, type Params } from "../edit/plan.ts";
 
 const EASES: Record<string, [number, number, number, number]> = {
   smooth: [0.4, 0, 0.2, 1],
@@ -20,7 +20,11 @@ export type Drawing = {
   opacity: number;
   params: Params;
 };
+type Rect = [left: number, top: number, width: number, height: number];
+/** Part of the recording at a place in the finished picture. */
+export type Pane = { to: Rect; of: Rect; soft: boolean; edge: boolean };
 export type Look = {
+  panes: Pane[];
   zoom: number;
   x: number;
   y: number;
@@ -41,6 +45,7 @@ export type Look = {
 };
 
 export const PLAIN: Look = {
+  panes: [],
   zoom: 1, x: 0.5, y: 0.5, turn: 0, smear: 0, split: 0, blur: 0, glow: 0, colour: 1, vignette: 0,
   grain: 0, lines: 0, seed: 0, flash: 0, dim: 0, reveal: null, drawings: [],
 }; // prettier-ignore
@@ -50,7 +55,7 @@ export function isPlain(k: Look): boolean {
   return (
     k.zoom === 1 && k.x === 0.5 && k.y === 0.5 && !k.turn && !k.smear && !k.split && !k.blur &&
     !k.glow && k.colour === 1 && !k.vignette && !k.grain && !k.lines && !k.flash && !k.dim &&
-    !k.reveal
+    !k.reveal && !k.panes.length
   ); // prettier-ignore
 }
 
@@ -73,23 +78,59 @@ export function ease(name: string, t: number): number {
 const moveFrames = (seconds: number, fps: number, length: number) =>
   Math.min(Math.floor(seconds * fps + 0.5), Math.floor(length / 2));
 
-function follow(path: number[][], k: number, x: number, y: number): [number, number] {
-  if (!path.length) return [x, y];
-  if (k <= path[0]![0]!) return [path[0]![1]!, path[0]![2]!];
-  for (let i = 0; i + 1 < path.length; i++) {
-    const [a, b] = [path[i]!, path[i + 1]!];
-    if (k < b[0]!) {
-      const t = (k - a[0]!) / (b[0]! - a[0]!);
-      return [a[1]! + (b[1]! - a[1]!) * t, a[2]! + (b[2]! - a[2]!) * t];
-    }
-  }
-  const last = path[path.length - 1]!;
-  return [last[1]!, last[2]!];
-}
-
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
-function camera(layer: Layer, k: number, fps: number) {
+/** The largest window of a shape inside an area, as close to a point as it goes. */
+function fitWindow([left, top, width, height]: Rect, x: number, y: number, shape: number): Rect {
+  const w = Math.min(width, height * shape);
+  const h = Math.min(height, width / shape);
+  return [clamp(x - w / 2, left, left + width - w), clamp(y - h / 2, top, top + height - h), w, h];
+}
+
+/** Where text may begin and end. Phone apps cover the ends of tall videos with their buttons. */
+export const edges = (tall: number): [number, number] => (tall > 1.5 ? [0.13, 0.78] : [0.08, 0.91]);
+
+/** What is shown where. The pane that follows the subject comes first, a backdrop last. */
+export function panesAt(p: Params, k: number): Pane[] {
+  const { shape, source, layout } = p as { shape: number; source: number; layout: string };
+  const [x, y] = along(p.path, k, p.x, p.y);
+  const all: Rect = [0, 0, 1, 1];
+  const pane = (to: Rect, area: Rect, cx: number, cy: number, soft = false, edge = false): Pane => ({
+    to,
+    of: fitWindow(area, cx, cy, (to[2] * shape) / (to[3] * source)),
+    soft,
+    edge,
+  });
+  if (layout === "fill") {
+    const [w, h] = [Math.min(1, source / shape), Math.min(1, shape / source)];
+    const whole = { to: [(1 - w) / 2, (1 - h) / 2, w, h] as Rect, of: all, soft: false, edge: false };
+    return [whole, pane(all, all, 0.5, 0.5, true)];
+  }
+  if (layout === "crop") return [pane(all, all, x, y)];
+  const box = p.box as Rect;
+  const [bx, by] = [box[0] + box[2] / 2, box[1] + box[3] / 2];
+  if (layout === "pip") {
+    const w = 0.4;
+    const h = (w * shape) / ((box[2] * source) / box[3]);
+    const gap = 0.04 * Math.min(1, 1 / shape);
+    const [top, bottom] = edges(1 / shape);
+    const left = p.corner.endsWith("Left") ? gap : 1 - gap - w;
+    const above = p.corner.startsWith("top") ? Math.max(gap * shape, top - 0.02) : bottom - h;
+    return [pane(all, all, x, y), pane([left, above, w, h], box, bx, by, false, true)];
+  }
+  if (layout === "split") {
+    // Both are shown equally large.
+    const [, , w, h] = box;
+    const area: Rect = [clamp(x - w / 2, 0, 1 - w), clamp(y - 0.4 * h, 0, 1 - h), w, h];
+    return [pane([0, 0.5, 1, 0.5], area, x, area[1] + h / 2), pane([0, 0, 1, 0.5], box, bx, by)];
+  }
+  const { share } = p;
+  return [pane([0, share, 1, 1 - share], all, x, y), pane([0, 0, 1, share], box, bx, by)];
+}
+
+type Show = (x: number, y: number) => [number, number];
+
+function camera(layer: Layer, k: number, fps: number, show: Show) {
   const p = layer.params;
   const length = layer.end - layer.start;
   const { move, scale } = p as { move: string; scale: number };
@@ -108,7 +149,7 @@ function camera(layer: Layer, k: number, fps: number) {
   }
   const zoom = 1 + (scale - 1) * amount;
   const half = 0.5 / scale;
-  let [x, y] = follow(p.path, k, p.x, p.y);
+  let [x, y] = show(...along(p.path, k, p.x, p.y));
   [x, y] = [clamp(x, half, 1 - half), clamp(y, half, 1 - half)];
   const share = scale > 1 ? Math.min(1, (1 - 1 / zoom) / (1 - 1 / scale)) : 0;
   return { zoom, x: 0.5 + (x - 0.5) * share, y: 0.5 + (y - 0.5) * share, smear };
@@ -120,13 +161,23 @@ export function lookAt(layers: Layer[], frame: number, fps: number): Look {
   let shakeX = 0;
   let shakeY = 0;
   let cover = 0;
+  const framed = layers.find((l) => l.type === "reframe" && l.start <= frame && frame < l.end);
+  if (framed) look.panes = panesAt(framed.params, frame - framed.start);
+  const main = look.panes[0];
+  /** Where a point of the recording is in the finished picture. */
+  const show: Show = (x, y) => {
+    if (!main) return [x, y];
+    const { to, of } = main;
+    return [to[0] + ((x - of[0]) / of[2]) * to[2], to[1] + ((y - of[1]) / of[3]) * to[3]];
+  };
   for (const layer of layers) {
-    if (frame < layer.start || frame >= layer.end || layer.type === "caption") continue;
+    if (frame < layer.start || frame >= layer.end) continue;
+    if (layer.type === "caption" || layer.type === "reframe") continue;
     const p = layer.params;
     const k = frame - layer.start;
     const length = layer.end - layer.start;
     if (layer.type === "zoom") {
-      const { smear, ...rest } = camera(layer, k, fps);
+      const { smear, ...rest } = camera(layer, k, fps, show);
       Object.assign(look, rest);
       look.smear = Math.max(look.smear, smear);
       continue;
@@ -161,12 +212,19 @@ export function lookAt(layers: Layer[], frame: number, fps: number): Look {
       const shown = ease("smooth", (k + 1) / length);
       look.reveal = [p.shape, p.closing ? 1 - shown : shown, p.colour];
     } else if (kind === "arrow" || kind === "circle") {
-      const [x, y] = follow(p.path, k, p.x, p.y);
-      const size = p.size * ease("spring", (k + 1) / Math.max(1, Math.floor(0.3 * fps + 0.5)));
+      const [x, y] = show(...along(p.path, k, p.x, p.y));
+      if (main) {
+        const [left, top, w, h] = main.to;
+        if (x < left || x > left + w || y < top || y > top + h) continue;
+      }
+      const larger = main ? main.to[3] / main.of[3] : 1;
+      const size = larger * p.size * ease("spring", (k + 1) / Math.max(1, Math.floor(0.3 * fps + 0.5)));
       look.drawings.push({ kind, x, y, size, opacity: Math.min(1, (length - k) / fade), params: p });
     } else if (kind === "overlay" || kind === "pip") {
       const opacity = kind === "overlay" ? p.opacity * steady : steady;
       look.drawings.push({ kind, x: p.x, y: p.y, size: p.size, opacity, params: p });
+    } else if (kind === "title") {
+      look.drawings.push({ kind, x: 0.5, y: 0.5, size: 1, opacity: steady, params: p });
     }
   }
   if (cover) {

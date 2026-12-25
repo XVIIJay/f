@@ -17,8 +17,9 @@ PICTURE = {
 }  # fmt: skip
 ASSETS = [SOUND, MUSIC, PICTURE]
 TRACKS = {
-    "speed": "v1", "zoom": "zoom", "effect": "effects", "transition": "effects",
-    "caption": "captions", "sfx": "sounds", "music": "music", "audioMix": "voice",
+    "speed": "v1", "zoom": "zoom", "reframe": "framing", "effect": "effects",
+    "transition": "effects", "caption": "captions", "sfx": "sounds",
+    "music": "music", "audioMix": "voice",
 }  # fmt: skip
 
 

@@ -51,8 +51,11 @@ place them. If the request names only some kinds of edit, all others are keep, a
 unless it asks for changes to content, pauses or length. If it asks for a finished video, choose \
 what suits it. If it only asks to cut or shorten, everything else is keep.
 
-Not available: another picture format, moving parts to another place, changing what people say, \
-adding footage, and text or effects behind a person. List these under notPossible if asked for.
+aspect is the shape of the finished picture: null keeps it. Set it only if the request asks for \
+another shape or names a platform that needs one. Another agent frames the shots.
+
+Not available: moving parts to another place, changing what people say, adding footage, and text \
+or effects behind a person. List these under notPossible if asked for.
 
 Write for the person editing, in the language of the request, in short plain sentences."""
 
@@ -291,15 +294,19 @@ def limited(draft: Draft, ask: Ask) -> Draft:
         if ask.scope:
             changes = {"part": None}
         if ask.scope or d.part:
-            changes |= {"target_seconds": None, "open_on": None}
+            changes |= {"target_seconds": None, "open_on": None, "aspect": None}
         if ask.mode != "all":
             changes["cut"] = ask.mode == "cut"
+            if ask.mode != "reframe":
+                changes["aspect"] = None
+            elif d.aspect is None:
+                changes["aspect"] = "9:16"
             for kind in AMOUNT_KINDS:
                 if kind != ask.mode:
                     changes[kind] = "keep"
                 elif getattr(d, kind) == "keep":
                     changes[kind] = "medium"
-        elif not d.cut and all(getattr(d, k) == "keep" for k in AMOUNT_KINDS):
+        elif not d.cut and not d.aspect and all(getattr(d, k) == "keep" for k in AMOUNT_KINDS):
             changes["cut"] = True  # a plan that changes nothing is never what was asked for
         return d.model_copy(update=changes)
 

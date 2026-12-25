@@ -512,7 +512,7 @@ def test_rules_follow_simple_requests() -> None:
         Ask("Make it fast and remove the part about my cat. Make it vertical."), f, BagOfWords()
     )
     assert d.directions[0].pace == "fast" and d.directions[0].remove == [3]
-    assert d.not_possible == ["Vertical and square formats are not available yet."]
+    assert d.directions[0].aspect == "9:16" and d.not_possible == []
     three = by_rules(Ask("three ideas", count=3), f, BagOfWords()).directions
     lengths = [left(f, cut(f, choice_of(x))) for x in three]
     assert len({x.name for x in three}) == 3 and lengths[0] > lengths[1] > lengths[2]

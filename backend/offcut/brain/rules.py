@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 
 from ..analysis.embed import Embedder
+from ..edl import Aspect, Framing
 from .cutter import Footage, Pace, Weights, covered, cut, keep_score, length, needs
 from .forms import AMOUNT_KINDS, Amount, Ask, Beat, Direction, Draft, Part, choice_of
 from .moments import Moment, plain
@@ -164,7 +165,6 @@ def _assumptions(ask: Ask, d: Direction, moments: list[Moment], missing: list[st
 
 def _not_available(request: str) -> list[str]:
     kinds = {
-        "Vertical and square formats": r"vertical|9:16|\bcrop|square format",
         "Translations without a language model": r"translat|subtitles? in (?!the\b)\w+",
         "Text or effects behind a person": r"behind (me|him|her|them|the (player|person|speaker))",
     }
@@ -225,7 +225,10 @@ def asked_kinds(ask: Ask, text: str) -> dict[str, Any]:
     for clause, named in _clauses(text):
         for kind, names in named.items():
             found[kind] = _amount(clause, names)
-    named_any = any(v != "keep" for v in found.values())
+    aspect, layout = asked_shape(text)
+    if ask.scope:
+        aspect = None
+    named_any = any(v != "keep" for v in found.values()) or aspect is not None
     other = about_the_cut(text)
     cut = not named_any or bool(re.search(CUT_WORDS, other) or asked_length(text))
     if re.search(WHOLE, other) and not ask.scope:
@@ -238,7 +241,33 @@ def asked_kinds(ask: Ask, text: str) -> dict[str, Any]:
             usual = "medium"
         if not re.search(r"\bonly\b", text, re.I):
             found = {k: usual if v == "keep" else v for k, v in found.items()}
-    return {"cut": cut, **found}
+    if ask.mode == "reframe":
+        aspect = aspect or "9:16"
+    return {"cut": cut, "aspect": aspect, "layout": layout, **found}
+
+
+SHAPES: list[tuple[str, Aspect]] = [
+    (r"\b(9:16|9 by 16|vertical|portrait|upright)\b", "9:16"),
+    (r"\b(1:1|square)\b", "1:1"),
+    (r"\b(4:5|4 by 5)\b", "4:5"),
+    (r"\b(16:9|horizontal|landscape|widescreen)\b", "16:9"),
+    (r"\b(original (shape|format|aspect)|not (vertical|square))\b", "source"),
+]
+LAYOUTS: list[tuple[str, Framing]] = [
+    (r"\b(face ?cam|camera|webcam)\b[^.;]*\b(above|on top|over)\b", "stack"),
+    (r"\bsplit(.?screen)?\b|\bone above the other\b", "split"),
+    (r"\bpicture.in.picture\b|\bpip\b", "pip"),
+    (r"\bblurred\b|\bwhole picture\b|\bwithout cropping\b", "fill"),
+]
+
+
+def asked_shape(text: str) -> tuple[Aspect | None, Framing | None]:
+    """The shape of the picture and the layout a request names."""
+    shape = next((a for w, a in reversed(SHAPES) if re.search(w, text, re.I)), None)
+    if shape is None and SHORT_FORM.search(text):
+        shape = "9:16"
+    layout = next((x for w, x in LAYOUTS if re.search(w, text, re.I)), None)
+    return shape, layout if shape not in (None, "source") else None
 
 
 def asked_mood(text: str) -> str:

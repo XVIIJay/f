@@ -8,7 +8,7 @@ from typing import Any, Literal
 from annotated_types import MaxLen
 from pydantic import Field, model_validator
 
-from ..edl import Model, OpType
+from ..edl import Aspect, Framing, Model, OpType
 from .cutter import Choice, Pace, Weights
 from .llm import BadAnswer, Budget, Effort, LanguageModel, ModelError, Prompt, Tool
 from .moments import Kind
@@ -18,7 +18,7 @@ log = logging.getLogger("offcut.brain")
 ATTEMPTS = 3
 
 PolishKind = Literal["zooms", "captions", "sounds", "music", "effects"]
-Mode = Literal["all", "cut", "zooms", "captions", "sounds", "music", "effects"]
+Mode = Literal["all", "cut", "zooms", "captions", "sounds", "music", "effects", "reframe"]
 # keep: leave it as it is. none: remove all of it. less: about half of what is there now.
 Amount = Literal["keep", "none", "less", "light", "medium", "strong"]
 AMOUNT_KINDS: tuple[PolishKind, ...] = ("zooms", "captions", "sounds", "music", "effects")
@@ -29,6 +29,7 @@ KIND_TYPES: dict[str, frozenset[OpType]] = {
     "sounds": frozenset({OpType.SFX}),
     "music": frozenset({OpType.MUSIC}),
     "effects": frozenset({OpType.EFFECT, OpType.TRANSITION}),
+    "reframe": frozenset({OpType.REFRAME}),
 }
 
 
@@ -99,6 +100,14 @@ class Direction(Form):
     sounds: Amount = Field(description="Sound effects")
     music: Amount
     effects: Amount = Field(description="Visual effects and transitions")
+    aspect: Aspect | None = Field(
+        default=None,
+        description="Shape of the finished picture. null keeps it; 9:16 for Shorts, Reels and "
+        "TikTok; source is the shape of the recording",
+    )
+    layout: Framing | None = Field(
+        default=None, description="Only if the request names a layout for the new shape"
+    )
     mood: str = Field(max_length=120, description="Mood of music and sounds, in a few words")
     caption_style: Literal["clean", "pop", "karaoke", "boxed", "comic", "minimal"] | None
     caption_language: str | None = Field(

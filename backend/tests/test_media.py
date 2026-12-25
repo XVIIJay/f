@@ -33,8 +33,9 @@ def plan_for(p: Probe, ranges: list[tuple[int, int]]) -> RenderPlan:
         out += b - a
     tracks = tuple(range(len(p.audio_tracks)))
     return RenderPlan(
-        "s", "a" * 64, p.rate_num, p.rate_den, p.width, p.height, tracks, tuple(segments), out
-    )
+        "s", "a" * 64, p.rate_num, p.rate_den, p.width, p.height, p.width, p.height, tracks,
+        tuple(segments), out,
+    )  # fmt: skip
 
 
 def render(src: Path, p: Probe, plan: RenderPlan, tmp: Path) -> Path:

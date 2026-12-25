@@ -47,6 +47,7 @@ def job_view(j: dict[str, Any]) -> dict[str, Any]:
         "status": j["status"],
         "stages": j["stages"],
         "error": j["error"],
+        "notes": j["notes"],
         "sourceId": str(j["source_id"]) if j["source_id"] else None,
         "edlId": str(j["edl_id"]) if j["edl_id"] else None,
         "planId": str(j["plan_id"]) if j["plan_id"] else None,

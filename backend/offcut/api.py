@@ -5,6 +5,7 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from pathlib import PurePath
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
@@ -28,10 +29,18 @@ from .compiler import CompileError, compile_edl, parse_edl
 from .config import settings
 from .deps import Body, Workspace, find, job_view, new_job, start_job
 from .edits import EdlPatch, apply_patch, diff
-from .edl import EDL, Asset, Brief
+from .edl import EDL, Aspect, Asset, Brief, Framing
 from .media.mix import speech_level
 from .media.probe import Probe
-from .types import GENERAL_QUEUE, EditRequest, JobRef, PlanRequest
+from .media.render import Codec
+from .types import (
+    GENERAL_QUEUE,
+    EditRequest,
+    JobRef,
+    PlanRequest,
+    ReframeRequest,
+    RenderRequest,
+)
 
 PART_SIZE = 16 * 1024**2
 MAX_PARTS = 10_000
@@ -297,7 +306,7 @@ def create_edit(project_id: UUID, body: NewEdit, ws: Workspace, request: Request
     ref = JobRef(ws, str(job["id"]), str(body.source_id))
     head = project["head_edl_id"]
     edit = EditRequest(body.pacing, str(head) if head else None, body.render)
-    start_job(request, ws, job, "EditWorkflow", [ref, edit, None])
+    start_job(request, ws, job, "EditWorkflow", [ref, edit, None, None])
     return job_view(job)
 
 
@@ -373,6 +382,7 @@ def _plan_view(p: dict[str, Any]) -> dict[str, Any]:
                 "kinds": r.get("kinds", ["cut"]),
                 "counts": r.get("counts", {}),
                 "yours": r.get("yours", {}),
+                "aspect": r.get("aspect"),
                 "notes": r.get("notes", []),
                 "planners": r.get("planners", {}),
                 "tracks": [a["name"] for a in r.get("assets", []) if a["kind"] == "music"],
@@ -529,9 +539,11 @@ def get_edl(edl_id: UUID, ws: Workspace) -> dict[str, Any]:
                 "status": r["status"],
                 "createdAt": r["created_at"],
                 "report": r["report"],
+                "aspect": r["aspect"],
+                "codec": r["codec"],
                 "url": storage.download_url(r["object_key"]) if r["object_key"] else None,
                 "downloadUrl": storage.download_url(
-                    r["object_key"], f"{name}-v{row['version']}.mp4"
+                    r["object_key"], _file_name(name, row["version"], r)
                 )
                 if r["object_key"]
                 else None,
@@ -539,6 +551,12 @@ def get_edl(edl_id: UUID, ws: Workspace) -> dict[str, Any]:
             for r in renders
         ],
     }
+
+
+def _file_name(name: str, version: int, render: dict[str, Any]) -> str:
+    shape = "" if render["aspect"] == "source" else f"-{render['aspect'].replace(':', 'x')}"
+    codec = "" if render["codec"] == "h264" else f"-{render['codec']}"
+    return f"{name}-v{version}{shape}{codec}{PurePath(render['object_key']).suffix}"
 
 
 def _lock_project(conn: db.Conn, project_id: UUID) -> dict[str, Any]:
@@ -641,8 +659,40 @@ def compare(edl_id: UUID, other_id: UUID, ws: Workspace) -> dict[str, Any]:
     return diff(parse_edl(a["document"]), parse_edl(b["document"]))
 
 
+class NewFraming(Body):
+    source_id: UUID
+    aspect: Aspect
+    layout: Framing | None = None  # None chooses one for each shot
+
+
+@app.post("/projects/{project_id}/reframe", status_code=202)
+def reframe(project_id: UUID, body: NewFraming, ws: Workspace, request: Request) -> dict[str, Any]:
+    """Frame every shot for another picture shape, as a new version of the open edit."""
+    if body.aspect == "source":
+        raise HTTPException(422, "change the shape back with PATCH /edls/{id}/ops")
+    with db.workspace(ws) as conn:
+        find(conn, "projects", project_id)
+        source = find(conn, "sources", body.source_id)
+        if source["project_id"] != project_id:
+            raise HTTPException(404, "source not found")
+        if source["status"] != "ready":
+            raise HTTPException(409, f"the source is not ready (status: {source['status']})")
+        job = new_job(conn, ws, project_id, "reframe", body.source_id)
+    ref = JobRef(ws, str(job["id"]), str(body.source_id))
+    start_job(request, ws, job, "ReframeWorkflow", [ref, ReframeRequest(body.aspect, body.layout)])
+    return job_view(job)
+
+
+class NewRender(Body):
+    codec: Codec = "h264"
+    # Shapes to make from this one edit. None makes the shape the edit has.
+    aspects: list[Aspect] | None = Field(default=None, min_length=1, max_length=5)
+
+
 @app.post("/edls/{edl_id}/render", status_code=202)
-def render_edl(edl_id: UUID, ws: Workspace, request: Request) -> dict[str, Any]:
+def render_edl(
+    edl_id: UUID, ws: Workspace, request: Request, body: NewRender | None = None
+) -> dict[str, Any]:
     with db.workspace(ws) as conn:
         row = find(conn, "edls", edl_id)
         try:
@@ -652,7 +702,9 @@ def render_edl(edl_id: UUID, ws: Workspace, request: Request) -> dict[str, Any]:
         job = new_job(conn, ws, row["project_id"], "render", UUID(plan.source_id))
         conn.execute("UPDATE jobs SET edl_id = %s WHERE id = %s", (edl_id, job["id"]))
     ref = JobRef(ws, str(job["id"]), plan.source_id)
-    start_job(request, ws, job, "EditWorkflow", [ref, None, str(edl_id)])
+    body = body or NewRender()
+    output = RenderRequest(body.codec, list(body.aspects) if body.aspects else None)
+    start_job(request, ws, job, "EditWorkflow", [ref, None, str(edl_id), output])
     return job_view(job)
 
 

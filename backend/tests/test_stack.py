@@ -4,6 +4,7 @@ Starts its own API and worker, on their own task queues, so a development worker
 """
 
 import hashlib
+import json
 import os
 import socket
 import subprocess
@@ -389,3 +390,75 @@ def test_polished_edit_is_rendered_with_sound_and_checked(server: str, tmp_path:
 
     lost = c.post(f"/sources/{source}/track", json={"frame": 0, "x": 0.5, "y": 0.5, "frames": 30})
     assert lost.status_code == 422 or lost.json()["path"][0] == [0, 0.5, 0.5]
+
+
+def picture(path: Path) -> dict[str, Any]:
+    shown = ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path)]
+    streams = json.loads(subprocess.run(shown, check=True, capture_output=True).stdout)["streams"]
+    return {s["codec_type"]: s for s in streams}
+
+
+def test_one_edit_is_framed_and_rendered_in_several_shapes(server: str, tmp_path: Path) -> None:
+    video = make_video(tmp_path / "in.mp4", Fraction(30), 6)
+    c = client(server)
+    project, job = upload(c, video.read_bytes())
+    assert wait(c, job["id"])["status"] == "succeeded"
+    asked = {"sourceId": job["source"], "aspect": "9:16"}
+    done = wait(c, c.post(f"/projects/{project}/reframe", json=asked).json()["id"])
+    assert done["status"] == "succeeded", done["error"]
+    saved = c.get(f"/edls/{done['edlId']}").json()["edl"]
+    assert saved["aspect"] == "9:16" and saved["ops"][0]["type"] == "reframe"
+    split = wait(
+        c, c.post(f"/projects/{project}/reframe", json=asked | {"layout": "split"}).json()["id"]
+    )
+    assert "second person" in split["notes"][0]
+    assert (
+        c.post(f"/projects/{project}/reframe", json=asked | {"aspect": "source"}).status_code == 422
+    )
+
+    # The shape is part of the edit, and changing it back is one step.
+    edit = f"/edls/{split['edlId']}/ops"
+    wide = c.patch(edit, json={"label": "Original shape", "aspect": "source"}).json()["edl"]
+    assert wide["aspect"] == "source" and len(wide["ops"]) == len(saved["ops"])
+
+    render = f"/edls/{done['edlId']}/render"
+    made = wait(c, c.post(render, json={"aspects": ["9:16", "1:1", "source"]}).json()["id"])
+    assert made["status"] == "succeeded", made["error"]
+    renders = c.get(f"/edls/{done['edlId']}").json()["renders"]
+    sizes = {}
+    for r in renders:
+        (tmp_path / "r.mp4").write_bytes(httpx.get(r["url"]).content)
+        shown = picture(tmp_path / "r.mp4")["video"]
+        sizes[r["aspect"]] = shown["width"], shown["height"]
+    short = min(sizes["source"])
+    assert sizes["1:1"] == (short, short) and sizes["9:16"][0] == short
+    assert sizes["9:16"][1] > sizes["9:16"][0]
+
+
+@pytest.mark.parametrize(
+    ("codec", "name", "suffix"),
+    [("hevc", "hevc", ".mp4"), ("av1", "av1", ".mp4"), ("prores", "prores", ".mov")],
+)
+def test_other_formats_pass_the_same_checks(
+    server: str, tmp_path: Path, codec: str, name: str, suffix: str
+) -> None:
+    c = client(server)
+    plain = make_video(tmp_path / "plain.mp4", Fraction(30000, 1001), 6)
+    video = tmp_path / "in.mp4"
+    tags = "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"
+    copy = ["ffmpeg", "-v", "error", "-i", str(plain), "-map", "0", "-c", "copy", "-bsf:v", tags]
+    subprocess.run([*copy, str(video)], check=True)
+    project, job = upload(c, video.read_bytes())
+    assert wait(c, job["id"])["status"] == "succeeded"
+    first = {"sourceId": job["source"], "pacing": "natural"}
+    edit = wait(c, c.post(f"/projects/{project}/edits", json=first).json()["id"])
+    made = wait(c, c.post(f"/edls/{edit['edlId']}/render", json={"codec": codec}).json()["id"])
+    assert made["status"] == "succeeded", made["error"]
+    render = c.get(f"/edls/{edit['edlId']}").json()["renders"][0]
+    assert render["report"]["ok"] and render["codec"] == codec
+    (tmp_path / f"r{suffix}").write_bytes(httpx.get(render["url"]).content)
+    streams = picture(tmp_path / f"r{suffix}")
+    assert streams["video"]["codec_name"] == name
+    for tag in ("color_space", "color_primaries", "color_transfer"):
+        assert streams["video"][tag] == "bt709"
+    assert streams["audio"]["codec_name"] == ("pcm_s24le" if codec == "prores" else "aac")

@@ -8,7 +8,7 @@ from pydantic import Field
 
 from ..compiler import CompileError, CompileIssue, compile_edl
 from ..edits import merge_ai_cuts
-from ..edl import EDL, TRACK_OF, Asset, CaptionStyle, EditOp, Model, OpType
+from ..edl import EDL, TRACK_OF, Aspect, Asset, CaptionStyle, EditOp, Model, OpType
 from ..timebase import seconds_to_ticks, ticks_per_frame
 from .cutter import Range, frames_of, subtract
 from .moments import Moment
@@ -141,7 +141,11 @@ def _removed(edl: EDL, tpf: int) -> np.ndarray:
 
 
 def violations(
-    before: EDL, after: EDL, target: Target, types: Collection[OpType]
+    before: EDL,
+    after: EDL,
+    target: Target,
+    types: Collection[OpType],
+    aspect: Aspect | None = None,
 ) -> list[CompileIssue]:
     """Every change from before to after that the request did not allow."""
     tpf = _tpf(before)
@@ -180,7 +184,10 @@ def violations(
         OpType.CAPTION not in types or target.kind != "all"
     ):
         issues.append(CompileIssue("OUT_OF_SCOPE", "the caption style would change"))
-    for name in ("sources", "tracks", "markers", "splits", "muted_audio_tracks", "levels"):
+    if after.aspect != before.aspect and (after.aspect != aspect or target.kind != "all"):
+        issues.append(CompileIssue("OUT_OF_SCOPE", "the shape of the picture would change"))
+    same = ("sources", "tracks", "markers", "splits", "muted_audio_tracks", "levels", "opening")
+    for name in same:
         if getattr(before, name) != getattr(after, name):
             issues.append(CompileIssue("OUT_OF_SCOPE", f"{name} would change"))
     return issues
@@ -193,14 +200,17 @@ def propose(
     types: Collection[OpType] = CUTS,
     assets: Sequence[Asset] = (),
     style: CaptionStyle | None = None,
+    aspect: Aspect | None = None,
 ) -> EDL:
     """The edit a plan leads to. Raises CompileError if it is invalid or leaves the target."""
     ops = fit(base, fresh, target, types)
     changes: dict[str, Any] = {"ops": ops, "assets": used_assets(ops, [*base.assets, *assets])}
     if style and target.kind == "all":
         changes["caption_style"] = style
+    if aspect and target.kind == "all":
+        changes["aspect"] = aspect
     after = base.model_copy(update=changes)
-    if issues := violations(base, after, target, types):
+    if issues := violations(base, after, target, types, aspect):
         raise CompileError(issues)
     compile_edl(after)
     return after

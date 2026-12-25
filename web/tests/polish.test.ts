@@ -33,20 +33,22 @@ function pcm(length: number, seed = 7): Pcm {
 }
 
 test("edits with everything in them compile as on the server", () => {
-  assert.ok(cases.edits.length >= 12);
+  assert.ok(cases.edits.length >= 24);
   cases.edits.forEach((c: any, i: number) => {
     const plan = compile(c.edl as Edl);
     const list = plan.segments.map((s) => [
-      s.srcStart, s.srcEnd, s.outStart, s.speedIn, s.speedOut, s.hold,
+      s.srcStart, s.srcEnd, s.outStart, s.speedIn, s.speedOut, s.hold, s.opening,
     ]); // prettier-ignore
     assert.deepEqual(list, c.segments, `segments ${i}`);
     assert.equal(plan.length, c.length);
+    assert.deepEqual(plan.size(1920, 1080), c.size);
     assert.deepEqual(c.outputs.map((_: number, k: number) => outputFrame(plan.segments, k * 9)), c.outputs);
     close(plan.layers.map((x) => [x.opId, x.type, x.start, x.end, x.params]), c.layers, `layers ${i}`);
     for (const [frame, want] of c.looks) {
       const look = lookAt(plan.layers, frame, plan.fps);
       const drawings = look.drawings.map((d) => [d.kind, d.x, d.y, d.size, d.opacity]);
-      close({ ...look, drawings }, want, `look ${i} at ${frame}`);
+      const panes = look.panes.map((p) => [...p.to, ...p.of, p.soft, p.edge]);
+      close({ ...look, panes, drawings }, want, `look ${i} at ${frame}`);
     }
     close(plan.sounds.map((s) => [s.opId, s.at, s.gainDb, s.pitchPercent]), c.sounds, "sounds");
     close(

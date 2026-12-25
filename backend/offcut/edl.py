@@ -81,6 +81,9 @@ Unit = Annotated[float, Field(ge=0, le=1)]
 Milliseconds = Annotated[int, Field(ge=0, le=36_000_000)]
 # A moving point: [source frames after the op starts, x, y]. x and y run from 0 to 1.
 Path = Annotated[list[tuple[Annotated[int, Field(ge=0)], Unit, Unit]], Field(max_length=2000)]
+# Part of the picture: left, top, width, height.
+Box = tuple[Unit, Unit, Unit, Unit]
+Aspect = Literal["source", "16:9", "9:16", "1:1", "4:5"]
 Colour = Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")]
 AssetId = Annotated[str, Field(min_length=1, max_length=100)]
 
@@ -111,6 +114,36 @@ class ZoomParams(Model):
     ease: Literal["smooth", "snappy", "spring", "linear"] = "smooth"
     target: Literal["face", "subject", "text", "centre", "point"] = "centre"
     path: Path = []
+
+
+Corner = Literal["topLeft", "topRight", "bottomLeft", "bottomRight"]
+Framing = Literal["crop", "stack", "split", "pip", "fill"]
+
+
+class ReframeParams(Model):
+    """How one shot is shown in another picture format.
+
+    crop follows the point. stack shows `box` (a facecam) above it, split gives both the same room,
+    pip puts `box` in a corner, and fill shows the whole picture over a blurred copy.
+    """
+
+    layout: Framing = "crop"
+    x: Unit = 0.5
+    y: Unit = 0.5
+    path: Path = []
+    box: Box | None = None
+    share: float = Field(default=0.36, ge=0.2, le=0.7)  # height of the upper part in a stack
+    corner: Corner = "topLeft"
+    # The recording itself changes to another picture where this starts.
+    at_shot: bool = False
+
+    @model_validator(mode="after")
+    def _has_box(self) -> Self:
+        if self.layout in ("stack", "split", "pip") and (
+            self.box is None or min(self.box[2:]) < 0.02
+        ):
+            raise ValueError(f"{self.layout} needs the box of the second picture")
+        return self
 
 
 class SfxParams(Model):
@@ -205,11 +238,22 @@ class Inset(Model):
     y: Unit
     region: float = Field(default=0.3, gt=0.02, le=1)
     size: float = Field(default=0.28, gt=0.05, le=0.6)
-    corner: Literal["topLeft", "topRight", "bottomLeft", "bottomRight"] = "bottomRight"
+    corner: Corner = "bottomRight"
+
+
+class Title(Model):
+    """A line of text that explains what the viewer needs to know."""
+
+    kind: Literal["title"]
+    text: str = Field(min_length=1, max_length=120)
+    place: Literal["top", "middle", "bottom"] = "top"
 
 
 class EffectParams(RootModel[
-    Annotated[Plain | Freeze | Reveal | Pointer | Overlay | Inset, Field(discriminator="kind")]
+    Annotated[
+        Plain | Freeze | Reveal | Pointer | Overlay | Inset | Title,
+        Field(discriminator="kind"),
+    ]
 ]):  # fmt: skip
     pass
 
@@ -228,6 +272,7 @@ PARAMS_BY_TYPE: dict[OpType, type[BaseModel]] = {
     OpType.EFFECT: EffectParams,
     OpType.MUSIC: MusicParams,
     OpType.CAPTION: CaptionParams,
+    OpType.REFRAME: ReframeParams,
     OpType.TRANSITION: TransitionParams,
     OpType.AUDIO_MIX: AudioMixParams,
 }
@@ -237,6 +282,7 @@ TRACK_OF: dict[OpType, str] = {
     OpType.CUT: "v1",
     OpType.SPEED: "v1",
     OpType.ZOOM: "zoom",
+    OpType.REFRAME: "framing",
     OpType.EFFECT: "effects",
     OpType.TRANSITION: "effects",
     OpType.CAPTION: "captions",
@@ -302,6 +348,13 @@ class Marker(Model):
     label: str = Field(default="", max_length=200)
 
 
+class Opening(Model):
+    """Footage that is moved to the very start of the finished video."""
+
+    start_tick: Annotated[int, Field(strict=True, ge=0)]
+    end_tick: Annotated[int, Field(strict=True, gt=0)]
+
+
 class EDL(Model):
     version: int = Field(ge=1)
     parent_version: int | None = None
@@ -317,6 +370,8 @@ class EDL(Model):
     assets: list[Asset] = []
     caption_style: CaptionStyle = CaptionStyle()
     levels: Levels = Levels()
+    aspect: Aspect = "source"  # shape of the finished picture
+    opening: Opening | None = None
 
     def dump(self) -> dict[str, Any]:
         return self.model_dump(mode="json", by_alias=True)

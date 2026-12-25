@@ -298,7 +298,9 @@ def test_rules_read_which_edits_are_meant(text: str, expect: dict[str, Any]) -> 
     keep: dict[str, Any] = dict.fromkeys(
         ("zooms", "captions", "sounds", "music", "effects"), "keep"
     )
-    assert rules.asked_kinds(Ask(text), text) == {**keep, **expect}
+    assert rules.asked_kinds(Ask(text), text) == {
+        "aspect": None, "layout": None, **keep, **expect,
+    }  # fmt: skip
 
 
 def test_rules_read_parts_in_finished_time() -> None:

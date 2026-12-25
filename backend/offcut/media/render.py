@@ -13,6 +13,7 @@ import tempfile
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Literal
 
 from ..compiler import Layer, RenderPlan, Segment
 from ..timebase import AUDIO_RATE
@@ -21,7 +22,7 @@ from .conform import color_args, grid_filters, picture_filters
 from .ffmpeg import MediaError, Progress, input_args, run_ffmpeg
 from .probe import Probe
 
-RENDERER_VERSION = 2
+RENDERER_VERSION = 3
 CHUNK_SECONDS = 60
 TARGET_LUFS = -14.0
 MAX_GAIN_DB = 20.0
@@ -29,10 +30,24 @@ MAX_GAIN_DB = 20.0
 LIMIT_DBFS = -2.0
 
 
+Codec = Literal["h264", "hevc", "av1", "prores"]
+# The same look at the numbers each encoder uses for it.
+SVT_PRESET = {"ultrafast": 12, "superfast": 11, "veryfast": 10, "faster": 9, "fast": 8}
+
+
 @dataclass(frozen=True)
 class EncodeSettings:
     preset: str = "veryfast"
     crf: int = 18
+    codec: Codec = "h264"
+
+    @property
+    def suffix(self) -> str:
+        return ".mov" if self.codec == "prores" else ".mp4"
+
+    @property
+    def mime(self) -> str:
+        return "video/quicktime" if self.codec == "prores" else "video/mp4"
 
 
 @dataclass(frozen=True)
@@ -69,17 +84,17 @@ class Chunk:
 
 def split_chunks(plan: RenderPlan) -> list[Chunk]:
     window = CHUNK_SECONDS * plan.rate_num // plan.rate_den
-    by_window: dict[int, list[Segment]] = {}
+    by_window: dict[tuple[bool, int], list[Segment]] = {}  # a moved opening comes first
     for seg in plan.segments:
         if not seg.plain:
-            by_window.setdefault(seg.src_start // window, []).append(seg)
+            by_window.setdefault((not seg.opening, seg.src_start // window), []).append(seg)
             continue
         start = seg.src_start
         while start < seg.src_end:
             w = start // window
             end = min(seg.src_end, (w + 1) * window)
             piece = Segment(start, end, seg.out_start + start - seg.src_start)
-            by_window.setdefault(w, []).append(piece)
+            by_window.setdefault((not seg.opening, w), []).append(piece)
             start = end
     return [Chunk(i, tuple(by_window[w])) for i, w in enumerate(sorted(by_window))]
 
@@ -91,6 +106,7 @@ def chunk_hash(plan: RenderPlan, chunk: Chunk, settings: EncodeSettings) -> str:
         RENDERER_VERSION,
         plan.source_sha256,
         [plan.rate_num, plan.rate_den, plan.width, plan.height],
+        [plan.source_width, plan.source_height],
         [asdict(p) | {"out_start": p.out_start - chunk.start} for p in chunk.pieces],
         [[x.type, x.start - chunk.start, x.end - chunk.start, x.params] for x in layers],
         plan.caption_style if any(x.type == "caption" for x in layers) else None,
@@ -100,11 +116,29 @@ def chunk_hash(plan: RenderPlan, chunk: Chunk, settings: EncodeSettings) -> str:
 
 
 def _encoder(p: Probe, settings: EncodeSettings, threads: int) -> list[str]:
+    gop, crf = round(p.rate * 2), settings.crf
+    codec = {
+        "h264": [
+            *("-c:v", "libx264", "-profile:v", "high", "-threads", str(threads)),
+            *("-preset", settings.preset, "-crf", str(crf), "-g", str(gop), "-flags", "+cgop"),
+        ],
+        "hevc": [
+            *("-c:v", "libx265", "-tag:v", "hvc1", "-preset", settings.preset),
+            *("-crf", str(crf + 3), "-g", str(gop)),
+            *("-x265-params", f"log-level=error:open-gop=0:pools={threads}"),
+        ],
+        "av1": [
+            *("-c:v", "libsvtav1", "-preset", str(SVT_PRESET.get(settings.preset, 7))),
+            *("-crf", str(round(crf * 1.65)), "-g", str(gop), "-svtav1-params", f"lp={threads}"),
+        ],
+        "prores": [
+            *("-c:v", "prores_ks", "-profile:v", "hq", "-vendor", "apl0"),
+            *("-pix_fmt", "yuv422p10le", "-threads", str(threads)),
+        ],
+    }[settings.codec]
     return [
         *("-r", f"{p.rate_num}/{p.rate_den}", "-an", "-map_metadata", "-1"),
-        *("-c:v", "libx264", "-profile:v", "high", "-threads", str(threads)),
-        *("-preset", settings.preset, "-crf", str(settings.crf)),
-        *("-g", str(round(p.rate * 2)), "-flags", "+cgop"),
+        *codec,
         *color_args(p),
         *("-video_track_timescale", str(p.rate_num * (1 if p.rate_den > 1 else 1000))),
     ]
@@ -126,7 +160,7 @@ def render_chunk(
     wanted = "+".join(f"between(n,{a - preroll},{b - 1 - preroll})" for a, b in ranges)
     graph = (
         f"[0:{p.video_stream}]{grid_filters(p)},select='{wanted}',setpts=N,"
-        f"{picture_filters(p, plan.width, plan.height)}[v]"
+        f"{picture_filters(p, plan.source_width, plan.source_height)}[v]"
     )
     seek = f"{float(preroll / p.rate):.6f}"
     count = sum(b - a for a, b in ranges)
@@ -141,9 +175,11 @@ def render_chunk(
 
     matrix = "bt601" if p.color_space in ("smpte170m", "bt470bg") and not p.hdr else "bt709"
     composer = Composer(
-        plan.width, plan.height, float(p.rate), layers, plan.caption_style, pictures, matrix
-    )
-    size = plan.width * plan.height + 2 * ((plan.width + 1) // 2) * ((plan.height + 1) // 2)
+        plan.width, plan.height, float(p.rate), layers, plan.caption_style, pictures, matrix,
+        (plan.source_width, plan.source_height),
+    )  # fmt: skip
+    w, h = plan.source_width, plan.source_height
+    size = w * h + 2 * ((w + 1) // 2) * ((h + 1) // 2)
     decode = ["ffmpeg", "-v", "error", "-nostdin", *read, "-f", "rawvideo", "-"]
     encode = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p"]
     encode += ["-s", f"{plan.width}x{plan.height}", "-r", f"{p.rate_num}/{p.rate_den}", "-i", "-"]
@@ -222,9 +258,11 @@ def loudness_filter(raw: list[str]) -> str:
 
 
 def encode_audio(raw: Path, out: Path, on_progress: Progress | None = None) -> None:
+    """AAC, or uncompressed sound for a .mov file."""
     source = raw_audio_input(raw)
+    codec = ["-c:a", "pcm_s24le"] if out.suffix == ".mov" else ["-c:a", "aac", "-b:a", "256k"]
     run_ffmpeg(
-        [*source, "-af", loudness_filter(source), "-c:a", "aac", "-b:a", "256k", str(out)],
+        [*source, "-af", loudness_filter(source), *codec, str(out)],
         on_progress,
     )
 
@@ -236,5 +274,7 @@ def join(chunks: list[Path], audio: Path | None, out: Path) -> None:
     args = input_args(listing, "-f", "concat", "-safe", "0")
     if audio is not None:
         args += [*input_args(audio), "-map", "0:v", "-map", "1:a"]
+    if out.suffix == ".mov":
+        args += ["-tag:v", "apch"]
     run_ffmpeg([*args, "-c", "copy", "-movflags", "+faststart", str(out)])
     listing.unlink()

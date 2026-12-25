@@ -23,25 +23,35 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from . import db, library, storage, versions
-from .analysis import audio, places, silence, track, vision
+from .analysis import audio, places, silence, subjects, track, vision
 from .analysis.audio import AudioAnalysis
 from .analysis.transcribe import Transcriber, Transcript, make_transcriber
 from .analysis.vision import PictureAnalysis
 from .brain import director, outcome
 from .brain import understand as brain
 from .brain.forms import Ask, Direction, Draft
+from .brain.framing import plan_framing
 from .brain.llm import ModelError
-from .brain.scope import Target
+from .brain.scope import Target, propose, used_assets
 from .compiler import CompileError, RenderPlan, compile_edl, parse_edl
 from .config import settings
 from .edits import merge_ai_cuts
-from .edl import EDL, Brief
+from .edl import EDL, Brief, OpType
 from .media import mix, proxy, render
 from .media.ffmpeg import MediaError, cpu_count
 from .media.probe import Probe, probe
 from .media.verify import verify_render
 from .timebase import ticks_per_frame
-from .types import EditRequest, JobRef, NewAsset, PlanRequest, RenderTask, TrackRequest
+from .types import (
+    EditRequest,
+    JobRef,
+    NewAsset,
+    PlanRequest,
+    ReframeRequest,
+    RenderRequest,
+    RenderTask,
+    TrackRequest,
+)
 
 log = logging.getLogger("offcut.activities")
 
@@ -395,15 +405,14 @@ def build_edl(st: Stage, request: EditRequest) -> str:
             versions.next_version(conn, project["id"]),
             parent["version"] if parent else None,
         )
-        edl = fresh.model_copy(
-            update={
-                "ops": ops,
-                "brief": Brief(request="Remove silence", pacing=request.pacing),  # type: ignore[arg-type]
-                "markers": base.markers if base else [],
-                "splits": base.splits if base else [],
-                "muted_audio_tracks": base.muted_audio_tracks if base else [],
-            }
-        )
+        changes: dict[str, Any] = {
+            "ops": ops,
+            "assets": used_assets(ops, base.assets) if base else [],
+            "brief": Brief(request="Remove silence", pacing=request.pacing),  # type: ignore[arg-type]
+            "version": fresh.version,
+            "parent_version": fresh.parent_version,
+        }
+        edl = (base or fresh).model_copy(update=changes)
         compile_edl(edl, {str(row["id"])})  # never save an edit that cannot be rendered
         saved = versions.save(
             conn,
@@ -512,6 +521,81 @@ def understand(st: Stage) -> None:
         brain.save(conn, ref.workspace_id, row["sha256"], version, moments, vectors)
 
 
+def _subjects(ref: JobRef, row: dict[str, Any], info: Probe) -> subjects.SubjectsAnalysis:
+    """Where people are at any time. Measured the first time another picture shape is wanted."""
+    known = _cached(ref, row["sha256"], "subjects", subjects.ANALYSER_VERSION)
+    if known is None:
+        with db.workspace(ref.workspace_id) as conn:
+            made = db.one(
+                conn,
+                "SELECT object_key FROM proxies WHERE source_id = %s AND kind = 'proxy'",
+                ref.source_id,
+            )
+        if made is None:
+            raise ApplicationError("the preview copy is missing", non_retryable=True)
+        with storage.local_copy(made["object_key"]) as path:
+            known = subjects.analyse(path, info).model_dump()
+        _store(ref, row["sha256"], "subjects", subjects.ANALYSER_VERSION, known)
+    return subjects.SubjectsAnalysis.model_validate(known)
+
+
+@activity.defn
+@stage("frame")
+def reframe(st: Stage, request: ReframeRequest) -> str:
+    """Frame every shot for another picture shape and save that as a new version."""
+    ref, row = st.ref, _source(st.ref)
+    info = Probe.model_validate(row["probe"])
+    with db.workspace(ref.workspace_id) as conn:
+        job = db.must(conn, "SELECT edl_id, project_id FROM jobs WHERE id = %s", ref.job_id)
+        if job["edl_id"]:  # an earlier attempt got this far
+            return str(job["edl_id"])
+    found = _subjects(ref, row, info)
+    st.report(0.9)
+    transcript, heard = _heard(ref, row, info)
+    footage = brain.footage_of(transcript, heard, info, [], np.zeros((0, 384), np.float32))
+    ops, notes, _ = plan_framing(
+        found,
+        footage,
+        info.width / info.height,
+        request.layout,  # type: ignore[arg-type]
+    )
+    st.meta["shots"] = len(ops)
+    with db.workspace(ref.workspace_id) as conn:
+        project = db.must(
+            conn, "SELECT id, head_edl_id FROM projects WHERE id = %s FOR UPDATE", job["project_id"]
+        )
+        parent = None
+        if project["head_edl_id"]:
+            parent = db.must(conn, "SELECT * FROM edls WHERE id = %s", project["head_edl_id"])
+        base = (
+            parse_edl(parent["document"])
+            if parent
+            else brain.new_edl(row, info, heard.output_tracks, 1, None)
+        )
+        after = propose(
+            base,
+            ops,
+            Target(),
+            {OpType.REFRAME},
+            aspect=request.aspect,  # type: ignore[arg-type]
+        )
+        after = after.model_copy(
+            update={
+                "version": versions.next_version(conn, project["id"]),
+                "parent_version": base.version if parent else None,
+            }
+        )
+        saved = versions.save(
+            conn, ref.workspace_id, project["id"], after, parent=parent,
+            label=f"Framed for {request.aspect}", author="ai",
+        )  # fmt: skip
+        conn.execute(
+            "UPDATE jobs SET edl_id = %s, notes = %s WHERE id = %s",
+            (saved["id"], notes, ref.job_id),
+        )
+    return str(saved["id"])
+
+
 @activity.defn
 @stage("plan")
 def make_plan(st: Stage, request: PlanRequest) -> str:
@@ -581,8 +665,9 @@ def make_plan(st: Stage, request: PlanRequest) -> str:
     with db.workspace(ref.workspace_id) as conn:
         tools = outcome.tools_for(conn, embedder=brain.embedder(), model=model, budget=budget)
     said = f"{request.request} {request.answer}".strip()
+    shown = functools.cache(lambda: _subjects(ref, row, info))
     results = [
-        outcome.outcome(base, footage, d, target, seen, request=said, **tools)
+        outcome.outcome(base, footage, d, target, seen, shown, request=said, **tools)
         for d in planned.draft.directions
     ]
     usage = budget.usage() | {"attempts": planned.attempts}
@@ -719,13 +804,17 @@ def track_point(ask: TrackRequest) -> dict[str, Any]:
         return track.follow(path, fps, ask.frame, ask.x, ask.y, ask.frames)
 
 
-def _plan(ref: JobRef, edl_id: str) -> tuple[RenderPlan, dict[str, Any], Probe, EDL]:
+def _plan(
+    ref: JobRef, edl_id: str, aspect: str | None = None
+) -> tuple[RenderPlan, dict[str, Any], Probe, EDL]:
     with db.workspace(ref.workspace_id) as conn:
         document = db.must(conn, "SELECT document FROM edls WHERE id = %s", edl_id)["document"]
         available = {
             str(r["id"]) for r in conn.execute("SELECT id FROM sources WHERE status = 'ready'")
         }
         edl = parse_edl(document)
+        if aspect:
+            edl = edl.model_copy(update={"aspect": aspect})
         plan = compile_edl(edl, available)
         row = db.must(conn, "SELECT * FROM sources WHERE id = %s", plan.source_id)
     return plan, row, Probe.model_validate(row["probe"]), edl
@@ -748,51 +837,66 @@ def _pictures(ref: JobRef, plan: RenderPlan, chunk: render.Chunk) -> Iterator[di
         yield {i: stack.enter_context(storage.local_copy(k)) for i, k in keys.items()}
 
 
+def _encoding(task: RenderTask) -> render.EncodeSettings:
+    return render.EncodeSettings(task.preset, task.crf, task.codec)  # type: ignore[arg-type]
+
+
 def _chunk_key(ref: JobRef, task: RenderTask, plan: RenderPlan, chunk: render.Chunk) -> str:
-    digest = render.chunk_hash(plan, chunk, render.EncodeSettings(task.preset, task.crf))
-    return f"{ref.workspace_id}/chunks/{digest}.mp4"
+    encode = _encoding(task)
+    return f"{ref.workspace_id}/chunks/{render.chunk_hash(plan, chunk, encode)}{encode.suffix}"
 
 
 @activity.defn
-def plan_render(ref: JobRef, edl_id: str) -> RenderTask:
-    """Create the render row and count the chunks."""
+def plan_render(ref: JobRef, edl_id: str, request: RenderRequest) -> list[RenderTask]:
+    """Create a render row for every shape and count the chunks."""
+    cfg, tasks = settings(), []
     try:
-        plan, *_ = _plan(ref, edl_id)
+        shapes = request.aspects or [_plan(ref, edl_id)[3].aspect]
+        plans = {a: _plan(ref, edl_id, a)[0] for a in dict.fromkeys(shapes)}
     except CompileError as exc:
         raise ApplicationError(f"the edit is not valid: {exc}", non_retryable=True) from exc
     with db.workspace(ref.workspace_id) as conn:
-        job = db.must(conn, "SELECT render_id FROM jobs WHERE id = %s FOR UPDATE", ref.job_id)
-        render_id = job["render_id"]
-        if render_id is None:
-            render_id = db.must(
+        db.must(conn, "SELECT id FROM jobs WHERE id = %s FOR UPDATE", ref.job_id)
+        for aspect, plan in plans.items():
+            row = db.one(
                 conn,
-                "INSERT INTO renders (workspace_id, edl_id) VALUES (%s, %s) RETURNING id",
+                "SELECT id FROM renders WHERE job_id = %s AND aspect = %s",
+                ref.job_id,
+                aspect,
+            ) or db.must(
+                conn,
+                "INSERT INTO renders (workspace_id, edl_id, job_id, aspect, codec) "
+                "VALUES (%s, %s, %s, %s, %s) RETURNING id",
                 ref.workspace_id,
                 edl_id,
-            )["id"]
-            conn.execute(
-                "UPDATE jobs SET render_id = %s, edl_id = %s WHERE id = %s",
-                (render_id, edl_id, ref.job_id),
+                ref.job_id,
+                aspect,
+                request.codec,
             )
-    return RenderTask(
-        edl_id=edl_id,
-        render_id=str(render_id),
-        chunks=len(render.split_chunks(plan)),
-        preset=settings().render_preset,
-        crf=settings().render_crf,
-    )
+            tasks.append(
+                RenderTask(
+                    edl_id=edl_id, render_id=str(row["id"]),
+                    chunks=len(render.split_chunks(plan)), preset=cfg.render_preset,
+                    crf=cfg.render_crf, codec=request.codec, aspect=aspect,
+                )
+            )  # fmt: skip
+        conn.execute(
+            "UPDATE jobs SET render_id = %s, edl_id = %s WHERE id = %s",
+            (tasks[0].render_id, edl_id, ref.job_id),
+        )
+    return tasks
 
 
 @activity.defn
 def render_chunk(ref: JobRef, task: RenderTask, index: int) -> bool:
     """Encode one chunk unless an identical one exists. Returns True if it was reused."""
-    plan, row, info, _ = _plan(ref, task.edl_id)
+    plan, row, info, _ = _plan(ref, task.edl_id, task.aspect)
     chunk = render.split_chunks(plan)[index]
     key = _chunk_key(ref, task, plan, chunk)
     if storage.exists(key):
         return True
     started = time.monotonic()
-    encode = render.EncodeSettings(task.preset, task.crf)
+    encode = _encoding(task)
     threads = max(1, cpu_count() // settings().render_parallel)
     with (
         _heartbeats(),
@@ -800,8 +904,9 @@ def render_chunk(ref: JobRef, task: RenderTask, index: int) -> bool:
         _pictures(ref, plan, chunk) as pictures,
         _scratch() as tmp,
     ):
-        render.render_chunk(path, info, plan, chunk, encode, tmp / "c.mp4", threads, pictures)
-        storage.upload(tmp / "c.mp4", key, "video/mp4")
+        out = tmp / f"chunk{encode.suffix}"
+        render.render_chunk(path, info, plan, chunk, encode, out, threads, pictures)
+        storage.upload(out, key, encode.mime)
     with db.workspace(ref.workspace_id) as conn:
         conn.execute(
             "INSERT INTO usage_events (workspace_id, job_id, stage, seconds, meta) "
@@ -822,7 +927,8 @@ def report_progress(ref: JobRef, name: str, fraction: float) -> None:
 
 
 def _audio_key(ref: JobRef, task: RenderTask) -> str:
-    return f"{ref.workspace_id}/renders/{task.render_id}.m4a"
+    suffix = ".sound.mov" if task.codec == "prores" else ".m4a"
+    return f"{ref.workspace_id}/renders/{task.render_id}{suffix}"
 
 
 @activity.defn
@@ -846,10 +952,10 @@ def render_audio(st: Stage, task: RenderTask) -> None:
             with _pcm(st.ref, index, tmp) as samples:
                 pcm.append(samples)
         mix.render_audio(pcm, plan, tmp / "mix.f32", voice, files)
-        render.encode_audio(
-            tmp / "mix.f32", tmp / "mix.m4a", st.of(float(plan.total_frames / info.rate))
-        )
-        storage.upload(tmp / "mix.m4a", _audio_key(st.ref, task), "audio/mp4")
+        key = _audio_key(st.ref, task)
+        out = tmp / key.rsplit("/", 1)[1]
+        render.encode_audio(tmp / "mix.f32", out, st.of(float(plan.total_frames / info.rate)))
+        storage.upload(out, key, "audio/mp4")
 
 
 @activity.defn
@@ -857,17 +963,19 @@ def render_audio(st: Stage, task: RenderTask) -> None:
 def finish_render(st: Stage, task: RenderTask) -> None:
     """Join the pieces, check the result, and only then publish it."""
     ref = st.ref
-    plan, _, info, _ = _plan(ref, task.edl_id)
+    plan, _, info, _ = _plan(ref, task.edl_id, task.aspect)
+    encode = _encoding(task)
+    sound_name = _audio_key(ref, task).rsplit("/", 1)[1]
     bucket = settings().s3_bucket
     with _scratch() as tmp:
         files = []
         for chunk in render.split_chunks(plan):
-            files.append(tmp / f"{chunk.index}.mp4")
+            files.append(tmp / f"{chunk.index}{encode.suffix}")
             storage.s3().download_file(bucket, _chunk_key(ref, task, plan, chunk), str(files[-1]))
-        sound = tmp / "mix.m4a" if _has_sound(plan) else None
+        sound = tmp / sound_name if _has_sound(plan) else None
         if sound:
             storage.s3().download_file(bucket, _audio_key(ref, task), str(sound))
-        out = tmp / "final.mp4"
+        out = tmp / f"final{encode.suffix}"
         render.join(files, sound, out)
         st.report(0.1)
         seconds = float(plan.total_frames / info.rate)
@@ -884,8 +992,8 @@ def finish_render(st: Stage, task: RenderTask) -> None:
                 )
             detail = "; ".join(f"{c['name']}: {c['detail']}" for c in failed)
             raise ApplicationError(f"the finished video failed its checks ({detail})")
-        key = f"{ref.workspace_id}/renders/{task.render_id}.mp4"
-        storage.upload(out, key, "video/mp4", lambda f: st.report(0.9 + 0.1 * f))
+        key = f"{ref.workspace_id}/renders/{task.render_id}{encode.suffix}"
+        storage.upload(out, key, encode.mime, lambda f: st.report(0.9 + 0.1 * f))
     with db.workspace(ref.workspace_id) as conn:
         conn.execute(
             "UPDATE renders SET status = 'succeeded', object_key = %s, report = %s WHERE id = %s",
@@ -913,8 +1021,11 @@ def finish_job(ref: JobRef, error: str | None) -> None:
                 "UPDATE sources SET status = 'failed', error = %s WHERE id = %s",
                 (error, ref.source_id),
             )
-        if error and job["render_id"]:
-            conn.execute("UPDATE renders SET status = 'failed' WHERE id = %s", (job["render_id"],))
+        for table in ("renders", "exports") if error else ():
+            conn.execute(
+                f"UPDATE {table} SET status = 'failed' WHERE job_id = %s AND status = 'running'",
+                (ref.job_id,),
+            )
 
 
 GENERAL: list[Callable[..., Any]] = [
@@ -931,6 +1042,7 @@ GENERAL: list[Callable[..., Any]] = [
     watch,
     understand,
     make_plan,
+    reframe,
     plan_render,
     report_progress,
     render_audio,

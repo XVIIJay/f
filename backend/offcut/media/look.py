@@ -4,13 +4,12 @@
 both, so change them together.
 """
 
-import itertools
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from ..compiler import Layer
+from ..compiler import Layer, along
 
 EASES = {
     "smooth": (0.4, 0.0, 0.2, 1.0),
@@ -35,8 +34,22 @@ class Drawing:
     params: dict[str, Any]
 
 
+Rect = tuple[float, float, float, float]
+
+
+@dataclass(frozen=True)
+class Pane:
+    """Part of the recording at a place in the finished picture: left, top, width, height."""
+
+    to: Rect
+    of: Rect
+    soft: bool = False  # a dark, blurred backdrop
+    edge: bool = False  # with a light border
+
+
 @dataclass(frozen=True)
 class Look:
+    panes: tuple[Pane, ...] = ()  # none: the recording as it is
     zoom: float = 1.0
     x: float = 0.5  # centre of the visible part
     y: float = 0.5
@@ -87,20 +100,62 @@ def move_frames(seconds: float, fps: float, length: int) -> int:
     return min(math.floor(seconds * fps + 0.5), length // 2)
 
 
-def follow(path: Sequence[Sequence[float]], k: int, x: float, y: float) -> tuple[float, float]:
-    """The point at frame k of a path, or the fixed point if there is no path."""
-    if not path:
-        return x, y
-    if k <= path[0][0]:
-        return path[0][1], path[0][2]
-    for a, b in itertools.pairwise(path):
-        if k < b[0]:
-            t = (k - a[0]) / (b[0] - a[0])
-            return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t
-    return path[-1][1], path[-1][2]
+def _window(area: Rect, x: float, y: float, shape: float) -> Rect:
+    """The largest window of a shape inside an area, as close to a point as it goes.
+
+    `shape` is its width by its height, both as shares of the recording.
+    """
+    left, top, width, height = area
+    w, h = min(width, height * shape), min(height, width / shape)
+    x = min(max(x - w / 2, left), left + width - w)
+    return x, min(max(y - h / 2, top), top + height - h), w, h
 
 
-def _camera(layer: Layer, k: int, fps: float) -> dict[str, float]:
+WHOLE = (0.0, 0.0, 1.0, 1.0)
+
+
+def panes_at(p: Mapping[str, Any], k: int) -> tuple[Pane, ...]:
+    """What is shown where. The pane that follows the subject comes first, a backdrop last."""
+    shape, source, layout = p["shape"], p["source"], p["layout"]
+    x, y = along(p["path"], k, p["x"], p["y"])
+
+    def pane(to: Rect, area: Rect, x: float, y: float, **more: bool) -> Pane:
+        return Pane(to, _window(area, x, y, to[2] * shape / (to[3] * source)), **more)
+
+    if layout == "fill":
+        w, h = min(1.0, source / shape), min(1.0, shape / source)
+        whole = Pane(((1 - w) / 2, (1 - h) / 2, w, h), WHOLE)
+        return whole, pane(WHOLE, WHOLE, 0.5, 0.5, soft=True)
+    if layout == "crop":
+        return (pane(WHOLE, WHOLE, x, y),)
+    box = p["box"]
+    bx, by = box[0] + box[2] / 2, box[1] + box[3] / 2
+    if layout == "pip":
+        w = 0.4
+        h = w * shape / (box[2] * source / box[3])
+        gap = 0.04 * min(1.0, 1 / shape)
+        top, bottom = edges(1 / shape)
+        left = gap if p["corner"].endswith("Left") else 1 - gap - w
+        above = max(gap * shape, top - 0.02) if p["corner"].startswith("top") else bottom - h
+        return pane(WHOLE, WHOLE, x, y), pane((left, above, w, h), box, bx, by, edge=True)
+    share, main = p["share"], WHOLE
+    if layout == "split":  # both are shown equally large
+        w, h = box[2:]
+        share, main = 0.5, (min(max(x - w / 2, 0), 1 - w), min(max(y - 0.4 * h, 0), 1 - h), w, h)
+    return (
+        pane((0.0, share, 1.0, 1 - share), main, x, main[1] + main[3] / 2 if main != WHOLE else y),
+        pane((0.0, 0.0, 1.0, share), box, bx, by),
+    )
+
+
+def edges(tall: float) -> tuple[float, float]:
+    """Where text may begin and end. Phone apps cover the ends of tall videos with their buttons."""
+    return (0.13, 0.78) if tall > 1.5 else (0.08, 0.91)
+
+
+def _camera(
+    layer: Layer, k: int, fps: float, show: Callable[[float, float], tuple[float, float]]
+) -> dict[str, float]:
     p, length = layer.params, layer.end - layer.start
     move, scale = p["move"], p["scale"]
     smear = 0.0
@@ -120,7 +175,7 @@ def _camera(layer: Layer, k: int, fps: float) -> dict[str, float]:
             amount = 1 - ease("smooth", (k - (length - leave) + 1) / leave)
     zoom = 1 + (scale - 1) * amount
     # The visible part glides from the whole frame to its place, always inside the picture.
-    x, y = follow(p["path"], k, p["x"], p["y"])
+    x, y = show(*along(p["path"], k, p["x"], p["y"]))
     half = 0.5 / scale
     x, y = min(max(x, half), 1 - half), min(max(y, half), 1 - half)
     share = min(1.0, (1 - 1 / zoom) / (1 - 1 / scale))
@@ -152,11 +207,25 @@ def look_at(layers: Sequence[Layer], frame: int, fps: float) -> Look:
     def most(name: str, value: float) -> None:
         now[name] = max(now.get(name, 0.0), value)
 
+    panes: tuple[Pane, ...] = ()
+    for layer in here:
+        if layer.type == "reframe":
+            panes = panes_at(layer.params, frame - layer.start)
+
+    def show(x: float, y: float) -> tuple[float, float]:
+        """Where a point of the recording is in the finished picture."""
+        if not panes:
+            return x, y
+        to, of = panes[0].to, panes[0].of
+        return to[0] + (x - of[0]) / of[2] * to[2], to[1] + (y - of[1]) / of[3] * to[3]
+
     shake_x = shake_y = 0.0
     for layer in here:
+        if layer.type == "reframe":
+            continue
         p, k, length = layer.params, frame - layer.start, layer.end - layer.start
         if layer.type == "zoom":
-            for name, value in _camera(layer, k, fps).items():
+            for name, value in _camera(layer, k, fps, show).items():
                 if name == "smear":
                     most(name, value)
                 else:
@@ -192,15 +261,24 @@ def look_at(layers: Sequence[Layer], frame: int, fps: float) -> Look:
             shown = ease("smooth", (k + 1) / length)
             now["reveal"] = (p["shape"], 1 - shown if p["closing"] else shown, p["colour"])
         elif kind in ("arrow", "circle"):
-            x, y = follow(p["path"], k, p["x"], p["y"])
-            size = p["size"] * ease("spring", (k + 1) / max(1, math.floor(0.3 * fps + 0.5)))
+            x, y = show(*along(p["path"], k, p["x"], p["y"]))
+            larger = 1.0
+            if panes:
+                to = panes[0].to
+                larger = to[3] / panes[0].of[3]
+                if not (to[0] <= x <= to[0] + to[2] and to[1] <= y <= to[1] + to[3]):
+                    continue  # what it points at is outside the picture
+            grown = ease("spring", (k + 1) / max(1, math.floor(0.3 * fps + 0.5)))
+            size = p["size"] * grown * larger
             drawings.append(Drawing(kind, x, y, size, min(1.0, (length - k) / fade), p))
         elif kind == "overlay":
             drawings.append(Drawing(kind, p["x"], p["y"], p["size"], p["opacity"] * steady, p))
         elif kind == "pip":
             drawings.append(Drawing(kind, p["x"], p["y"], p["size"], steady, p))
+        elif kind == "title":
+            drawings.append(Drawing(kind, 0.5, 0.5, 1.0, steady, p))
     cover = now.pop("cover", 0.0)
-    look = Look(**now, drawings=tuple(drawings))
+    look = Look(**now, panes=panes, drawings=tuple(drawings))
     if cover:
         # A shaken picture is a little larger, so its edges stay out of sight.
         look = replace(look, zoom=look.zoom * (1 + cover), x=look.x + shake_x, y=look.y + shake_y)

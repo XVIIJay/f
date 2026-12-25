@@ -7,6 +7,7 @@ blends, which give the same result in YUV as in RGB.
 import functools
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +16,14 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from ..compiler import Layer
-from .captions import Sprite, active_word, draw_caption
-from .look import LINES, Drawing, Look, line_pattern, look_at
+from .captions import Sprite, active_word, draw_caption, draw_title
+from .look import LINES, WHOLE, Drawing, Look, Pane, line_pattern, look_at
 
 BLACK, WHITE, GREY = 16.0, 235.0, 128.0
 SOFT_SIZE = 0.011  # blur radius, share of the height
 GLOW_FROM = 0.6  # brightness that starts to glow
+BACKDROP = 0.03  # blur radius of the backdrop, share of the height
+BACKDROP_LIGHT = 0.55
 KR_KB = {"bt709": (0.2126, 0.0722), "bt601": (0.299, 0.114)}
 
 Planes = list[np.ndarray]
@@ -52,7 +55,9 @@ class Composer:
         style: dict[str, Any] | None = None,
         pictures: Mapping[str, Path] | None = None,
         matrix: str = "bt709",
+        source: tuple[int, int] | None = None,  # size of the recording, if it is another
     ):
+        self.source = source or (width, height)
         self.w, self.h, self.fps, self.matrix = width, height, fps, matrix
         self.captions = [x for x in layers if x.type == "caption"]
         self.layers = [x for x in layers if x.type != "caption"]
@@ -66,7 +71,7 @@ class Composer:
     def frame(self, data: bytes, frame: int) -> bytes:
         if not self.touches(frame):
             return data
-        w, h = self.w, self.h
+        w, h = self.source
         flat = np.frombuffer(data, np.uint8)
         cw, ch = (w + 1) // 2, (h + 1) // 2
         planes = [
@@ -76,6 +81,13 @@ class Composer:
         ]
         original = planes
         look = look_at(self.layers, frame, self.fps)
+        if len(look.panes) == 1:
+            # The crop and the zoom in one step keep the picture as sharp as it can be.
+            of = look.panes[0].of
+            planes = [self._warp(p, look, i > 0, of) for i, p in enumerate(planes)]
+            look = replace(look, zoom=1, x=0.5, y=0.5, turn=0)
+        elif look.panes:
+            planes = self._arrange(planes, look.panes)
         planes = self.picture(planes, look, frame)
         if look.drawings or self.captions:
             planes = [p if p.flags.writeable else p.copy() for p in planes]
@@ -90,7 +102,7 @@ class Composer:
 
     def picture(self, planes: Planes, look: Look, frame: int) -> Planes:
         if look.moves:
-            planes = [self._warp(p, look) for p in planes]
+            planes = [self._warp(p, look, i > 0) for i, p in enumerate(planes)]
         if look.smear * self.w >= 2:
             planes = [_smear(p, look.smear) for p in planes]
         if look.split:
@@ -116,8 +128,32 @@ class Composer:
             planes = self._towards(planes, self._cover(shape, shown), y, (u, v))
         return planes
 
-    def _warp(self, p: np.ndarray, look: Look) -> np.ndarray:
-        h, w = p.shape
+    def _arrange(self, planes: Planes, panes: Sequence[Pane]) -> Planes:
+        out = [
+            np.full((self.h, self.w), BLACK, np.uint8),
+            *(np.full(((self.h + 1) // 2, (self.w + 1) // 2), GREY, np.uint8) for _ in range(2)),
+        ]
+        for pane in sorted(panes, key=lambda p: not p.soft):  # a backdrop lies under the rest
+            x, y = round(pane.to[0] * self.w / 2) * 2, round(pane.to[1] * self.h / 2) * 2
+            w = round((pane.to[0] + pane.to[2]) * self.w / 2) * 2 - x
+            h = round((pane.to[1] + pane.to[3]) * self.h / 2) * 2 - y
+            edge = max(2, round(0.003 * self.h / 2) * 2) if pane.edge else 0
+            for i, p in enumerate(planes):
+                k = 1 if i == 0 else 2
+                part = _part(p, pane.of, w // k, h // k)
+                if pane.soft:
+                    part = _backdrop(part, BLACK if i == 0 else GREY)
+                e = edge // k
+                if e:
+                    area = out[i][y // k - e : (y + h) // k + e, x // k - e : (x + w) // k + e]
+                    area[:] = int(WHITE if i == 0 else GREY)
+                out[i][y // k : (y + h) // k, x // k : (x + w) // k] = part
+        return out
+
+    def _warp(
+        self, p: np.ndarray, look: Look, small: bool, of: Sequence[float] = WHOLE
+    ) -> np.ndarray:
+        h, w = ((self.h + 1) // 2, (self.w + 1) // 2) if small else (self.h, self.w)
         # Square pixels: turn in units of the full frame's pixels, for both plane sizes.
         a = math.radians(look.turn)
         c, s = math.cos(a) / look.zoom, math.sin(a) / look.zoom
@@ -125,9 +161,14 @@ class Composer:
             [c, -s, look.x * w - c * w / 2 + s * h / 2],
             [s, c, look.y * h - s * w / 2 - c * h / 2],
         ])  # fmt: skip
+        # From the finished picture to the part of the recording it shows.
+        across, down = of[2] * p.shape[1] / w, of[3] * p.shape[0] / h
+        m[0] *= across
+        m[1] *= down
+        m[:, 2] += of[0] * p.shape[1], of[1] * p.shape[0]
         # Pixel centres are at .5.
         m[:, 2] += m[:, 0] * 0.5 + m[:, 1] * 0.5 - 0.5
-        flags = cv2.INTER_CUBIC if w == self.w else cv2.INTER_LINEAR
+        flags = cv2.INTER_LINEAR if small else cv2.INTER_CUBIC
         flags |= cv2.WARP_INVERSE_MAP
         out = cv2.warpAffine(p, m, (w, h), flags=flags, borderMode=cv2.BORDER_REPLICATE)
         return np.asarray(out)
@@ -290,13 +331,18 @@ class Composer:
             sprite = Sprite(
                 image * d.opacity, round(d.x * self.w - w / 2), round(d.y * self.h - h / 2)
             )
+        elif d.kind == "title":
+            sprite = _title(d.params["text"], d.params["place"], self.w, self.h)
+            sprite = Sprite(sprite.rgba * d.opacity, sprite.x, sprite.y)
         else:
             sprite = pointer(d, self.w, self.h)
         self._blend(planes, *self._prepare(sprite))
 
     def _inset(self, planes: Planes, original: Planes, d: Drawing) -> None:
         """Part of the original frame, in a corner with a light border."""
-        w, h = round(d.size * self.w) & ~1, round(d.size * self.h) & ~1
+        sw, sh = self.source
+        w = round(d.size * self.w) & ~1
+        h = round(d.size * self.w * sh / sw) & ~1
         gap = round(0.03 * self.h) & ~1
         left = gap if d.params["corner"].endswith("Left") else self.w - w - gap & ~1
         top = gap if d.params["corner"].startswith("top") else self.h - h - gap & ~1
@@ -316,6 +362,31 @@ class Composer:
             area = planes[i][(top - edge) // k : (top + h + edge) // k,
                              (left - edge) // k : (left + w + edge) // k]  # fmt: skip
             area[:] = cv2.addWeighted(area, 1 - d.opacity, part, d.opacity, 0)
+
+
+def _part(p: np.ndarray, of: Sequence[float], w: int, h: int) -> np.ndarray:
+    """A window of the recording at a new size, at positions finer than a pixel."""
+    ph, pw = p.shape
+    x, y, across, down = of[0] * pw, of[1] * ph, of[2] * pw / w, of[3] * ph / h
+    if across > 1.2:  # smaller than the recording: average, or thin lines would flicker
+        a, b = round(x), round(y)
+        part = p[b : b + max(1, round(of[3] * ph)), a : a + max(1, round(of[2] * pw))]
+        return np.asarray(cv2.resize(part, (w, h), interpolation=cv2.INTER_AREA))
+    m = np.array([[across, 0, x + across / 2 - 0.5], [0, down, y + down / 2 - 0.5]])
+    flags = cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP
+    return np.asarray(cv2.warpAffine(p, m, (w, h), flags=flags, borderMode=cv2.BORDER_REPLICATE))
+
+
+def _backdrop(p: np.ndarray, base: float) -> np.ndarray:
+    h, w = p.shape
+    small = cv2.resize(p, (max(1, w // 8), max(1, h // 8)), interpolation=cv2.INTER_AREA)
+    sigma = max(0.5, BACKDROP * small.shape[0])
+    small = cv2.GaussianBlur(small, (0, 0), sigma, borderType=cv2.BORDER_REPLICATE)
+    table = np.clip(base + (np.arange(256) - base) * BACKDROP_LIGHT + 0.5, 0, 255)
+    return np.asarray(cv2.resize(cv2.LUT(small, table.astype(np.uint8)), (w, h)))
+
+
+_title = functools.lru_cache(maxsize=4)(draw_title)
 
 
 def _smear(p: np.ndarray, share: float) -> np.ndarray:

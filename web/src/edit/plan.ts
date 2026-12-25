@@ -9,6 +9,7 @@ import {
   outputIn,
   removedSpans,
   ticksPerFrame,
+  type Aspect,
   type CaptionStyle,
   type EditOp,
   type Edl,
@@ -19,6 +20,7 @@ import {
 
 const SHARP_LINES = 675;
 const SOFT_ZOOM = 1.6;
+const BRIDGE = 0.25;
 
 export type Params = Record<string, any>;
 export type Layer = { opId: string; type: string; start: number; end: number; params: Params };
@@ -42,6 +44,8 @@ export type MusicCue = {
 export type Plan = {
   tpf: number;
   fps: number;
+  /** Size of the finished picture for a recording of this size. */
+  size: (width: number, height: number) => [number, number];
   segments: Segment[];
   length: number;
   layers: Layer[];
@@ -69,6 +73,10 @@ const DEFAULTS: Record<string, Params> = {
   sfx: { gainDb: 0, pitchPercent: 0 },
   music: { gainDb: -8, duckDb: 12, firstBar: 0, drops: [] },
   caption: { place: "bottom", speaker: 0 },
+  reframe: {
+    layout: "crop", x: 0.5, y: 0.5, path: [], box: null, share: 0.36, corner: "topLeft",
+    atShot: false,
+  }, // prettier-ignore
 };
 const EFFECT_DEFAULTS: Record<string, Params> = {
   freeze: {},
@@ -77,6 +85,7 @@ const EFFECT_DEFAULTS: Record<string, Params> = {
   circle: { size: 0.12, angle: 45, colour: "#ffd43b", path: [] },
   overlay: { x: 0.5, y: 0.5, size: 0.3, opacity: 1 },
   pip: { region: 0.3, size: 0.28, corner: "bottomRight" },
+  title: { place: "top" },
 };
 
 /** An op's settings with everything that was left out. */
@@ -92,7 +101,19 @@ export function settings(op: EditOp): Params {
   return full;
 }
 
-export function outputFrame(segments: Segment[], frame: number): number {
+/** Footage moved to the front, or the rest, depending on where a source frame belongs. */
+function side(segments: Segment[], frame: number): Segment[] {
+  if (!segments[0]?.opening) return segments;
+  const count = segments.findIndex((s) => !s.opening);
+  const front = count < 0 ? segments : segments.slice(0, count);
+  if (front[0]!.srcStart <= frame && frame < front[front.length - 1]!.srcEnd) return front;
+  return segments.slice(front.length);
+}
+
+export const outputFrame = (segments: Segment[], frame: number) =>
+  reach(side(segments, frame), frame);
+
+function reach(segments: Segment[], frame: number): number {
   let lo = 0;
   let hi = segments.length;
   while (lo < hi) {
@@ -109,7 +130,8 @@ export function outputFrame(segments: Segment[], frame: number): number {
   return frame < s.srcStart || (s.hold && frame === s.srcStart) ? s.outStart : outputIn(s, frame);
 }
 
-export function isKept(segments: Segment[], frame: number): boolean {
+export function isKept(all: Segment[], frame: number): boolean {
+  const segments = side(all, frame);
   let lo = 0;
   let hi = segments.length;
   while (lo < hi) {
@@ -129,6 +151,19 @@ function buildSegments(edl: Edl, ops: EditOp[], tpf: number, fps: number): Segme
     cursor = b;
   }
   if (cursor < total) kept.push([cursor, total]);
+  let front = 0;
+  if (edl.opening) {
+    const [x, y] = [edl.opening.startTick / tpf, edl.opening.endTick / tpf];
+    const moved = kept.flatMap(([a, b]): Span[] =>
+      a < y && b > x ? [[Math.max(a, x), Math.min(b, y)]] : [],
+    );
+    const rest = kept.flatMap(([a, b]): Span[] => [
+      [a, Math.min(b, x)],
+      [Math.max(a, y), b],
+    ]);
+    kept.splice(0, kept.length, ...moved, ...rest.filter(([a, b]) => b > a));
+    front = moved.length;
+  }
   const speeds = ops
     .filter((o) => o.type === "speed")
     .map((o) => {
@@ -142,12 +177,14 @@ function buildSegments(edl: Edl, ops: EditOp[], tpf: number, fps: number): Segme
 
   const out: Segment[] = [];
   let at = 0;
+  let opening = false;
   const add = (srcStart: number, srcEnd: number, speedIn = 100, speedOut = 100, hold = 0) => {
-    const s = { srcStart, srcEnd, outStart: at, speedIn, speedOut, hold };
+    const s = { srcStart, srcEnd, outStart: at, speedIn, speedOut, hold, opening };
     out.push(s);
     at += framesOf(s);
   };
-  for (const [start, end] of kept) {
+  for (const [n, [start, end]] of kept.entries()) {
+    opening = n < front;
     const edges = new Set([start, end]);
     for (const e of [...holds.keys(), ...speeds.flatMap((s) => s.slice(0, 2))])
       if (start < e && e < end) edges.add(e);
@@ -168,6 +205,88 @@ function buildSegments(edl: Edl, ops: EditOp[], tpf: number, fps: number): Segme
   return out;
 }
 
+const even = (v: number) => Math.floor(v / 2 + 0.5) * 2;
+
+/** Its shorter side is as long as the recording's. See output_size() in compiler.py. */
+export function outputSize(width: number, height: number, aspect: Aspect = "source"): [number, number] {
+  if (aspect === "source") return [width, height];
+  const [a, b] = aspect.split(":").map(Number) as [number, number];
+  if (Math.abs((width * b) / (height * a) - 1) < 0.01) return [width, height];
+  const short = Math.min(width, height);
+  return a > b ? [even((short * a) / b), even(short)] : [even(short), even((short * b) / a)];
+}
+
+/** The point at frame k of a path, or the fixed point if there is no path. */
+export function along(path: number[][], k: number, x: number, y: number): [number, number] {
+  if (!path.length) return [x, y];
+  if (k <= path[0]![0]!) return [path[0]![1]!, path[0]![2]!];
+  for (let i = 0; i + 1 < path.length; i++) {
+    const [a, b] = [path[i]!, path[i + 1]!];
+    if (k < b[0]!) {
+      const t = (k - a[0]!) / (b[0]! - a[0]!);
+      return [a[1]! + (b[1]! - a[1]!) * t, a[2]! + (b[2]! - a[2]!) * t];
+    }
+  }
+  const last = path[path.length - 1]!;
+  return [last[1]!, last[2]!];
+}
+
+type Run = { segments: Segment[]; a: number; b: number; start: number; end: number };
+
+/** Footage that plays on without a jump. The layout can only change between two of these. */
+export function runsOf(segments: Segment[], shots: number[]): Run[] {
+  const runs: Run[] = [];
+  for (const s of segments) {
+    const last = runs[runs.length - 1];
+    const outEnd = s.outStart + framesOf(s);
+    const joined = last && last.b === s.srcStart && last.segments.at(-1)!.opening === s.opening;
+    if (joined && !shots.includes(s.srcStart)) {
+      last.segments.push(s);
+      [last.b, last.end] = [s.srcEnd, outEnd];
+    } else runs.push({ segments: [s], a: s.srcStart, b: s.srcEnd, start: s.outStart, end: outEnd });
+    for (const f of shots.filter((x) => s.srcStart < x && x < s.srcEnd)) {
+      const open = runs[runs.length - 1]!;
+      const at = outputIn(s, f);
+      if (open.start < at && at < outEnd) {
+        runs.push({ segments: [s], a: f, b: s.srcEnd, start: at, end: outEnd });
+        [open.b, open.end] = [f, at];
+      }
+    }
+  }
+  return runs;
+}
+
+/** See _framing() in compiler.py. */
+function framing(ops: EditOp[], segments: Segment[], tpf: number, fps: number, shape: Params): Layer[] {
+  const bridge = Math.floor(BRIDGE * fps + 0.5);
+  const all = ops
+    .filter((o) => o.type === "reframe")
+    .map((o) => ({ op: o, p: settings(o), first: o.startTick / tpf, a: o.startTick / tpf, b: o.endTick / tpf }));
+  const shots = all.filter((o) => o.p.atShot).map((o) => o.a);
+  return runsOf(segments, shots).map((run) => {
+    const end = Math.max(run.b, run.a + 1);
+    const own = all
+      .filter((o) => o.a < end && o.b > run.a)
+      .map((o) => ({ ...o, a: Math.max(o.a, run.a), b: Math.min(o.b, end) }));
+    const layer = { type: "reframe", start: run.start, end: run.end };
+    const chosen = least(own, (o) => o.a - o.b);
+    if (!chosen)
+      return { ...layer, opId: "", params: { ...DEFAULTS.reframe, layout: "fill", ...shape } };
+    const path = own.flatMap(({ p, first, a, b }, n) => {
+      let lo = a + (n ? bridge : 0);
+      let hi = b - 1 - (n + 1 < own.length ? bridge : 0);
+      if (hi < lo) lo = hi = Math.floor((a + b) / 2);
+      const inner = (p.path as number[][]).map(([k]) => first + k!).filter((f) => lo < f && f < hi);
+      return [...new Set([lo, ...inner, hi])].map((f) => {
+        const s = run.segments.find((x) => !x.hold && f < x.srcEnd);
+        const at = s ? outputIn(s, Math.max(f, s.srcStart)) : run.start;
+        return [at - run.start, ...along(p.path, f - first, p.x, p.y)];
+      });
+    });
+    return { ...layer, opId: chosen.op.id, params: { ...chosen.p, ...shape, path } };
+  });
+}
+
 /** `original` leaves every change out. */
 export function compile(edl: Edl, original = false): Plan {
   const source = edl.sources[0]!;
@@ -182,17 +301,25 @@ export function compile(edl: Edl, original = false): Plan {
   const levels = { ...LEVELS, ...edl.levels };
   const style = { ...STYLE, ...edl.captionStyle };
   const sample = (frame: number) => frameToSample(frame, tpf);
+  const moved = segments.reduce((sum, s) => sum + (s.opening ? framesOf(s) : 0), 0);
   const placed = (type: string) =>
     ops
       .filter((o) => o.type === type)
-      .map((op) => ({
-        op,
-        a: outputFrame(segments, op.startTick / tpf),
-        b: outputFrame(segments, op.endTick / tpf),
-      }))
+      .map((op) => {
+        const here = side(segments, op.startTick / tpf);
+        const a = reach(here, op.startTick / tpf);
+        const whole = moved && a === moved && (type === "music" || type === "audioMix");
+        return { op, a: whole ? 0 : a, b: reach(here, op.endTick / tpf) };
+      })
       .filter((p) => p.b > p.a);
+  const aspect = original ? "source" : edl.aspect;
+  const size = (w: number, h: number) => outputSize(w, h, aspect);
+  const [w, h] = size(source.width, source.height);
 
-  const layers: Layer[] = [];
+  const layers: Layer[] =
+    w === source.width && h === source.height
+      ? []
+      : framing(ops, segments, tpf, fps, { shape: w / h, source: source.width / source.height });
   for (const [type, level] of [
     ["zoom", levels.zoom],
     ["effect", levels.effects],
@@ -204,12 +331,13 @@ export function compile(edl: Edl, original = false): Plan {
       const params = settings(op);
       if (params.kind === "freeze") continue;
       const first = op.startTick / tpf;
+      const here = side(segments, first);
       if (type === "zoom")
         params.scale = Math.min(1 + (params.scale - 1) * level, maxZoom(source.height));
       else if ("strength" in params) params.strength = Math.min(1, params.strength * level);
       if (params.path?.length)
         params.path = params.path.map(([f, x, y]: number[]) => [
-          outputFrame(segments, first + f!) - a,
+          reach(here, first + f!) - a,
           x,
           y,
         ]);
@@ -222,9 +350,9 @@ export function compile(edl: Edl, original = false): Plan {
         const frame = (ms: number) => first + Math.floor((ms * 705_600 + Math.floor(tpf / 2)) / tpf);
         params.words = params.words
           .filter((w: Params) =>
-            isKept(segments, frame(Math.floor((w.startMs + w.endMs) / 2))),
+            isKept(here, frame(Math.floor((w.startMs + w.endMs) / 2))),
           )
-          .map((w: Params) => ({ ...w, start: outputFrame(segments, frame(w.startMs)) - a }));
+          .map((w: Params) => ({ ...w, start: reach(here, frame(w.startMs)) - a }));
         if (!params.words.length) continue;
       }
       layers.push({ opId: op.id, type, start: a, end: b, params });
@@ -268,6 +396,7 @@ export function compile(edl: Edl, original = false): Plan {
   return {
     tpf,
     fps,
+    size,
     segments,
     length: last ? last.outStart + framesOf(last) : 0,
     layers,

@@ -108,7 +108,7 @@ def test_random_cuts_conserve_frames() -> None:
         (cut("a", 10, 20, track="a1"), "TRACK_CONFLICT"),
         (cut("a", 10, 20, params={"category": "vibes"}), "PARAMS"),
         (cut("a", 10, 20, params={"category": "silence", "x": 1}), "PARAMS"),
-        (cut("a", 10, 20, type="reframe"), "UNSUPPORTED_OP"),
+        (cut("a", 10, 20, type="reframe", track="framing", params={"layout": "split"}), "PARAMS"),
         (cut("a", 10, 20, type="explode"), "SCHEMA"),
         (cut("a", 10, 20, reason=""), "SCHEMA"),
         (cut("a", 10, 20, startTick=1.5), "SCHEMA"),

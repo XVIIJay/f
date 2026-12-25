@@ -4,6 +4,8 @@
 import { LINES, linePattern, type Look } from "./look.ts";
 
 const SOFT = 0.011; // blur radius, share of the height
+const BACKDROP = 0.03;
+const BACKDROP_LIGHT = 0.55;
 
 const VERTEX = `#version 300 es
 in vec2 p;
@@ -42,6 +44,12 @@ void main() {
     color.b = moved(vec2(max(uv.x - split, 0.0), uv.y)).b;
   }
 }`;
+
+// Part of the recording, drawn into its place with gl.viewport.
+const PANE = `${HEAD}
+uniform vec4 part;
+uniform float light;
+void main() { color = vec4(texture(image, part.xy + uv * part.zw).rgb * light, 1); }`;
 
 const BLUR = `${HEAD}
 uniform vec2 step;
@@ -101,7 +109,7 @@ type Program = { program: WebGLProgram; places: Map<string, WebGLUniformLocation
 export class Shader {
   readonly canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext;
-  private programs: Record<"place" | "blur" | "finish", Program>;
+  private programs: Record<"pane" | "place" | "blur" | "finish", Program>;
   private source: WebGLTexture;
   private targets: Target[] = [];
 
@@ -110,7 +118,9 @@ export class Shader {
     const gl = this.canvas.getContext("webgl2", { alpha: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error("This browser cannot show zooms and effects in the preview.");
     this.gl = gl;
-    this.programs = { place: this.build(PLACE), blur: this.build(BLUR), finish: this.build(FINISH) };
+    this.programs = {
+      pane: this.build(PANE),
+      place: this.build(PLACE), blur: this.build(BLUR), finish: this.build(FINISH) };
     this.source = this.texture();
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -173,12 +183,14 @@ export class Shader {
     textures: WebGLTexture[],
     to: Target | null,
     values: Record<string, number | number[]>,
+    box: [x: number, y: number, width: number, height: number] | null = null,
   ) {
     const { gl } = this;
     const { program, places } = this.programs[which];
     gl.useProgram(program);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to?.frame ?? null);
-    gl.viewport(0, 0, to?.width ?? this.canvas.width, to?.height ?? this.canvas.height);
+    if (box) gl.viewport(...box);
+    else gl.viewport(0, 0, to?.width ?? this.canvas.width, to?.height ?? this.canvas.height);
     const where = (name: string) => {
       if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name));
       return places.get(name)!;
@@ -194,24 +206,60 @@ export class Shader {
       if (typeof value === "number") gl.uniform1f(where(name), value);
       else if (value.length === 2) gl.uniform2fv(where(name), value);
       else if (value.length === 3) gl.uniform3fv(where(name), value);
+      else if (value.length === 4) gl.uniform4fv(where(name), value);
       else gl.uniform1fv(where(name), value);
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
+  /** The parts of the recording at their places. */
+  private arrange(look: Look, width: number, height: number): WebGLTexture {
+    if (!look.panes.length) return this.source;
+    const { gl } = this;
+    const framed = this.target(3, width, height);
+    for (const pane of [...look.panes].sort((a, b) => Number(b.soft) - Number(a.soft))) {
+      const x = Math.round((pane.to[0] * width) / 2) * 2;
+      const y = Math.round((pane.to[1] * height) / 2) * 2;
+      const w = Math.round(((pane.to[0] + pane.to[2]) * width) / 2) * 2 - x;
+      const h = Math.round(((pane.to[1] + pane.to[3]) * height) / 2) * 2 - y;
+      if (pane.soft) {
+        const [sw, sh] = [Math.max(1, width >> 3), Math.max(1, height >> 3)];
+        const small = this.target(4, sw, sh);
+        const across = this.target(5, sw, sh);
+        this.pass("pane", [this.source], small, { part: pane.of, light: BACKDROP_LIGHT });
+        const reach = BACKDROP / 2;
+        this.pass("blur", [small.texture], across, { step: [(reach * height) / width, 0] });
+        this.pass("blur", [across.texture], small, { step: [0, reach] });
+        this.pass("pane", [small.texture], framed, { part: [0, 0, 1, 1], light: 1 });
+        continue;
+      }
+      if (pane.edge) {
+        const e = Math.max(1, Math.round(0.003 * height));
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framed.frame);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(x - e, y - e, w + 2 * e, h + 2 * e);
+        gl.clearColor(1, 1, 1, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.disable(gl.SCISSOR_TEST);
+      }
+      this.pass("pane", [this.source], framed, { part: pane.of, light: 1 }, [x, y, w, h]);
+    }
+    return framed.texture;
+  }
+
   /** The finished picture is on `canvas` afterwards. */
-  draw(picture: ImageBitmap, look: Look, frame: number) {
+  draw(picture: ImageBitmap, look: Look, frame: number, [width, height]: [number, number]) {
     const { gl, canvas } = this;
-    const { width, height } = picture;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.source);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
     const size = [width, height];
+    const source = this.arrange(look, width, height);
 
     const placed = this.target(0, width, height);
-    this.pass("place", [this.source], placed, {
+    this.pass("place", [source], placed, {
       size,
       zoom: look.zoom,
       centre: [look.x, look.y],

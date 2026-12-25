@@ -7,7 +7,7 @@ from pydantic import Field
 
 from .analysis.silence import MIN_REMOVED
 from .compiler import CompileError, CompileIssue, compile_edl
-from .edl import EDL, Asset, CaptionStyle, EditOp, Levels, Marker, Model
+from .edl import EDL, Aspect, Asset, CaptionStyle, EditOp, Levels, Marker, Model, Opening
 from .timebase import TICKS_PER_SECOND, seconds_to_ticks, ticks_to_seconds
 
 SMALL_CUTS = {"silence", "filler", "dead"}
@@ -29,6 +29,8 @@ class EdlPatch(Model):
     muted_audio_tracks: list[int] | None = Field(default=None, max_length=100)
     caption_style: CaptionStyle | None = None
     levels: Levels | None = None
+    aspect: Aspect | None = None
+    opening: Opening | Literal["none"] | None = None
 
 
 def apply_patch(edl: EDL, patch: EdlPatch, version: int, library: Sequence[Asset] = ()) -> EDL:
@@ -73,6 +75,10 @@ def apply_patch(edl: EDL, patch: EdlPatch, version: int, library: Sequence[Asset
         updates["caption_style"] = patch.caption_style
     if patch.levels is not None:
         updates["levels"] = patch.levels
+    if patch.aspect is not None:
+        updates["aspect"] = patch.aspect
+    if patch.opening is not None:
+        updates["opening"] = None if patch.opening == "none" else patch.opening
     used = {o.params.get("assetId") for o in ops.values()}
     known = {a.id: a for a in [*edl.assets, *library] if a.id in used}
     updates["assets"] = sorted(known.values(), key=lambda a: a.id)

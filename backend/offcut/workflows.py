@@ -19,6 +19,8 @@ with workflow.unsafe.imports_passed_through():
         JobRef,
         NewAsset,
         PlanRequest,
+        ReframeRequest,
+        RenderRequest,
         RenderTask,
         TrackRequest,
     )
@@ -93,29 +95,42 @@ class EditWorkflow:
     """Decide the cuts and render them, or render an EDL that already exists."""
 
     @workflow.run
-    async def run(self, ref: JobRef, request: EditRequest | None, edl_id: str | None) -> None:
-        await _tracked(ref, self._edit(ref, request, edl_id))
+    async def run(
+        self,
+        ref: JobRef,
+        request: EditRequest | None,
+        edl_id: str | None,
+        output: RenderRequest | None = None,
+    ) -> None:
+        await _tracked(ref, self._edit(ref, request, edl_id, output or RenderRequest()))
 
-    async def _edit(self, ref: JobRef, request: EditRequest | None, edl_id: str | None) -> None:
+    async def _edit(
+        self, ref: JobRef, request: EditRequest | None, edl_id: str | None, output: RenderRequest
+    ) -> None:
         if edl_id is None:
             request = request or EditRequest()
             await _listen(ref)
             edl_id = await _step(act.build_edl, ref, request)
             if not request.render:
                 return
-        task: RenderTask = await _quick(act.plan_render, ref, edl_id)
+        tasks: list[RenderTask] = await _quick(act.plan_render, ref, edl_id, output)
         await _quick(act.report_progress, ref, "video", 0.0)
-        await asyncio.gather(self._video(ref, task), _step(act.render_audio, ref, task))
-        await _step(act.finish_render, ref, task)
+        # The sound is the same for every shape, but each file gets its own copy.
+        await asyncio.gather(
+            self._video(ref, tasks), *(_step(act.render_audio, ref, t) for t in tasks)
+        )
+        for task in tasks:
+            await _step(act.finish_render, ref, task)
 
-    async def _video(self, ref: JobRef, task: RenderTask) -> None:
+    async def _video(self, ref: JobRef, tasks: list[RenderTask]) -> None:
         pending = [
             asyncio.ensure_future(_step(act.render_chunk, ref, task, i, queue=RENDER_QUEUE))
+            for task in tasks
             for i in range(task.chunks)
         ]
         for done, finished in enumerate(workflow.as_completed(pending), start=1):
             await finished
-            await _quick(act.report_progress, ref, "video", done / task.chunks)
+            await _quick(act.report_progress, ref, "video", done / len(pending))
 
 
 @workflow.defn
@@ -134,6 +149,19 @@ class PlanWorkflow:
         await _step(act.watch, ref)
         await _step(act.understand, ref)
         await _step(act.make_plan, ref, request)
+
+
+@workflow.defn
+class ReframeWorkflow:
+    @workflow.run
+    async def run(self, ref: JobRef, request: ReframeRequest) -> None:
+        await _tracked(ref, self._reframe(ref, request))
+
+    async def _reframe(self, ref: JobRef, request: ReframeRequest) -> None:
+        await _listen(ref)
+        while not await _quick(act.preview_made, ref):
+            await workflow.sleep(3)
+        await _step(act.reframe, ref, request)
 
 
 @workflow.defn
@@ -181,6 +209,7 @@ WORKFLOWS = [
     IngestWorkflow,
     EditWorkflow,
     PlanWorkflow,
+    ReframeWorkflow,
     NoteWorkflow,
     AssetWorkflow,
     TrackWorkflow,

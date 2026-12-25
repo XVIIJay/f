@@ -90,6 +90,15 @@ def _ops(rng: random.Random) -> list[dict]:
         op("caption", f"t{i}", a, b, words=words("One two three four five", rng.randint(90, 400)))
         for i, (a, b) in enumerate(row(rng.randint(0, 5), 40, 80))
     ]
+    boxed = {"box": [0.02, 0.6, 0.3, 0.35]}
+    ops += [
+        op("reframe", f"r{i}", a, b, x=round(rng.random(), 3), y=round(rng.random(), 3),
+           path=path(), atShot=rng.random() > 0.6, **rng.choice([
+               {}, {"layout": "fill"}, {"layout": "stack", **boxed}, {"layout": "split", **boxed},
+               {"layout": "pip", "corner": rng.choice(["topRight", "bottomLeft"]), **boxed},
+           ]))
+        for i, (a, b) in enumerate(row(rng.randint(0, 7), 20, 200))
+    ]  # fmt: skip
     plain = ["shake", "glow", "rgbSplit", "blur", "vignette", "speedLines", "colourPop", "grain"]
     effects: list[dict] = [{"kind": k, "strength": round(rng.random(), 3)} for k in plain]
     effects += [
@@ -101,6 +110,7 @@ def _ops(rng: random.Random) -> list[dict]:
         {"kind": "circle", "x": 0.7, "y": 0.2},
         {"kind": "overlay", "assetId": "logo", "opacity": 0.8},
         {"kind": "pip", "x": 0.2, "y": 0.8},
+        {"kind": "title", "text": "What this is about"},
     ]
     for i, params in enumerate(rng.sample(effects, 6)):
         ops.append(op("effect", f"e{i}", *span(3, 90), **params))
@@ -120,13 +130,19 @@ def _ops(rng: random.Random) -> list[dict]:
 
 def edits() -> list[dict]:
     rng, result = random.Random(4), []
-    while len(result) < 12:
+    while len(result) < 24:
         document = doc(*_ops(rng), frames=FRAMES)
         document["assets"] = ASSETS
         document["levels"] = {
             "zoom": rng.choice([1, 0.5, 2]), "effects": rng.choice([1, 0.5, 2, 0]), "captions": 1,
             "sounds": rng.choice([1, 0.5]), "music": rng.choice([1, 2]),
         }  # fmt: skip
+        document["aspect"] = rng.choice(["source", "16:9", "9:16", "9:16", "1:1", "4:5"])
+        if rng.random() > 0.5:
+            a = rng.randrange(0, FRAMES - 120)
+            document["opening"] = {
+                "startTick": a * TPF, "endTick": (a + rng.randint(10, 120)) * TPF,
+            }  # fmt: skip
         speech = [[round(t, 2), round(t + rng.uniform(0.4, 3), 2)] for t in range(1, 33, 4)]
         try:
             plan = compile_edl(parse_edl(document))
@@ -136,17 +152,20 @@ def edits() -> list[dict]:
         fps, looks = float(plan.rate), []
         for frame in rng.sample(range(plan.total_frames), 25):
             look = look_at(plan.layers, frame, fps)
-            looks.append([frame, {**asdict(look), "drawings": [
+            looks.append([frame, {**asdict(look), "panes": [
+                [*p.to, *p.of, p.soft, p.edge] for p in look.panes
+            ], "drawings": [
                 [d.kind, d.x, d.y, d.size, d.opacity] for d in look.drawings
             ]}])  # fmt: skip
         result.append(rounded({
             "edl": document,
             "speech": speech,
             "segments": [
-                [s.src_start, s.src_end, s.out_start, s.speed_in, s.speed_out, s.hold]
+                [s.src_start, s.src_end, s.out_start, s.speed_in, s.speed_out, s.hold, s.opening]
                 for s in plan.segments
             ],
             "length": plan.total_frames,
+            "size": [plan.width, plan.height],
             "outputs": [plan.output(f) for f in range(0, FRAMES + 1, 9)],
             "layers": [[x.op_id, x.type, x.start, x.end, x.params] for x in plan.layers],
             "looks": looks,

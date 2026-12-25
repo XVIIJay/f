@@ -215,13 +215,23 @@ export class Player {
   /** `out` decides which zooms, effects and captions are on the picture; -1 shows it bare. */
   private paint(picture: ImageBitmap, frame: number, out: number, exact = false) {
     const { canvas, plan } = this;
-    const { width, height } = picture;
+    const [width, height] = plan ? plan.size(picture.width, picture.height) : [picture.width, picture.height];
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     const g = canvas.getContext("2d")!;
-    const here = out < 0 || !plan ? [] : plan.layers.filter((l) => l.start <= out && out < l.end);
+    let here = out < 0 || !plan ? [] : plan.layers.filter((l) => l.start <= out && out < l.end);
+    if (out < 0 && plan && (width !== picture.width || height !== picture.height)) {
+      // Removed footage is not in the edit, so all of it is shown.
+      const params = { layout: "fill", x: 0.5, y: 0.5, path: [], shape: width / height, source: picture.width / picture.height };
+      here = [{ opId: "", type: "reframe", start: -1, end: 0, params }];
+    }
     const look = lookAt(here, out, this.fps);
-    if (isPlain(look) || !this.shade(picture, look, out)) g.drawImage(picture, 0, 0);
+    if (isPlain(look) || !this.shade(picture, look, out, [width, height])) {
+      const scale = Math.min(width / picture.width, height / picture.height);
+      const [w, h] = [picture.width * scale, picture.height * scale];
+      g.fillRect(0, 0, width, height);
+      g.drawImage(picture, (width - w) / 2, (height - h) / 2, w, h);
+    }
     else g.drawImage(this.shader!.canvas, 0, 0);
     for (const d of look.drawings) drawOnTop(g, d, picture, this.pictures);
     for (const l of here)
@@ -230,11 +240,11 @@ export class Player {
     canvas.dataset.out = exact ? String(out) : ""; // empty while a nearby picture stands in
   }
 
-  private shade(picture: ImageBitmap, look: Parameters<Shader["draw"]>[1], out: number): boolean {
+  private shade(...[picture, look, out, size]: Parameters<Shader["draw"]>): boolean {
     if (this.shaderFailed) return false;
     try {
       if (!this.shader || this.shader.lost) this.shader = new Shader();
-      this.shader.draw(picture, look, out);
+      this.shader.draw(picture, look, out, size);
       return true;
     } catch (error) {
       this.shaderFailed = true;
