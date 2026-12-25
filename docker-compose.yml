@@ -5,6 +5,7 @@
 x-backend: &backend
   build: ./backend
   restart: unless-stopped
+  volumes: ["models:/models"]
   environment: &backend-env
     OFFCUT_DATABASE_URL: postgresql://offcut_app:${OFFCUT_DB_APP_PASSWORD:?}@postgres:5432/offcut
     OFFCUT_S3_ENDPOINT: http://storage:8333

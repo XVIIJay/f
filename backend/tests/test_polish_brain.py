@@ -355,6 +355,18 @@ def test_an_op_with_only_what_it_needs_has_alternatives() -> None:
         assert alternatives(full.model_copy(update={"ops": ops}), bare, f, library), kind
 
 
+def test_words_said_too_fast_are_shown_a_little_earlier() -> None:
+    text = "Particularly extraordinary circumstances notwithstanding"
+    f = footage(speak((1, "A calm start."), (5, text), (9, "The end."), step=0.27), 12)
+    _, after = run(f, direction(captions="medium"))
+    fast = next(
+        o for o in of(after, OpType.CAPTION) if o.params["words"][0]["text"].startswith("P")
+    )
+    first = next(w for w in f.words if w.text == "Particularly")
+    assert 0.2 < first.start - fast.start_tick / 705_600_000 <= 0.5
+    assert abs(fast.params["words"][0]["startMs"] / 1000 + fast.start_tick / 705_600_000 - 5) < 0.04
+
+
 def test_subtitle_files() -> None:
     f = footage(STORY, 20)
     _, after = run(f, direction(remove=[0], captions="medium"))

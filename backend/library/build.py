@@ -181,7 +181,7 @@ def fonts(source: Path) -> None:
     from fontTools.ttLib import TTFont
     from fontTools.varLib import instancer
 
-    for name in ("Poppins-SemiBold", "Poppins-Bold", "Anton-Regular", "Bangers-Regular"):
+    for name in ("Poppins-SemiBold", "Poppins-Bold", "Bangers-Regular"):
         (HERE / "fonts" / f"{name}.ttf").write_bytes((source / f"{name}.ttf").read_bytes())
     for name in ("NotoSans", "NotoSansArabic", "NotoSansHebrew"):
         font = TTFont(source / f"{name}.ttf")

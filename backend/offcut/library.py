@@ -21,6 +21,7 @@ from PIL import Image, UnidentifiedImageError
 from . import db, storage
 from .analysis.beats import RATE as BEAT_RATE
 from .analysis.beats import find_beats
+from .analysis.embed import Embedder
 from .config import library_dir
 from .edl import Asset
 from .media.ffmpeg import MediaError
@@ -108,7 +109,12 @@ def seed(owner_url: str) -> None:
     with psycopg.connect(owner_url) as conn:
         have = {r[0] for r in conn.execute("SELECT id FROM assets WHERE embedding IS NOT NULL")}
         fresh = [i for i in items if i["id"] not in have]
-        vectors = MiniLmEmbedder().embed([describe(i) for i in fresh])
+        try:
+            vectors = MiniLmEmbedder().embed([describe(i) for i in fresh])
+        except RuntimeError as exc:
+            # Everything but search by meaning works without; the next start tries again.
+            print(f"library: {exc}. Until then it is searched by name only.")
+            fresh, vectors = [], np.zeros((0, 1))
         embedded = {
             i["id"]: "[" + ",".join(f"{x:.6f}" for x in v) + "]"
             for i, v in zip(fresh, vectors, strict=True)
@@ -143,6 +149,14 @@ def seed(owner_url: str) -> None:
 
 def describe_row(row: dict[str, Any]) -> str:
     return f"{row['name']}, {row['category']}, {' '.join(row['moods'])}"
+
+
+def closeness(rows: Sequence[dict[str, Any]], embedder: Embedder, text: str) -> np.ndarray:
+    """How near each asset's description is to `text` in meaning."""
+    vectors = [np.fromstring(r["embedding"][1:-1], np.float32, sep=",") if r.get("embedding")
+               else embedder.embed([describe_row(r)])[0] for r in rows]  # fmt: skip
+    near: np.ndarray = np.stack(vectors) @ embedder.embed([text])[0]
+    return near
 
 
 def object_key(item: dict[str, Any]) -> str:

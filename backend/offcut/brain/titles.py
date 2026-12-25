@@ -1,5 +1,6 @@
 """Captions: how speech is split into lines, spelled, emphasised and placed."""
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -19,6 +20,8 @@ RUDE = re.compile(
 PHRASE_CHARS = 38
 PHRASE_WORDS = 7
 READING = 20.0  # characters per second
+EARLY = 0.4  # seconds a caption may appear before its first word, when nothing else is shown
+BORROW = 0.12  # seconds it may take from the caption before it
 
 
 @dataclass
@@ -82,6 +85,18 @@ def phrases(s: Scene, dictionary: dict[str, str]) -> list[Phrase]:
         b = round(min(max(say + 0.25 * fps, need), after, s.footage.total))
         if b - a >= 2:
             result.append(Phrase(g, texts, a, b))
+    for earlier, p in zip([None, *result], result, strict=False):
+        # Said too fast to read: appear a little before the first word.
+        want = p.b - len(" ".join(p.texts)) / (READING - 1) * fps
+        if p.a <= want:
+            continue
+        free = max(0.0, p.a - EARLY * fps)
+        if earlier:
+            read = earlier.a + len(" ".join(earlier.texts)) / (READING - 1) * fps
+            free = max(free, min(earlier.b, max(read, earlier.b - BORROW * fps)))
+        p.a = min(p.a, math.ceil(max(want, free)))
+        if earlier:
+            earlier.b = min(earlier.b, p.a)
     return result
 
 

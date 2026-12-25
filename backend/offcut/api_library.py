@@ -51,8 +51,7 @@ def list_assets(ws: Workspace, kind: Kind | None = None, q: str = "") -> list[di
     with db.workspace(ws) as conn:
         rows = [r for r in library.rows(conn) if kind in (None, r["kind"])]
     if q.strip() and rows:
-        embed = embedder()
-        close = embed.embed([library.describe_row(r) for r in rows]) @ embed.embed([q[:200]])[0]
+        close = library.closeness(rows, embedder(), q[:200])
         words = set(re.findall(r"\w+", q.lower()))
         about = [set(re.findall(r"\w+", library.describe_row(r).lower())) for r in rows]
         named = [len(words & a) for a in about]

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..edl import EDL, CaptionStyle, EditOp, Move
+from ..library import closeness
 from ..timebase import AUDIO_RATE
 from .arrange import (
     ACTIVE,
@@ -154,7 +155,7 @@ def rule_music(w: Work, amount: Amount) -> Music:
     if not rows:
         raise ModelError("there is no music in the library")
     about = f"{w.mood} {w.request}"
-    close = w.embedder.embed([describe(r) for r in rows]) @ w.embedder.embed([about])[0]
+    close = closeness(rows, w.embedder, about)
     said = set(plain(about))
 
     def score(i: int) -> float:
@@ -173,10 +174,6 @@ def rule_music(w: Work, amount: Amount) -> Music:
         else f"{', '.join(best['moods']) or 'your own track'}",
         silences=[] if amount == "light" else [e.n for e in silences],
     )
-
-
-def describe(row: dict[str, Any]) -> str:
-    return f"{row['name']}, {row['category']}, {' '.join(row['moods'])}"
 
 
 def rule_effects(w: Work, amount: Amount) -> Effects:
@@ -256,7 +253,7 @@ def _events_exist(w: Work, numbers: Sequence[int]) -> list[str]:
 def _shelf(rows: list[dict[str, Any]], w: Work) -> str:
     """The library as the model sees it. A large one is cut down to what fits the mood."""
     if len(rows) > 120:
-        close = w.embedder.embed([describe(r) for r in rows]) @ w.embedder.embed([w.request])[0]
+        close = closeness(rows, w.embedder, w.request)
         order = sorted(
             range(len(rows)), key=lambda i: (rows[i]["mark"] != "favourite", -float(close[i]))
         )
