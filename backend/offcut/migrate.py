@@ -64,9 +64,11 @@ def add_workspace(owner_url: str, name: str, token: str) -> str:
 def main() -> None:
     cfg = settings()
     print("applied:", migrate(cfg.database_owner_url, cfg.database_url) or "nothing new")
+    from .library import seed
     from .storage import ensure_bucket
 
     ensure_bucket()
+    seed(cfg.database_owner_url)
     if "--seed" in sys.argv:
         token = os.environ.get("OFFCUT_API_TOKEN", "")
         if len(token) < 16:

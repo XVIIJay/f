@@ -2,15 +2,18 @@
 
 import json
 import re
-from collections.abc import Callable
+import subprocess
+import tempfile
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import numpy as np
 
-from ..compiler import RenderPlan
-from .ffmpeg import FFmpegError, Progress, input_args, run_ffmpeg, run_ffprobe
+from ..compiler import MAX_FLASHES, RenderPlan
+from . import flashes
+from .ffmpeg import Progress, input_args, run_ffprobe
 from .render import TARGET_LUFS, measure_loudness
 
 
@@ -53,7 +56,7 @@ def verify_render(
     # Both read the whole file and neither uses every core, so they run side by side.
     with ThreadPoolExecutor(1) as pool:
         loudness = pool.submit(measure_loudness, input_args(path), "", True) if audio else None
-        black = _decode_all(path, check, on_progress)
+        black = _decode_all(path, 1 / frame, check, on_progress)
     # Black can be intentional in the source, so it is reported rather than failed.
     check("black frames", not black, f"{len(black)} black passages", level="warning")
 
@@ -70,26 +73,36 @@ def verify_render(
 
 
 def _decode_all(
-    path: Path, check: Callable[..., None], on_progress: Progress | None
+    path: Path, fps: float, check: Callable[..., None], on_progress: Progress | None
 ) -> list[tuple[str, str]]:
-    """Decode every frame, failing on any error. Returns the black passages."""
-    try:
-        log = run_ffmpeg(
-            [
-                *input_args(path, "-xerror", "-err_detect", "explode"),
-                *(
-                    "-map",
-                    "0:v:0",
-                    "-vf",
-                    "scale=320:-2:flags=fast_bilinear,blackdetect=d=0.1:pix_th=0.05",
-                ),
-                *("-f", "null", "-"),
-            ],
-            on_progress,
-            loglevel="info",
-        )
-        check("decodes cleanly", True, "every frame decoded")
-        return re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", log)
-    except FFmpegError as exc:
-        check("decodes cleanly", False, str(exc)[-300:])
-        return []
+    """Decode every frame, failing on any error, and count flashes. Returns the black passages."""
+    small = "scale=320:-2:flags=fast_bilinear,blackdetect=d=0.1:pix_th=0.05,scale=32:18:flags=area"
+    cmd = ["ffmpeg", "-v", "info", "-nostats", "-nostdin", "-xerror", "-err_detect", "explode"]
+    cmd += [*input_args(path), "-map", "0:v:0", "-vf", small, "-pix_fmt", "rgb24"]
+    size = 32 * 18 * 3
+
+    def frames(reader: IO[bytes]) -> Iterator[np.ndarray]:
+        n = 0
+        while len(data := reader.read(size)) == size:
+            yield np.frombuffer(data, np.uint8).reshape(18, 32, 3)
+            n += 1
+            if on_progress and n % 200 == 0:
+                on_progress(n / fps)
+
+    with tempfile.TemporaryFile() as log:
+        with subprocess.Popen(
+            [*cmd, "-f", "rawvideo", "-"], stdout=subprocess.PIPE, stderr=log, bufsize=size * 64
+        ) as process:
+            assert process.stdout
+            found = flashes.measure(frames(process.stdout), fps)
+        log.seek(0)
+        text = log.read().decode(errors="replace")
+    failed = process.returncode != 0
+    check("decodes cleanly", not failed, text.strip()[-300:] if failed else "every frame decoded")
+    for name, (most, when) in found.items():
+        label = "flashing" if name == "light" else "red flashing"
+        detail = f"at most {most} flashes in one second"
+        if most > MAX_FLASHES:
+            detail += f", at {int(when) // 60}:{int(when) % 60:02d}; this can cause seizures"
+        check(label, most <= MAX_FLASHES, detail, level="warning")
+    return re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", text)

@@ -12,6 +12,8 @@ dependencies = [
   "huggingface-hub>=2.8.0",
   "numpy>=2.2",
   "onnxruntime>=1.32.0",
+  "opencv-python-headless>=5.1.0.95",
+  "pillow>=13.0.0",
   "psycopg[binary,pool]>=3.3",
   "pydantic>=2.14",
   "pydantic-settings>=2.7",
@@ -21,7 +23,14 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["httpx>=0.28", "mypy>=2.0", "pytest>=9.0", "pytest-xdist>=3.6", "ruff>=0.17"]
+dev = [
+    "fonttools>=4.69.1",
+    "httpx>=0.28",
+    "mypy>=2.0",
+    "pytest>=9.0",
+    "pytest-xdist>=3.6",
+    "ruff>=0.17",
+]
 
 [build-system]
 requires = ["hatchling"]

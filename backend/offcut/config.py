@@ -55,6 +55,12 @@ class Settings(BaseSettings):
         return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
+def library_dir() -> Path:
+    """Sounds, fonts and small models that come with Offcut."""
+    default = Path(__file__).resolve().parents[1] / "library"
+    return Path(os.environ.get("OFFCUT_LIBRARY_DIR", default))
+
+
 @functools.lru_cache
 def settings() -> Settings:
     return Settings()  # type: ignore[call-arg]

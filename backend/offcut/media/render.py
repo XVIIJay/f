@@ -2,27 +2,27 @@
 
 Video is split into chunks at fixed source times, encoded in parallel and joined without
 re-encoding. Changing one cut therefore only changes the hash of the chunks around it.
-Audio is rendered in one continuous pass, because joining separately encoded AAC leaves gaps.
+Audio is mixed in one continuous pass (mix.py), because joining separately encoded AAC leaves gaps.
 """
 
 import hashlib
 import json
 import re
-from collections.abc import Callable
+import subprocess
+import tempfile
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-import numpy as np
-
-from ..compiler import RenderPlan
-from ..timebase import AUDIO_RATE, ticks_per_frame, ticks_to_samples
+from ..compiler import Layer, RenderPlan, Segment
+from ..timebase import AUDIO_RATE
+from .compose import Composer
 from .conform import color_args, grid_filters, picture_filters
-from .ffmpeg import Progress, input_args, run_ffmpeg
+from .ffmpeg import MediaError, Progress, input_args, run_ffmpeg
 from .probe import Probe
 
-RENDERER_VERSION = 1
+RENDERER_VERSION = 2
 CHUNK_SECONDS = 60
-FADE_SECONDS = 0.008
 TARGET_LUFS = -14.0
 MAX_GAIN_DB = 20.0
 # Leaves room for AAC overshoot below the -1 dBTP ceiling.
@@ -37,38 +37,77 @@ class EncodeSettings:
 
 @dataclass(frozen=True)
 class Chunk:
-    """Source frame ranges, encoded together as one file."""
+    """Pieces of the edit that are encoded together as one file."""
 
     index: int
-    ranges: tuple[tuple[int, int], ...]
+    pieces: tuple[Segment, ...]
+
+    @property
+    def start(self) -> int:
+        return self.pieces[0].out_start
 
     @property
     def frames(self) -> int:
-        return sum(end - start for start, end in self.ranges)
+        return self.pieces[-1].out_end - self.start
+
+    @property
+    def ranges(self) -> list[tuple[int, int]]:
+        """Source frames to decode, in order, without overlaps."""
+        merged: list[tuple[int, int]] = []
+        for p in self.pieces:
+            a, b = p.src_start, max(p.src_end, p.src_start + 1)
+            if merged and a <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+            else:
+                merged.append((a, b))
+        return merged
+
+    def layers(self, plan: RenderPlan) -> list[Layer]:
+        end = self.start + self.frames
+        return [x for x in plan.layers if x.start < end and x.end > self.start]
 
 
 def split_chunks(plan: RenderPlan) -> list[Chunk]:
     window = CHUNK_SECONDS * plan.rate_num // plan.rate_den
-    by_window: dict[int, list[tuple[int, int]]] = {}
+    by_window: dict[int, list[Segment]] = {}
     for seg in plan.segments:
+        if not seg.plain:
+            by_window.setdefault(seg.src_start // window, []).append(seg)
+            continue
         start = seg.src_start
         while start < seg.src_end:
             w = start // window
             end = min(seg.src_end, (w + 1) * window)
-            by_window.setdefault(w, []).append((start, end))
+            piece = Segment(start, end, seg.out_start + start - seg.src_start)
+            by_window.setdefault(w, []).append(piece)
             start = end
     return [Chunk(i, tuple(by_window[w])) for i, w in enumerate(sorted(by_window))]
 
 
 def chunk_hash(plan: RenderPlan, chunk: Chunk, settings: EncodeSettings) -> str:
+    """Positions count from the start of the chunk, so a change elsewhere leaves it alone."""
+    layers = chunk.layers(plan)
     key = [
         RENDERER_VERSION,
         plan.source_sha256,
         [plan.rate_num, plan.rate_den, plan.width, plan.height],
-        chunk.ranges,
+        [asdict(p) | {"out_start": p.out_start - chunk.start} for p in chunk.pieces],
+        [[x.type, x.start - chunk.start, x.end - chunk.start, x.params] for x in layers],
+        plan.caption_style if any(x.type == "caption" for x in layers) else None,
         asdict(settings),
     ]
-    return hashlib.sha256(json.dumps(key).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
+
+
+def _encoder(p: Probe, settings: EncodeSettings, threads: int) -> list[str]:
+    return [
+        *("-r", f"{p.rate_num}/{p.rate_den}", "-an", "-map_metadata", "-1"),
+        *("-c:v", "libx264", "-profile:v", "high", "-threads", str(threads)),
+        *("-preset", settings.preset, "-crf", str(settings.crf)),
+        *("-g", str(round(p.rate * 2)), "-flags", "+cgop"),
+        *color_args(p),
+        *("-video_track_timescale", str(p.rate_num * (1 if p.rate_den > 1 else 1000))),
+    ]
 
 
 def render_chunk(
@@ -79,70 +118,65 @@ def render_chunk(
     settings: EncodeSettings,
     out: Path,
     threads: int,
-    on_progress: Progress | None = None,
+    pictures: Mapping[str, Path] | None = None,
 ) -> None:
     # Decode from a second early, so the first wanted frame never depends on seek rounding.
-    preroll = max(0, chunk.ranges[0][0] - round(p.rate))
-    wanted = "+".join(f"between(n,{a - preroll},{b - 1 - preroll})" for a, b in chunk.ranges)
+    ranges = chunk.ranges
+    preroll = max(0, ranges[0][0] - round(p.rate))
+    wanted = "+".join(f"between(n,{a - preroll},{b - 1 - preroll})" for a, b in ranges)
     graph = (
         f"[0:{p.video_stream}]{grid_filters(p)},select='{wanted}',setpts=N,"
         f"{picture_filters(p, plan.width, plan.height)}[v]"
     )
     seek = f"{float(preroll / p.rate):.6f}"
-    run_ffmpeg(
-        [
-            *input_args(source, "-threads", str(threads), "-ss", seek),
-            *("-filter_complex", graph, "-map", "[v]", "-frames:v", str(chunk.frames)),
-            *("-r", f"{p.rate_num}/{p.rate_den}", "-an", "-map_metadata", "-1"),
-            *("-c:v", "libx264", "-profile:v", "high", "-threads", str(threads)),
-            *("-preset", settings.preset, "-crf", str(settings.crf)),
-            *("-g", str(round(p.rate * 2)), "-flags", "+cgop"),
-            *color_args(p),
-            *("-video_track_timescale", str(p.rate_num * (1 if p.rate_den > 1 else 1000))),
-            str(out),
-        ],
-        on_progress,
+    count = sum(b - a for a, b in ranges)
+    read = [
+        *input_args(source, "-threads", str(threads), "-ss", seek),
+        *("-filter_complex", graph, "-map", "[v]", "-frames:v", str(count)),
+    ]
+    layers = chunk.layers(plan)
+    if not layers and all(x.plain for x in chunk.pieces):
+        run_ffmpeg([*read, *_encoder(p, settings, threads), str(out)])
+        return
+
+    matrix = "bt601" if p.color_space in ("smpte170m", "bt470bg") and not p.hdr else "bt709"
+    composer = Composer(
+        plan.width, plan.height, float(p.rate), layers, plan.caption_style, pictures, matrix
     )
-
-
-def render_audio(
-    tracks: list[np.ndarray],
-    plan: RenderPlan,
-    out: Path,
-    on_segment: Callable[[], None] | None = None,
-) -> int:
-    """Assemble the cut audio as raw stereo float32. Returns the number of samples.
-
-    Both edges of every join fade to zero over 8 ms, so a join cannot click.
-    """
-    tpf = ticks_per_frame(plan.rate)
-    fade = round(FADE_SECONDS * AUDIO_RATE)
-    ramp = np.linspace(0, 1, fade, endpoint=False, dtype=np.float32)[:, None]
-    total = ticks_to_samples(plan.total_frames * tpf)
-    last = len(plan.segments) - 1
-    with out.open("wb") as f:
-        for i, seg in enumerate(plan.segments):
-            if on_segment:
-                on_segment()
-            # Lengths come from absolute output positions, so rounding never accumulates.
-            begin = ticks_to_samples(seg.out_start * tpf)
-            count = ticks_to_samples((seg.out_start + seg.frames) * tpf) - begin
-            src = ticks_to_samples(seg.src_start * tpf)
-            for offset in range(0, count, AUDIO_RATE * 30):
-                size = min(AUDIO_RATE * 30, count - offset)
-                block = np.zeros((size, 2), dtype=np.float32)
-                for pcm in tracks:
-                    piece = pcm[src + offset : src + offset + size]
-                    block[: len(piece)] += piece.astype(np.float32) / 32768
-                n = max(1, min(fade, count // 2))
-                if i > 0 and offset == 0:
-                    block[:n] *= ramp[:n] * (fade / n)
-                if i < last and offset + size == count:
-                    m = min(n, size)
-                    block[size - m :] *= (ramp[:n] * (fade / n))[:m][::-1]
-                f.write(block.tobytes())
-    assert out.stat().st_size == total * 8
-    return total
+    size = plan.width * plan.height + 2 * ((plan.width + 1) // 2) * ((plan.height + 1) // 2)
+    decode = ["ffmpeg", "-v", "error", "-nostdin", *read, "-f", "rawvideo", "-"]
+    encode = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p"]
+    encode += ["-s", f"{plan.width}x{plan.height}", "-r", f"{p.rate_num}/{p.rate_den}", "-i", "-"]
+    encode += [*_encoder(p, settings, threads), str(out)]
+    with (
+        tempfile.TemporaryFile() as log,
+        subprocess.Popen(decode, stdout=subprocess.PIPE, stderr=log, bufsize=size) as reader,
+        subprocess.Popen(encode, stdin=subprocess.PIPE, stderr=log) as writer,
+    ):
+        assert reader.stdout and writer.stdin
+        try:
+            frames = (f for a, b in ranges for f in range(a, b))
+            shown, data = -1, b""
+            for piece in chunk.pieces:
+                for k in range(piece.frames):
+                    source_frame = piece.source(k)
+                    while shown < source_frame:
+                        shown, data = next(frames), reader.stdout.read(size)
+                        if len(data) < size:
+                            raise MediaError("the video could not be read to the end")
+                    writer.stdin.write(composer.frame(data, piece.out_start + k))
+            writer.stdin.close()
+            failed = writer.wait()
+        except (BrokenPipeError, MediaError) as exc:
+            log.seek(0)
+            detail = log.read().decode(errors="replace").strip()[-500:]
+            raise MediaError(f"rendering failed: {detail or exc}") from exc
+        finally:
+            reader.kill()
+            writer.kill()
+        if failed:
+            log.seek(0)
+            raise MediaError(f"rendering failed: {log.read().decode(errors='replace')[-500:]}")
 
 
 def raw_audio_input(path: Path) -> list[str]:

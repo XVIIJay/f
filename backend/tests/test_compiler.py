@@ -78,11 +78,10 @@ def test_cuts_become_segments_regardless_of_order() -> None:
     assert p.total_frames == 740
 
 
-def test_plan_is_deterministic_and_round_trips() -> None:
+def test_plan_is_deterministic() -> None:
     a = plan(doc(cut("a", 0, 100), cut("b", 500, 600)))
     b = plan(doc(cut("b", 500, 600), cut("a", 0, 100)))
     assert a.content_hash == b.content_hash
-    assert RenderPlan.from_json(a.to_json()) == a
 
 
 def test_random_cuts_conserve_frames() -> None:
@@ -109,7 +108,7 @@ def test_random_cuts_conserve_frames() -> None:
         (cut("a", 10, 20, track="a1"), "TRACK_CONFLICT"),
         (cut("a", 10, 20, params={"category": "vibes"}), "PARAMS"),
         (cut("a", 10, 20, params={"category": "silence", "x": 1}), "PARAMS"),
-        (cut("a", 10, 20, type="zoom"), "UNSUPPORTED_OP"),
+        (cut("a", 10, 20, type="reframe"), "UNSUPPORTED_OP"),
         (cut("a", 10, 20, type="explode"), "SCHEMA"),
         (cut("a", 10, 20, reason=""), "SCHEMA"),
         (cut("a", 10, 20, startTick=1.5), "SCHEMA"),

@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -21,8 +21,8 @@ import numpy as np
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from . import db, storage, versions
-from .analysis import audio, silence, vision
+from . import db, library, storage, versions
+from .analysis import audio, places, silence, vision
 from .analysis.audio import AudioAnalysis
 from .analysis.transcribe import Transcriber, Transcript, make_transcriber
 from .analysis.vision import PictureAnalysis
@@ -34,8 +34,8 @@ from .brain.scope import Target
 from .compiler import CompileError, RenderPlan, compile_edl, parse_edl
 from .config import settings
 from .edits import merge_ai_cuts
-from .edl import Brief
-from .media import proxy, render
+from .edl import EDL, Brief
+from .media import mix, proxy, render
 from .media.ffmpeg import MediaError, cpu_count
 from .media.probe import Probe, probe
 from .media.verify import verify_render
@@ -454,10 +454,15 @@ def preview_made(ref: JobRef) -> bool:
 @activity.defn
 @stage("watch")
 def watch(st: Stage) -> None:
-    """Measure how much the picture moves, once per file."""
+    """Measure how much the picture moves and where things are, once per file."""
     row = _source(st.ref)
     info = Probe.model_validate(row["probe"])
-    if _cached(st.ref, row["sha256"], "motion", vision.ANALYSER_VERSION):
+    todo = [
+        (name, analyser)
+        for name, analyser in (("motion", vision), ("places", places))
+        if not _cached(st.ref, row["sha256"], name, analyser.ANALYSER_VERSION)
+    ]
+    if not todo:
         return
     with db.workspace(st.ref.workspace_id) as conn:
         made = db.one(
@@ -468,8 +473,9 @@ def watch(st: Stage) -> None:
     if made is None:
         raise ApplicationError("the preview copy is missing", non_retryable=True)
     with storage.local_copy(made["object_key"], lambda f: st.report(f * 0.5)) as path:
-        result = vision.analyse(path, info)
-    _store(st.ref, row["sha256"], "motion", vision.ANALYSER_VERSION, result.model_dump())
+        for name, analyser in todo:
+            result = analyser.analyse(path, info)
+            _store(st.ref, row["sha256"], name, analyser.ANALYSER_VERSION, result.model_dump())
 
 
 @activity.defn
@@ -636,15 +642,33 @@ def note_to_text(key: str) -> str:
         storage.delete(key)
 
 
-def _plan(ref: JobRef, edl_id: str) -> tuple[RenderPlan, dict[str, Any], Probe]:
+def _plan(ref: JobRef, edl_id: str) -> tuple[RenderPlan, dict[str, Any], Probe, EDL]:
     with db.workspace(ref.workspace_id) as conn:
         document = db.must(conn, "SELECT document FROM edls WHERE id = %s", edl_id)["document"]
         available = {
             str(r["id"]) for r in conn.execute("SELECT id FROM sources WHERE status = 'ready'")
         }
-        plan = compile_edl(parse_edl(document), available)
+        edl = parse_edl(document)
+        plan = compile_edl(edl, available)
         row = db.must(conn, "SELECT * FROM sources WHERE id = %s", plan.source_id)
-    return plan, row, Probe.model_validate(row["probe"])
+    return plan, row, Probe.model_validate(row["probe"]), edl
+
+
+def _has_sound(plan: RenderPlan) -> bool:
+    return bool(plan.audio_tracks or plan.sounds or plan.music)
+
+
+@contextmanager
+def _pictures(ref: JobRef, plan: RenderPlan, chunk: render.Chunk) -> Iterator[dict[str, Path]]:
+    """Files of the pictures shown in a chunk."""
+    layers = chunk.layers(plan)
+    ids = {x.params["assetId"] for x in layers if x.params.get("kind") == "overlay"}
+    with db.workspace(ref.workspace_id) as conn:
+        keys = {r["id"]: r["object_key"] for r in library.rows(conn, ids)} if ids else {}
+    if missing := ids - keys.keys():
+        raise MediaError(f"{len(missing)} pictures in this edit were deleted from the library")
+    with ExitStack() as stack:
+        yield {i: stack.enter_context(storage.local_copy(k)) for i, k in keys.items()}
 
 
 def _chunk_key(ref: JobRef, task: RenderTask, plan: RenderPlan, chunk: render.Chunk) -> str:
@@ -656,7 +680,7 @@ def _chunk_key(ref: JobRef, task: RenderTask, plan: RenderPlan, chunk: render.Ch
 def plan_render(ref: JobRef, edl_id: str) -> RenderTask:
     """Create the render row and count the chunks."""
     try:
-        plan, _, _ = _plan(ref, edl_id)
+        plan, *_ = _plan(ref, edl_id)
     except CompileError as exc:
         raise ApplicationError(f"the edit is not valid: {exc}", non_retryable=True) from exc
     with db.workspace(ref.workspace_id) as conn:
@@ -685,7 +709,7 @@ def plan_render(ref: JobRef, edl_id: str) -> RenderTask:
 @activity.defn
 def render_chunk(ref: JobRef, task: RenderTask, index: int) -> bool:
     """Encode one chunk unless an identical one exists. Returns True if it was reused."""
-    plan, row, info = _plan(ref, task.edl_id)
+    plan, row, info, _ = _plan(ref, task.edl_id)
     chunk = render.split_chunks(plan)[index]
     key = _chunk_key(ref, task, plan, chunk)
     if storage.exists(key):
@@ -693,8 +717,13 @@ def render_chunk(ref: JobRef, task: RenderTask, index: int) -> bool:
     started = time.monotonic()
     encode = render.EncodeSettings(task.preset, task.crf)
     threads = max(1, cpu_count() // settings().render_parallel)
-    with _heartbeats(), storage.local_copy(row["object_key"]) as path, _scratch() as tmp:
-        render.render_chunk(path, info, plan, chunk, encode, tmp / "c.mp4", threads)
+    with (
+        _heartbeats(),
+        storage.local_copy(row["object_key"]) as path,
+        _pictures(ref, plan, chunk) as pictures,
+        _scratch() as tmp,
+    ):
+        render.render_chunk(path, info, plan, chunk, encode, tmp / "c.mp4", threads, pictures)
         storage.upload(tmp / "c.mp4", key, "video/mp4")
     with db.workspace(ref.workspace_id) as conn:
         conn.execute(
@@ -723,15 +752,23 @@ def _audio_key(ref: JobRef, task: RenderTask) -> str:
 @stage("mix")
 def render_audio(st: Stage, task: RenderTask) -> None:
     """Assemble, level and encode the whole soundtrack. Runs beside the video chunks."""
-    plan, _, info = _plan(st.ref, task.edl_id)
-    if not plan.audio_tracks:
+    plan, row, info, edl = _plan(st.ref, task.edl_id)
+    if not _has_sound(plan):
         return
+    used = {c.asset for c in plan.sounds} | {c.asset for c in plan.music}
+    with db.workspace(st.ref.workspace_id) as conn:
+        files = library.load_sounds(conn, edl.assets, used)
+    voice = mix.Voice()
+    if info.audio_tracks:
+        heard = _load_analysis(st.ref, row["sha256"])
+        level = mix.speech_level(heard.envelope_db, heard.speech, audio.HOP_SECONDS)
+        voice = mix.Voice(heard.speech, level)
     with _scratch() as tmp:
         pcm = []
         for index in plan.audio_tracks:
             with _pcm(st.ref, index, tmp) as samples:
                 pcm.append(samples)
-        render.render_audio(pcm, plan, tmp / "mix.f32")
+        mix.render_audio(pcm, plan, tmp / "mix.f32", voice, files)
         render.encode_audio(
             tmp / "mix.f32", tmp / "mix.m4a", st.of(float(plan.total_frames / info.rate))
         )
@@ -743,22 +780,22 @@ def render_audio(st: Stage, task: RenderTask) -> None:
 def finish_render(st: Stage, task: RenderTask) -> None:
     """Join the pieces, check the result, and only then publish it."""
     ref = st.ref
-    plan, _, info = _plan(ref, task.edl_id)
+    plan, _, info, _ = _plan(ref, task.edl_id)
     bucket = settings().s3_bucket
     with _scratch() as tmp:
         files = []
         for chunk in render.split_chunks(plan):
             files.append(tmp / f"{chunk.index}.mp4")
             storage.s3().download_file(bucket, _chunk_key(ref, task, plan, chunk), str(files[-1]))
-        mix = tmp / "mix.m4a" if plan.audio_tracks else None
-        if mix:
-            storage.s3().download_file(bucket, _audio_key(ref, task), str(mix))
+        sound = tmp / "mix.m4a" if _has_sound(plan) else None
+        if sound:
+            storage.s3().download_file(bucket, _audio_key(ref, task), str(sound))
         out = tmp / "final.mp4"
-        render.join(files, mix, out)
+        render.join(files, sound, out)
         st.report(0.1)
         seconds = float(plan.total_frames / info.rate)
         report = verify_render(
-            out, plan, mix is not None, lambda t: st.report(0.1 + 0.8 * t / seconds)
+            out, plan, sound is not None, lambda t: st.report(0.1 + 0.8 * t / seconds)
         )
         report["sizeBytes"] = out.stat().st_size
         if not report["ok"]:

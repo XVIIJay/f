@@ -8,13 +8,13 @@ import pytest
 from offcut.compiler import RenderPlan, Segment
 from offcut.media import proxy
 from offcut.media.ffmpeg import MediaError
+from offcut.media.mix import render_audio
 from offcut.media.probe import Probe, probe
 from offcut.media.render import (
     EncodeSettings,
     chunk_hash,
     encode_audio,
     join,
-    render_audio,
     render_chunk,
     split_chunks,
 )
