@@ -307,8 +307,11 @@ class Asset(Model):
     height: int = 0
 
 
+Preset = Literal["clean", "pop", "karaoke", "boxed", "comic", "minimal"]
+
+
 class CaptionStyle(Model):
-    preset: Literal["clean", "pop", "karaoke", "boxed", "comic", "minimal"] = "clean"
+    preset: Preset = "clean"
     size: float = Field(default=1, ge=0.5, le=2)
     colour: Colour = "#ffffff"
     accent: Colour = "#ffd43b"

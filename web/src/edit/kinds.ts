@@ -1,10 +1,11 @@
 // The kinds of edit a person sees, and what can be done to them besides cutting.
 
 import type { Edl, EditOp, Levels } from "./model.ts";
+import { LAYOUTS } from "./framing.ts";
 import { maxZoom, settings, type Params } from "./plan.ts";
 
 export type KindId =
-  | "cut" | "speed" | "zoom" | "effect" | "caption" | "sfx" | "music" | "audioMix"; // prettier-ignore
+  | "cut" | "speed" | "zoom" | "effect" | "caption" | "sfx" | "music" | "audioMix" | "reframe"; // prettier-ignore
 export type Kind = {
   id: KindId;
   name: string;
@@ -25,6 +26,7 @@ export const KINDS: Kind[] = [
   { id: "music", name: "Music", one: "piece of music", types: ["music"], track: "music", level: "music", mode: "music" },
   { id: "speed", name: "Speed", one: "speed change", types: ["speed"], track: "v1", mode: "cut" },
   { id: "audioMix", name: "Volume", one: "volume change", types: ["audioMix"], track: "voice", mode: "sounds" },
+  { id: "reframe", name: "Framing", one: "framed shot", types: ["reframe"], track: "framing", mode: "reframe" },
 ]; // prettier-ignore
 
 export const kindOf = (type: string) => KINDS.find((k) => k.types.includes(type))!;
@@ -39,7 +41,7 @@ export const EFFECTS: Record<string, string> = {
 }; // prettier-ignore
 export const OTHER_EFFECTS: Record<string, string> = {
   freeze: "Freeze", reveal: "Reveal", arrow: "Arrow", circle: "Circle", pip: "Inset",
-  overlay: "Picture",
+  overlay: "Picture", title: "Title",
 }; // prettier-ignore
 export const TRANSITIONS: Record<string, string> = {
   dipBlack: "Dip to black", dipWhite: "Dip to white", whip: "Whip across",
@@ -55,6 +57,7 @@ export function describe(op: EditOp, edl: Edl): string {
     case "zoom":
       return `${MOVES[p.move]}, ${p.scale.toFixed(2)}×`;
     case "effect":
+      if (p.kind === "title") return p.text;
       return p.kind === "overlay" ? asset() : (EFFECTS[p.kind] ?? OTHER_EFFECTS[p.kind] ?? p.kind);
     case "transition":
       return TRANSITIONS[p.kind]!;
@@ -63,6 +66,8 @@ export function describe(op: EditOp, edl: Edl): string {
     case "sfx":
     case "music":
       return asset();
+    case "reframe":
+      return LAYOUTS[p.layout]!;
     case "speed":
       return p.startPercent === p.endPercent
         ? `${p.startPercent}% speed`
@@ -75,7 +80,7 @@ export function describe(op: EditOp, edl: Edl): string {
 }
 
 /** Only one of these can happen at a time. */
-const ALONE = new Set(["speed", "zoom", "caption", "music"]);
+const ALONE = new Set(["speed", "zoom", "caption", "music", "reframe"]);
 
 /** Free source frames around a position, between others of the same type. */
 export function roomFor(edl: Edl, type: string, frame: number, tpf: number, except = ""): [number, number] | null {

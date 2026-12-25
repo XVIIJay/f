@@ -34,6 +34,11 @@ class Phrase:
     b: int
 
 
+def _continues(text: str) -> bool:
+    """Speech recognition gives "institute-wide" as "institute" and "-wide"."""
+    return bool(re.match(r"-\w", text))
+
+
 def phrases(s: Scene, dictionary: dict[str, str]) -> list[Phrase]:
     """Captions for all speech, also for what is cut out, so restored footage has captions."""
     f, fps = s.footage, s.fps
@@ -50,6 +55,9 @@ def phrases(s: Scene, dictionary: dict[str, str]) -> list[Phrase]:
         last = groups[-1] if groups else []
         before = f.words[last[-1]] if last else None
         size = sum(len(f.words[j].text) + 1 for j in last)
+        if last and last[-1] == i - 1 and _continues(w.text):
+            last.append(i)
+            continue
         if (
             before is None
             or last[-1] != i - 1
@@ -195,6 +203,10 @@ def caption_ops(
                 for i, (j, t) in enumerate(zip(p.words, p.texts, strict=True))
                 if t
             ]
+            for n in range(len(words) - 1, 0, -1):
+                if _continues(words[n][1]):
+                    (i, t, x, _), (_, rest, _, y) = words[n - 1], words[n]
+                    words[n - 1 : n + 1] = [(i, t + rest, x, y)]
         entries = [
             {
                 "text": t[:100],

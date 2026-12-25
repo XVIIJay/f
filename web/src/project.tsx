@@ -13,6 +13,9 @@ const TITLES = {
   edit: "Finding the silence",
   render: "Exporting your video",
   plan: "Planning",
+  reframe: "Framing every shot",
+  shorts: "Looking for Shorts",
+  export: "Exporting the project",
 };
 
 const PACES: { id: Pacing; name: string; detail: string }[] = [
@@ -57,9 +60,10 @@ export function ProjectView({ id }: { id: string }) {
     );
 
   const source = project.sources[0];
-  // Plans show their own progress and errors, inside the conversation.
-  const running = project.jobs.filter((j) => j.status === "running" && j.kind !== "plan");
-  const lastEdit = project.jobs.find((j) => j.kind === "edit" || j.kind === "render");
+  // These show their own progress and errors, in their panels.
+  const quiet = ["plan", "reframe", "shorts"];
+  const running = project.jobs.filter((j) => j.status === "running" && !quiet.includes(j.kind));
+  const lastEdit = project.jobs.find((j) => ["edit", "render", "export"].includes(j.kind));
   const editing = source?.status === "ready" && project.headEdlId && openId === id;
   const ingesting = running.some((j) => j.kind === "ingest");
 

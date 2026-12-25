@@ -106,8 +106,11 @@ function side(segments: Segment[], frame: number): Segment[] {
   if (!segments[0]?.opening) return segments;
   const count = segments.findIndex((s) => !s.opening);
   const front = count < 0 ? segments : segments.slice(0, count);
-  if (front[0]!.srcStart <= frame && frame < front[front.length - 1]!.srcEnd) return front;
-  return segments.slice(front.length);
+  const rest = segments.slice(front.length);
+  const begin = front[0]!.srcStart;
+  // What begins in a pause that was cut out belongs to the footage that follows.
+  if (frame < begin) return rest.some((s) => s.srcStart < begin && s.srcEnd > frame) ? rest : front;
+  return frame < front[front.length - 1]!.srcEnd ? front : rest;
 }
 
 export const outputFrame = (segments: Segment[], frame: number) =>
@@ -306,9 +309,13 @@ export function compile(edl: Edl, original = false): Plan {
     ops
       .filter((o) => o.type === type)
       .map((op) => {
-        const here = side(segments, op.startTick / tpf);
+        const long = type === "music" || type === "audioMix";
+        const rest = long && moved ? segments.filter((s) => !s.opening) : [];
+        // What runs on past the line that moved belongs to the rest.
+        const past = rest.length && reach(rest, op.endTick / tpf) > reach(rest, op.startTick / tpf);
+        const here = past ? rest : side(segments, op.startTick / tpf);
         const a = reach(here, op.startTick / tpf);
-        const whole = moved && a === moved && (type === "music" || type === "audioMix");
+        const whole = moved && a === moved && long;
         return { op, a: whole ? 0 : a, b: reach(here, op.endTick / tpf) };
       })
       .filter((p) => p.b > p.a);

@@ -169,9 +169,12 @@ def _side(segments: Sequence[Segment], frame: int) -> Sequence[Segment]:
     if not segments[0].opening:
         return segments
     front = [s for s in segments if s.opening]
-    if front[0].src_start <= frame < front[-1].src_end:
-        return front
-    return segments[len(front) :]
+    rest = segments[len(front) :]
+    begin = front[0].src_start
+    # What begins in a pause that was cut out belongs to the footage that follows.
+    if frame < begin:
+        return rest if any(s.src_start < begin and s.src_end > frame for s in rest) else front
+    return front if frame < front[-1].src_end else rest
 
 
 def output_frame(segments: Sequence[Segment], frame: int) -> int:
@@ -385,9 +388,15 @@ def _placed(ops: list[EditOp], segments: list[Segment], tpf: int) -> list[tuple[
     placed = []
     moved = sum(s.frames for s in segments if s.opening)
     for op in ops:
-        side = _side(segments, op.start_tick // tpf)
-        a, b = (_reach(side, tick // tpf) for tick in (op.start_tick, op.end_tick))
-        if moved and a == moved and op.type in (OpType.MUSIC, OpType.AUDIO_MIX):
+        long = op.type in (OpType.MUSIC, OpType.AUDIO_MIX)
+        sides = [_side(segments, op.start_tick // tpf)]
+        if long and moved:  # what runs on past the line that moved belongs to the rest
+            sides.insert(0, [s for s in segments if not s.opening])
+        for side in filter(None, sides):
+            a, b = (_reach(side, tick // tpf) for tick in (op.start_tick, op.end_tick))
+            if b > a:
+                break
+        if moved and a == moved and long:
             a = 0  # what plays from the beginning also plays under the moved opening
         if b > a:
             placed.append((op, a, b))

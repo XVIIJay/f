@@ -173,7 +173,12 @@ def draw_title(text: str, place: str, width: int, height: int) -> Sprite:
 
 
 def draw_caption(
-    params: dict[str, Any], active: int, style: dict[str, Any], width: int, height: int
+    params: dict[str, Any],
+    active: int,
+    style: dict[str, Any],
+    width: int,
+    height: int,
+    still: bool = False,  # every word at once, none of them as the one being said
 ) -> Sprite:
     preset = PRESETS[style["preset"]]
     words = params["words"]
@@ -195,7 +200,7 @@ def draw_caption(
                plan.bottom + pad / 2 - y0]  # fmt: skip
         draw.rounded_rectangle(box, 0.3 * plan.size, fill=(12, 12, 14, round(255 * preset.box)))
     base = SPEAKERS[params["speaker"]] or style["colour"]
-    shown = [w for w in plan.words if preset.fills != "appear" or w.index <= active]
+    shown = [w for w in plan.words if still or preset.fills != "appear" or w.index <= active]
     colours = [word_colour(w, i, active, base, style) for i, w in enumerate(words)]
     for outline in (True, False) if preset.outline else (False,):
         for w in shown:

@@ -18,6 +18,7 @@ from offcut.compiler import along, output_size
 from offcut.edl import OpType
 from offcut.media.look import panes_at
 from offcut.media.render import split_chunks
+from offcut.timebase import ticks_to_samples
 
 from .polish_ops import op
 from .test_brain import STORY, BagOfWords, Scripted, budget, footage
@@ -155,6 +156,20 @@ def test_ops_follow_the_line_that_moved() -> None:
 def test_music_from_the_start_also_plays_under_the_opening() -> None:
     p = opened(op("music", "m", 0, 1000, assetId="song"))
     assert p.music[0].start == 0
+
+
+def test_a_volume_change_on_the_line_that_moved_goes_with_it() -> None:
+    p = opened(op("audioMix", "v", 610, 640, gainDb=-6))
+    assert [(a, b) for a, b, _ in p.gains] == [tuple(ticks_to_samples(f * TPF) for f in (10, 40))]
+
+
+def test_what_begins_in_a_pause_before_the_moved_line_goes_with_it() -> None:
+    p = opened(
+        cut("pause", 580, 600),
+        op("zoom", "z", 590, 640, move="hold", scale=1.2),
+        op("zoom", "x", 560, 575, move="hold", scale=1.2),
+    )
+    assert {x.op_id: (x.start, x.end) for x in p.layers} == {"z": (0, 40), "x": (620, 635)}
 
 
 def test_the_opening_is_rendered_apart() -> None:

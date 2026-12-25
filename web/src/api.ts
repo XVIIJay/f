@@ -23,11 +23,13 @@ export type Source = {
 };
 export type Job = {
   id: string;
-  kind: "ingest" | "edit" | "render" | "plan";
+  kind: "ingest" | "edit" | "render" | "plan" | "reframe" | "shorts" | "export";
   status: "running" | "succeeded" | "failed";
   stages: Record<string, number>;
   error: string | null;
   edlId: string | null;
+  /** What a person should know about a job that succeeded. */
+  notes: string[];
   createdAt: string;
 };
 export type Pacing = "relaxed" | "natural" | "fast";
@@ -55,7 +57,35 @@ export type Render = {
   id: string;
   status: "running" | "succeeded" | "failed";
   downloadUrl: string | null;
+  aspect: string;
+  codec: string;
   report: { ok: boolean; expectedSeconds: number; sizeBytes: number; checks: Check[] } | null;
+};
+export type ProjectExport = {
+  id: string;
+  downloadUrl: string | null;
+  media: boolean;
+  report: { sizeBytes: number; checks: Check[] } | null;
+};
+type Kept = "editable" | "approximated" | "baked" | "left out";
+export type Fidelity = {
+  name: string;
+  count: number;
+  premiere: Kept;
+  resolve: Kept;
+  otio: Kept;
+  detail: string;
+};
+export type Candidate = {
+  id: string;
+  title: string;
+  startMs: number;
+  endMs: number;
+  score: number;
+  marks: Record<"hook" | "payoff" | "clarity" | "energy" | "loop", number>;
+  reasons: string[];
+  weak: string[];
+  variants: { name: string; detail: string; seconds: number }[];
 };
 export type Target = {
   kind: "all" | "ranges";
@@ -67,6 +97,7 @@ export type Direction = {
   pace: Pacing | "frantic";
   assumptions: string[];
   kinds: string[];
+  aspect: string | null;
   counts: Record<string, number>;
   yours: Record<string, number>;
   notes: string[];
@@ -92,7 +123,7 @@ export type Plan = {
   appliedDirection: number | null;
 };
 export type Alternative = { name: string; detail: string; seconds: number; ops: OpChange[] };
-export type EdlView = { id: string; edl: Edl; renders?: Render[] };
+export type EdlView = { id: string; edl: Edl; renders?: Render[]; exports?: ProjectExport[] };
 export type Comparison = {
   added: EditOp[];
   removed: EditOp[];

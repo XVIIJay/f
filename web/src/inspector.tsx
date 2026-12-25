@@ -6,6 +6,7 @@ import { EFFECTS, MOVES, retext, TRANSITIONS, zoomLimit } from "./edit/kinds.ts"
 import { ticksPerFrame, type EditOp } from "./edit/model.ts";
 import { settings, type Params } from "./edit/plan.ts";
 import { Choice, Colour, Line, Slider, Tick } from "./fields";
+import { FramingFields } from "./frame";
 import { previewOp, putOp, useEditor } from "./store";
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
@@ -160,6 +161,7 @@ export function Inspector({ op, sourceId }: { op: EditOp; sourceId: string }) {
       </>
     ),
     audioMix: () => slide("gainDb", "Volume", -60, 12, 1, decibels),
+    reframe: () => <FramingFields op={op} />,
   };
 
   function effect(): React.ReactNode {
@@ -182,6 +184,18 @@ export function Inspector({ op, sourceId }: { op: EditOp; sourceId: string }) {
           />
           <Colour label="Colour" value={p.colour} onDone={(colour) => change({ colour })} />
           <Tick label="Close instead of open" value={p.closing} onChange={(closing) => change({ closing })} />
+        </>
+      );
+    if (p.kind === "title")
+      return (
+        <>
+          <Line label="Title text" value={p.text} onDone={(text) => change({ text: text.slice(0, 120) }, "Changed a title")} />
+          <Choice
+            label="Position"
+            value={p.place}
+            options={{ top: "Top", middle: "Middle", bottom: "Bottom" }}
+            onChange={(place) => change({ place })}
+          />
         </>
       );
     if (p.kind === "pip")
@@ -211,7 +225,7 @@ export function Inspector({ op, sourceId }: { op: EditOp; sourceId: string }) {
   return (
     <div className="space-y-3 rounded-lg bg-bench p-3">
       {fields[op.type]?.()}
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+      <div hidden={op.type === "reframe"} className="flex flex-wrap items-center gap-2 text-sm">
         <button
           type="button"
           className="tool"

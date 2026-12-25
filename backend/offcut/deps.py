@@ -32,11 +32,13 @@ Workspace = Annotated[str, Depends(current_workspace)]
 
 
 def find(
-    conn: db.Conn, table: Literal["projects", "sources", "edls", "jobs", "plans"], id_: UUID
+    conn: db.Conn,
+    table: Literal["projects", "sources", "edls", "jobs", "plans", "shorts_candidates"],
+    id_: UUID,
 ) -> Any:
     row = db.one(conn, f"SELECT * FROM {table} WHERE id = %s", id_)
     if row is None:
-        raise HTTPException(404, f"{table[:-1]} not found")
+        raise HTTPException(404, f"{table[:-1].replace('_', ' ')} not found")
     return row
 
 

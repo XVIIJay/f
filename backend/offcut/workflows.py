@@ -22,6 +22,7 @@ with workflow.unsafe.imports_passed_through():
         ReframeRequest,
         RenderRequest,
         RenderTask,
+        ShortRequest,
         TrackRequest,
     )
 
@@ -134,6 +135,28 @@ class EditWorkflow:
 
 
 @workflow.defn
+class ExportWorkflow:
+    """Write a project for other editors."""
+
+    @workflow.run
+    async def run(self, ref: JobRef, edl_id: str, media: bool) -> None:
+        await _tracked(ref, _step(act.export_project, ref, edl_id, media))
+
+
+async def _preview(ref: JobRef) -> None:
+    """A request can arrive while the preview copy is still being made."""
+    while not await _quick(act.preview_made, ref):
+        await workflow.sleep(3)
+
+
+async def _understood(ref: JobRef) -> None:
+    await _listen(ref)
+    await _preview(ref)
+    await _step(act.watch, ref)
+    await _step(act.understand, ref)
+
+
+@workflow.defn
 class PlanWorkflow:
     """Understand the footage, then plan. The first plan of a file does most of the work."""
 
@@ -142,12 +165,7 @@ class PlanWorkflow:
         await _tracked(ref, self._plan(ref, request))
 
     async def _plan(self, ref: JobRef, request: PlanRequest) -> None:
-        await _listen(ref)
-        # A request can arrive while the preview copy is still being made.
-        while not await _quick(act.preview_made, ref):
-            await workflow.sleep(3)
-        await _step(act.watch, ref)
-        await _step(act.understand, ref)
+        await _understood(ref)
         await _step(act.make_plan, ref, request)
 
 
@@ -159,9 +177,24 @@ class ReframeWorkflow:
 
     async def _reframe(self, ref: JobRef, request: ReframeRequest) -> None:
         await _listen(ref)
-        while not await _quick(act.preview_made, ref):
-            await workflow.sleep(3)
+        await _preview(ref)
         await _step(act.reframe, ref, request)
+
+
+@workflow.defn
+class ShortsWorkflow:
+    """Find parts that could be Shorts, or make one of those that were found."""
+
+    @workflow.run
+    async def run(self, ref: JobRef, longest: float, one: ShortRequest | None) -> None:
+        await _tracked(ref, self._shorts(ref, longest, one))
+
+    async def _shorts(self, ref: JobRef, longest: float, one: ShortRequest | None) -> None:
+        await _understood(ref)
+        if one:
+            await _step(act.make_short, ref, one)
+        else:
+            await _step(act.find_shorts, ref, longest)
 
 
 @workflow.defn
@@ -210,6 +243,8 @@ WORKFLOWS = [
     EditWorkflow,
     PlanWorkflow,
     ReframeWorkflow,
+    ShortsWorkflow,
+    ExportWorkflow,
     NoteWorkflow,
     AssetWorkflow,
     TrackWorkflow,

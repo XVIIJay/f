@@ -3,14 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
-  megabytes,
   type EdlView,
   type Job,
   type Licences,
   type Media,
   type Pacing,
   type Project,
-  type Render,
   type Source,
   type Transcript,
 } from "./api";
@@ -18,20 +16,26 @@ import {
   cutRange,
   isRemoved,
   restoreRange,
+  type EditOp,
   type Span,
 } from "./edit/model.ts";
+import type { Pane } from "./player/look.ts";
 import type { Kind } from "./edit/kinds.ts";
+import { panes, recorded, shiftSubject } from "./edit/framing.ts";
 import { compile } from "./edit/plan.ts";
 import { AskPanel } from "./ask";
 import { EditsPanel } from "./edits";
+import { ExportMenu } from "./export";
+import { FramePanel } from "./frame";
 import { LibraryPanel } from "./library";
 import { HistoryPanel, TranscriptPanel } from "./panels";
 import { Player } from "./player/player.ts";
-import { commit, geometry, redo, removeOps, saved, undo, useEditor } from "./store";
+import { commit, geometry, previewOp, putOp, redo, removeOps, saved, undo, useEditor } from "./store";
+import { ShortsPanel } from "./shorts";
 import { CaptionsPanel } from "./style";
 import { Timeline } from "./timeline";
 
-const TABS = ["Ask", "Transcript", "Edits", "Captions", "Library", "History"] as const;
+const TABS = ["Ask", "Transcript", "Edits", "Captions", "Frame", "Shorts", "Library", "History"] as const;
 const SHORTCUTS = [
   ["Space or K", "Play or pause"],
   ["J / L", "Play backwards / forwards; press L again for double speed"],
@@ -149,15 +153,34 @@ export function Editor(props: {
     [transcript],
   );
   const muted = edl.mutedAudioTracks;
+  const plan = useMemo(() => compile(shown, original), [shown, original]);
+  const [shapeWidth, shapeHeight] = plan.size(edl.sources[0]!.width, edl.sources[0]!.height);
+  const tall = shapeHeight > shapeWidth;
   useEffect(() => {
     const audible = tracks.map((t) => t.index).filter((i) => !(muted ?? []).includes(i));
     player.current?.setEdit(
-      compile(shown, original),
+      plan,
       original ? [] : (shown.assets ?? []),
       audible,
       voice,
     );
-  }, [shown, original, muted, tracks, voice, proxyReady]);
+  }, [plan, shown.assets, original, muted, tracks, voice, proxyReady]);
+
+  /** The shot under the playhead and the part of it that follows the subject. */
+  const drag = useRef<{
+    op: EditOp; pane: Pane; frame: number; from: [number, number]; next: EditOp | null;
+  } | null>(null); // prettier-ignore
+  const subject = () => {
+    const { playhead, edl: now } = useEditor.getState();
+    const op = now.ops.find(
+      (o) =>
+        o.type === "reframe" && o.enabled !== false &&
+        o.startTick <= playhead.frame * tpf && playhead.frame * tpf < o.endTick,
+    ); // prettier-ignore
+    const pane = panes(plan, playhead.out)[0];
+    if (!op || !pane || op.params.layout === "fill") return null;
+    return { op, pane, frame: playhead.frame };
+  };
 
   // Something opened on the timeline is explained in the list.
   useEffect(() => {
@@ -300,7 +323,7 @@ export function Editor(props: {
 
   // --- jobs ---------------------------------------------------------------------------------
 
-  const working = project.jobs.find((j) => j.status === "running" && (j.kind === "edit" || j.kind === "render"));
+  const working = project.jobs.find((j) => j.status === "running" && ["edit", "render", "export"].includes(j.kind));
   const recut = async (pacing: Pacing) => {
     await saved();
     try {
@@ -356,7 +379,7 @@ export function Editor(props: {
             Shortcuts
           </button>
           <Files headId={headId} pending={pending} />
-          <Export headId={headId} pending={pending} working={working} reload={reload} />
+          <ExportMenu headId={headId} pending={pending} working={working} reload={reload} />
         </div>
       </div>
       {help && (
@@ -387,17 +410,49 @@ export function Editor(props: {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)]">
         <section aria-label="Preview">
-          <div className="relative flex aspect-video max-h-[56vh] w-full items-center justify-center overflow-hidden rounded-xl bg-ink">
+          <div className={`relative flex w-full items-center justify-center overflow-hidden rounded-xl bg-ink ${tall ? "h-[64vh]" : "aspect-video max-h-[56vh]"}`}>
             <canvas
               ref={canvas}
-              className={`max-h-full max-w-full ${picking ? "cursor-crosshair" : ""}`}
+              className={`max-h-full max-w-full ${picking ? "cursor-crosshair" : tab === "Frame" && subject() ? "cursor-grab touch-none active:cursor-grabbing" : ""}`}
+              onPointerDown={(e) => {
+                if (picking || tab !== "Frame" || original) return;
+                const found = subject();
+                if (!found) return;
+                player.current?.pause();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                drag.current = { ...found, from: [e.clientX, e.clientY], op: found.op, next: null };
+              }}
+              onPointerMove={(e) => {
+                const d = drag.current;
+                if (!d) return;
+                const box = e.currentTarget.getBoundingClientRect();
+                const { to, of } = d.pane;
+                // The picture goes with the pointer, so the camera goes the other way.
+                const by: [number, number] = [
+                  (-(e.clientX - d.from[0]) / box.width / to[2]) * of[2],
+                  (-(e.clientY - d.from[1]) / box.height / to[3]) * of[3],
+                ];
+                d.next = shiftSubject(d.op, d.frame, by, [of[2], of[3]], tpf, fps);
+                previewOp(d.next);
+              }}
+              onPointerUp={() => {
+                const d = drag.current;
+                drag.current = null;
+                if (d?.next) putOp("Moved what a shot shows", d.next);
+              }}
+              onPointerCancel={() => {
+                drag.current = null;
+                useEditor.setState({ draft: null });
+              }}
               onClick={(e) => {
                 const box = e.currentTarget.getBoundingClientRect();
-                const share = (v: number) => Math.round(Math.min(Math.max(v, 0), 1) * 1e4) / 1e4;
-                picking?.(
-                  share((e.clientX - box.left) / box.width),
-                  share((e.clientY - box.top) / box.height),
+                const [x, y] = recorded(
+                  original ? [] : panes(plan, Math.max(0, useEditor.getState().playhead.out)),
+                  (e.clientX - box.left) / box.width,
+                  (e.clientY - box.top) / box.height,
                 );
+                const share = (v: number) => Math.round(Math.min(Math.max(v, 0), 1) * 1e4) / 1e4;
+                picking?.(share(x), share(y));
               }}
             />
             {proxyProgress !== null && (
@@ -473,6 +528,10 @@ export function Editor(props: {
               />
             )}
             {tab === "Captions" && <CaptionsPanel />}
+            {tab === "Frame" && <FramePanel project={project} source={source} reload={reload} />}
+            {tab === "Shorts" && (
+              <ShortsPanel project={project} source={source} reload={reload} onShow={show} />
+            )}
             {tab === "Library" && <LibraryPanel />}
             {tab === "History" && <HistoryPanel />}
           </div>
@@ -481,70 +540,6 @@ export function Editor(props: {
 
       <Timeline media={media} peaks={peaks} tracks={tracks} onShow={show} />
     </div>
-  );
-}
-
-/** Export the open version, or download it if that has been done. */
-function Export(props: {
-  headId: string;
-  pending: number;
-  working: Job | undefined;
-  reload: () => Promise<void>;
-}) {
-  const { headId, pending, working, reload } = props;
-  const [render, setRender] = useState<Render | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let current = true;
-    setRender(null);
-    setError("");
-    if (!headId) return;
-    api<EdlView>(`/edls/${headId}`).then(
-      (v) => current && setRender(v.renders?.find((r) => r.status === "succeeded") ?? null),
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [headId, working?.id]);
-
-  if (render?.downloadUrl && !pending) {
-    const bad = render.report?.checks.filter((c) => !c.passed) ?? [];
-    return (
-      <>
-        <span className="text-sm text-soft">
-          {bad.length
-            ? `Check: ${bad.map((c) => `${c.name}, ${c.detail}`).join("; ")}`
-            : `${render.report?.checks.length} checks passed`}
-        </span>
-        <a className="btn py-2!" href={render.downloadUrl}>
-          Download MP4 ({megabytes(render.report?.sizeBytes ?? 0)})
-        </a>
-      </>
-    );
-  }
-  return (
-    <>
-      {error && <span role="alert" className="text-sm text-off">{error}</span>}
-      <button
-        type="button"
-        className="btn py-2!"
-        disabled={Boolean(working)}
-        onClick={async () => {
-          setError("");
-          await saved();
-          try {
-            await api(`/edls/${useEditor.getState().headId}/render`, {});
-            await reload();
-          } catch (e) {
-            setError((e as Error).message);
-          }
-        }}
-      >
-        {working ? "Working" : "Export MP4"}
-      </button>
-    </>
   );
 }
 

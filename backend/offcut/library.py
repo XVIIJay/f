@@ -182,6 +182,11 @@ def rows(conn: db.Conn, ids: Iterable[str] | None = None) -> list[dict[str, Any]
     return conn.execute(query + " WHERE a.id = ANY(%s)", (list(ids),)).fetchall()
 
 
+def licence(row: dict[str, Any]) -> dict[str, Any]:
+    keys = ("name", "kind", "author", "licence", "licence_url", "source", "attribution")
+    return {k: row[k] for k in keys}
+
+
 def ensure(row: dict[str, Any]) -> str:
     """The stored file of an asset. Built-in music is fetched now if this is its first use."""
     key = str(row["object_key"])

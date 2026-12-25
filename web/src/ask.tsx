@@ -23,10 +23,11 @@ const EXAMPLES = [
   "Make it faster and drop the small talk",
   "Remove the parts where nothing happens",
   "Energetic, with captions, zooms and music",
+  "Make it vertical for TikTok",
 ];
 const MODES: Record<string, string> = {
   all: "Everything", cut: "Cuts", zooms: "Zooms", captions: "Captions", sounds: "Sounds",
-  music: "Music", effects: "Effects",
+  music: "Music", effects: "Effects", reframe: "Framing",
 }; // prettier-ignore
 const PACE = { relaxed: "relaxed", natural: "natural", fast: "fast", frantic: "very fast" };
 
@@ -287,6 +288,12 @@ function PlanCard(props: {
             {d.cuts}, {PACE[d.pace]} pace
             {plan.target.kind === "all" && `, keeps ${d.kept} of ${d.moments} moments`}
           </dd>
+          {d.aspect && wanted.includes("reframe") && (
+            <>
+              <dt className="text-soft">Shape</dt>
+              <dd>{d.aspect === "source" ? "As recorded" : d.aspect}</dd>
+            </>
+          )}
           {plan.audience && (
             <>
               <dt className="text-soft">Audience</dt>

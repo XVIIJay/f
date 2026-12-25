@@ -7,6 +7,7 @@ import contextvars
 import functools
 import hashlib
 import io
+import itertools
 import logging
 import subprocess
 import tempfile
@@ -27,8 +28,9 @@ from .analysis import audio, places, silence, subjects, track, vision
 from .analysis.audio import AudioAnalysis
 from .analysis.transcribe import Transcriber, Transcript, make_transcriber
 from .analysis.vision import PictureAnalysis
-from .brain import director, outcome
+from .brain import director, outcome, shorts
 from .brain import understand as brain
+from .brain.cutter import Footage
 from .brain.forms import Ask, Direction, Draft
 from .brain.framing import plan_framing
 from .brain.llm import ModelError
@@ -37,10 +39,12 @@ from .compiler import CompileError, RenderPlan, compile_edl, parse_edl
 from .config import settings
 from .edits import merge_ai_cuts
 from .edl import EDL, Brief, OpType
+from .interchange import package
 from .media import mix, proxy, render
 from .media.ffmpeg import MediaError, cpu_count
 from .media.probe import Probe, probe
 from .media.verify import verify_render
+from .subtitles import subtitles
 from .timebase import ticks_per_frame
 from .types import (
     EditRequest,
@@ -50,6 +54,7 @@ from .types import (
     ReframeRequest,
     RenderRequest,
     RenderTask,
+    ShortRequest,
     TrackRequest,
 )
 
@@ -521,6 +526,31 @@ def understand(st: Stage) -> None:
         brain.save(conn, ref.workspace_id, row["sha256"], version, moments, vectors)
 
 
+def _footage(
+    ref: JobRef, row: dict[str, Any], info: Probe, model: Any
+) -> tuple[Footage, AudioAnalysis]:
+    transcript, heard = _heard(ref, row, info)
+    with db.workspace(ref.workspace_id) as conn:
+        known = brain.load(conn, row["sha256"], brain.moments_version(transcriber().version, model))
+        known = known or brain.load(
+            conn, row["sha256"], brain.moments_version(transcriber().version, None)
+        )
+    if known is None:
+        raise ApplicationError("the footage was not analysed; try again")
+    return brain.footage_of(transcript, heard, info, *known), heard
+
+
+def _seen(ref: JobRef, row: dict[str, Any]) -> tuple[PictureAnalysis, places.PlacesAnalysis]:
+    return (
+        PictureAnalysis.model_validate(
+            _cached(ref, row["sha256"], "motion", vision.ANALYSER_VERSION)
+        ),
+        places.PlacesAnalysis.model_validate(
+            _cached(ref, row["sha256"], "places", places.ANALYSER_VERSION)
+        ),
+    )
+
+
 def _subjects(ref: JobRef, row: dict[str, Any], info: Probe) -> subjects.SubjectsAnalysis:
     """Where people are at any time. Measured the first time another picture shape is wanted."""
     known = _cached(ref, row["sha256"], "subjects", subjects.ANALYSER_VERSION)
@@ -613,27 +643,12 @@ def make_plan(st: Stage, request: PlanRequest) -> str:
         history, previous = _conversation(conn, request)
     model, row = brain.language_model(), _source(ref)
     info = Probe.model_validate(row["probe"])
-    transcript, heard = _heard(ref, row, info)
-    with db.workspace(ref.workspace_id) as conn:
-        known = brain.load(conn, row["sha256"], brain.moments_version(transcriber().version, model))
-        known = known or brain.load(
-            conn, row["sha256"], brain.moments_version(transcriber().version, None)
-        )
-    if known is None:
-        raise ApplicationError("the footage was not analysed; try again")
-    footage = brain.footage_of(transcript, heard, info, *known)
+    footage, heard = _footage(ref, row, info, model)
     if head:
         base = parse_edl(head["document"])
     else:
         base = brain.new_edl(row, info, heard.output_tracks, 1, None)
-    seen = (
-        PictureAnalysis.model_validate(
-            _cached(ref, row["sha256"], "motion", vision.ANALYSER_VERSION)
-        ),
-        places.PlacesAnalysis.model_validate(
-            _cached(ref, row["sha256"], "places", places.ANALYSER_VERSION)
-        ),
-    )
+    seen = _seen(ref, row)
     target = Target.model_validate(request.target)
     spans = target.frames(footage.ticks_per_frame)
     ask = Ask(
@@ -694,6 +709,98 @@ def make_plan(st: Stage, request: PlanRequest) -> str:
         )
         conn.execute("UPDATE jobs SET plan_id = %s WHERE id = %s", (plan["id"], ref.job_id))
     return str(plan["id"])
+
+
+@activity.defn
+@stage("shorts")
+def find_shorts(st: Stage, longest: float) -> None:
+    """Look for parts that could stand alone. Changes no edit."""
+    ref, row, model = st.ref, _source(st.ref), brain.language_model()
+    info = Probe.model_validate(row["probe"])
+    footage, _ = _footage(ref, row, info, model)
+    budget = brain.new_budget()
+    found, planner, note = shorts.find_shorts(footage, longest, model, budget)
+    st.meta |= {"model": planner, "found": len(found), **budget.usage()}
+    with db.workspace(ref.workspace_id) as conn:
+        job = db.must(conn, "SELECT project_id FROM jobs WHERE id = %s FOR UPDATE", ref.job_id)
+        # The job is the batch, so a repeated step does not add everything twice.
+        conn.execute("DELETE FROM shorts_candidates WHERE batch = %s", (ref.job_id,))
+        for rank, c in enumerate(found):
+            conn.execute(
+                "INSERT INTO shorts_candidates (workspace_id, project_id, source_id, batch, rank, "
+                "document) VALUES (%s, %s, %s, %s, %s, %s)",
+                (ref.workspace_id, job["project_id"], ref.source_id, ref.job_id, rank,
+                 db.Jsonb(c.model_dump(mode="json", by_alias=True))),
+            )  # fmt: skip
+        notes = [note] if note else []
+        if not found:
+            notes.append("No part of this video is long enough and complete enough on its own.")
+        conn.execute("UPDATE jobs SET notes = %s WHERE id = %s", (notes, ref.job_id))
+
+
+@activity.defn
+@stage("short")
+def make_short(st: Stage, request: ShortRequest) -> str:
+    """Turn a candidate into an edit of its own, on its own branch."""
+    ref, row = st.ref, _source(st.ref)
+    info = Probe.model_validate(row["probe"])
+    with db.workspace(ref.workspace_id) as conn:
+        job = db.must(conn, "SELECT edl_id, project_id FROM jobs WHERE id = %s", ref.job_id)
+        if job["edl_id"]:  # an earlier attempt got this far
+            return str(job["edl_id"])
+        found = db.must(
+            conn, "SELECT document FROM shorts_candidates WHERE id = %s", request.candidate_id
+        )
+        tools = outcome.tools_for(
+            conn, embedder=brain.embedder(), model=None, budget=brain.new_budget()
+        )
+    candidate = shorts.Candidate.model_validate(found["document"])
+    variant = candidate.variants[request.variant]
+    footage, heard = _footage(ref, row, info, brain.language_model())
+    if variant.last >= len(footage.moments):
+        raise ApplicationError("the footage was analysed again; find Shorts again")
+    base = brain.new_edl(row, info, heard.output_tracks, 1, None)
+    d = shorts.direction(footage, variant, request.aspect)
+    looks = functools.cache(lambda: _subjects(ref, row, info))
+    result = outcome.outcome(
+        base, footage, d, Target(), _seen(ref, row), looks, request="", **tools
+    )
+    edl = shorts.finish(outcome.apply(base, result), footage, variant)
+    with db.workspace(ref.workspace_id) as conn:
+        project = db.must(
+            conn, "SELECT id, head_edl_id FROM projects WHERE id = %s FOR UPDATE", job["project_id"]
+        )
+        parent = None
+        if project["head_edl_id"]:
+            parent = db.must(conn, "SELECT * FROM edls WHERE id = %s", project["head_edl_id"])
+        branches = {
+            r["branch"]
+            for r in conn.execute(
+                "SELECT DISTINCT branch FROM edls WHERE project_id = %s", (project["id"],)
+            )
+        }
+        stem = f"Short: {candidate.title}"[:52].rstrip()
+        names = (stem if n == 1 else f"{stem} ({n})" for n in itertools.count(1))
+        branch = next(n for n in names if n not in branches)
+        changes: dict[str, Any] = {
+            "version": versions.next_version(conn, project["id"]),
+            "parent_version": parent["version"] if parent else None,
+            "brief": Brief(
+                request=candidate.title, pacing="fast", target_seconds=variant.seconds,
+                platform="Short-form",
+            ),
+        }  # fmt: skip
+        if parent:  # tracks the person switched off stay off
+            changes["muted_audio_tracks"] = parse_edl(parent["document"]).muted_audio_tracks
+        saved = versions.save(
+            conn, ref.workspace_id, project["id"], edl.model_copy(update=changes), parent=parent,
+            label=f"{variant.name}: {candidate.title}"[:200], author="ai", branch=branch,
+        )  # fmt: skip
+        conn.execute(
+            "UPDATE jobs SET edl_id = %s, notes = %s WHERE id = %s",
+            (saved["id"], result["notes"], ref.job_id),
+        )
+    return str(saved["id"])
 
 
 def _conversation(conn: db.Conn, request: PlanRequest) -> tuple[list[str], Direction | None]:
@@ -1001,6 +1108,67 @@ def finish_render(st: Stage, task: RenderTask) -> None:
         )
 
 
+@activity.defn
+@stage("export")
+def export_project(st: Stage, edl_id: str, media: bool) -> None:
+    """Write the edit as projects for other editors, with everything they need."""
+    ref = st.ref
+    try:
+        plan, row, info, edl = _plan(ref, edl_id)
+    except CompileError as exc:
+        raise ApplicationError(f"the edit is not valid: {exc}", non_retryable=True) from exc
+    shown = edl.model_copy(
+        update={
+            "caption_style": edl.caption_style.model_copy(update={"burn_in": True}),
+            "levels": edl.levels.model_copy(update={"captions": 1.0}),
+        }
+    )
+    sounds = {c.asset for c in plan.sounds} | {c.asset for c in plan.music}
+    pictures = {x.params["assetId"] for x in plan.layers if x.params.get("kind") == "overlay"}
+    with db.workspace(ref.workspace_id) as conn:
+        export = db.must(conn, "SELECT id FROM exports WHERE job_id = %s", ref.job_id)
+        name = db.must(
+            conn,
+            "SELECT p.name FROM projects p JOIN edls e ON e.project_id = p.id WHERE e.id = %s",
+            edl_id,
+        )["name"]
+        files = library.load_sounds(conn, edl.assets, sounds)
+        used = [library.licence(r) for r in library.rows(conn, sounds | pictures)]
+    voice = mix.Voice()
+    if info.audio_tracks:
+        heard = _load_analysis(ref, row["sha256"])
+        level = mix.speech_level(heard.envelope_db, heard.speech, audio.HOP_SECONDS)
+        voice = mix.Voice(heard.speech, level)
+    everything = render.Chunk(0, plan.segments)
+    with (
+        storage.local_copy(row["object_key"]) as source,
+        _pictures(ref, plan, everything) as shown_files,
+        _scratch() as tmp,
+    ):
+        pcm = []
+        for index in plan.audio_tracks:
+            with _pcm(ref, index, tmp) as samples:
+                pcm.append(samples)
+        given = package.Input(
+            name=name, source=source, filename=row["filename"], probe=info, plan=plan,
+            subtitles=subtitles(shown, "srt"), tracks=pcm, voice=voice, files=files,
+            pictures=shown_files, assets=used, media=media, threads=cpu_count(),
+            preset=settings().render_preset,
+        )  # fmt: skip
+        out = tmp / "project.zip"
+        try:
+            report = package.make(given, tmp / "project", out, lambda f: st.report(0.9 * f))
+        except ValueError as exc:
+            raise ApplicationError(f"the project failed its checks ({exc})") from exc
+        key = f"{ref.workspace_id}/exports/{export['id']}.zip"
+        storage.upload(out, key, "application/zip", lambda f: st.report(0.9 + 0.1 * f))
+    with db.workspace(ref.workspace_id) as conn:
+        conn.execute(
+            "UPDATE exports SET status = 'succeeded', object_key = %s, report = %s WHERE id = %s",
+            (key, db.Jsonb(report), export["id"]),
+        )
+
+
 # --- outcome --------------------------------------------------------------------------------
 
 
@@ -1043,10 +1211,13 @@ GENERAL: list[Callable[..., Any]] = [
     understand,
     make_plan,
     reframe,
+    find_shorts,
+    make_short,
     plan_render,
     report_progress,
     render_audio,
     finish_render,
+    export_project,
     finish_job,
 ]
 SPEECH: list[Callable[..., Any]] = [transcribe, note_to_text]

@@ -7,6 +7,7 @@ import {
   framesPerSecond,
   removedSpans,
   ticksPerFrame,
+  type Aspect,
   type Asset,
   type CaptionStyle,
   type EditOp,
@@ -25,6 +26,8 @@ export type Change = {
   mutedAudioTracks?: number[];
   captionStyle?: CaptionStyle;
   levels?: Levels;
+  aspect?: Aspect;
+  opening?: Edl["opening"];
   /** Library files that new ops use. The server looks them up itself. */
   assets?: Asset[];
 };
@@ -141,8 +144,8 @@ export const saved = () => queue;
 export function commit(label: string, change: Change) {
   const before = get().edl;
   const ops = changesBetween(before.ops, change.ops ?? before.ops);
-  const { markers, splits, mutedAudioTracks, captionStyle, levels } = change;
-  if (!ops.length && !markers && !splits && !mutedAudioTracks && !captionStyle && !levels) {
+  const { markers, splits, mutedAudioTracks, captionStyle, levels, aspect, opening } = change;
+  if (!ops.length && Object.keys(change).every((k) => k === "ops" || k === "assets")) {
     set({ draft: null });
     return;
   }
@@ -151,7 +154,10 @@ export function commit(label: string, change: Change) {
     const parentId = get().headId;
     const view = await api<EdlView>(
       `/edls/${parentId}/ops`,
-      { label, ops, markers, splits, mutedAudioTracks, captionStyle, levels },
+      {
+        label, ops, markers, splits, mutedAudioTracks, captionStyle, levels, aspect,
+        opening: opening === null ? "none" : opening,
+      }, // prettier-ignore
       "PATCH",
     );
     const parent = get().versions.find((v) => v.id === parentId);

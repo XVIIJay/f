@@ -30,6 +30,7 @@ from .config import settings
 from .deps import Body, Workspace, find, job_view, new_job, start_job
 from .edits import EdlPatch, apply_patch, diff
 from .edl import EDL, Aspect, Asset, Brief, Framing
+from .interchange.timeline import Fidelity, fidelity
 from .media.mix import speech_level
 from .media.probe import Probe
 from .media.render import Codec
@@ -40,6 +41,7 @@ from .types import (
     PlanRequest,
     ReframeRequest,
     RenderRequest,
+    ShortRequest,
 )
 
 PART_SIZE = 16 * 1024**2
@@ -528,6 +530,9 @@ def get_edl(edl_id: UUID, ws: Workspace) -> dict[str, Any]:
         renders = conn.execute(
             "SELECT * FROM renders WHERE edl_id = %s ORDER BY created_at DESC", (edl_id,)
         ).fetchall()
+        exports = conn.execute(
+            "SELECT * FROM exports WHERE edl_id = %s ORDER BY created_at DESC", (edl_id,)
+        ).fetchall()
         name = db.must(conn, "SELECT name FROM projects WHERE id = %s", row["project_id"])["name"]
     return {
         "id": row["id"],
@@ -549,6 +554,21 @@ def get_edl(edl_id: UUID, ws: Workspace) -> dict[str, Any]:
                 else None,
             }
             for r in renders
+        ],
+        "exports": [
+            {
+                "id": x["id"],
+                "status": x["status"],
+                "createdAt": x["created_at"],
+                "media": x["media"],
+                "report": x["report"],
+                "downloadUrl": storage.download_url(
+                    x["object_key"], f"{name}-v{row['version']}-project.zip"
+                )
+                if x["object_key"]
+                else None,
+            }
+            for x in exports
         ],
     }
 
@@ -683,6 +703,64 @@ def reframe(project_id: UUID, body: NewFraming, ws: Workspace, request: Request)
     return job_view(job)
 
 
+class FindShorts(Body):
+    source_id: UUID
+    longest: Literal[60, 90, 180] = 60  # seconds
+
+
+@app.post("/projects/{project_id}/shorts", status_code=202)
+def find_shorts(
+    project_id: UUID, body: FindShorts, ws: Workspace, request: Request
+) -> dict[str, Any]:
+    """Look for parts that could stand alone. Changes no edit."""
+    with db.workspace(ws) as conn:
+        find(conn, "projects", project_id)
+        source = find(conn, "sources", body.source_id)
+        if source["project_id"] != project_id:
+            raise HTTPException(404, "source not found")
+        if source["status"] != "ready":
+            raise HTTPException(409, f"the source is not ready (status: {source['status']})")
+        job = new_job(conn, ws, project_id, "shorts", body.source_id)
+    ref = JobRef(ws, str(job["id"]), str(body.source_id))
+    start_job(request, ws, job, "ShortsWorkflow", [ref, float(body.longest), None])
+    return job_view(job)
+
+
+@app.get("/projects/{project_id}/shorts")
+def list_shorts(project_id: UUID, ws: Workspace) -> list[dict[str, Any]]:
+    """The parts found last, best first. Scores are estimates, not predictions of views."""
+    with db.workspace(ws) as conn:
+        find(conn, "projects", project_id)
+        rows = conn.execute(
+            "SELECT id, document FROM shorts_candidates WHERE batch = (SELECT batch FROM "
+            "shorts_candidates WHERE project_id = %s ORDER BY created_at DESC LIMIT 1) "
+            "ORDER BY rank",
+            (project_id,),
+        ).fetchall()
+    return [{"id": r["id"], **r["document"]} for r in rows]
+
+
+class OpenShort(Body):
+    variant: int = Field(default=0, ge=0, le=2)
+    aspect: Aspect = "9:16"
+
+
+@app.post("/shorts/{candidate_id}/open", status_code=202)
+def open_short(
+    candidate_id: UUID, body: OpenShort, ws: Workspace, request: Request
+) -> dict[str, Any]:
+    """Make an edit of one part, on a branch of its own. The long video stays as it is."""
+    with db.workspace(ws) as conn:
+        row = find(conn, "shorts_candidates", candidate_id)
+        if body.variant >= len(row["document"]["variants"]):
+            raise HTTPException(404, "this part has no such variant")
+        job = new_job(conn, ws, row["project_id"], "shorts", row["source_id"])
+    ref = JobRef(ws, str(job["id"]), str(row["source_id"]))
+    one = ShortRequest(str(candidate_id), body.variant, body.aspect)
+    start_job(request, ws, job, "ShortsWorkflow", [ref, 0.0, one])
+    return job_view(job)
+
+
 class NewRender(Body):
     codec: Codec = "h264"
     # Shapes to make from this one edit. None makes the shape the edit has.
@@ -705,6 +783,44 @@ def render_edl(
     body = body or NewRender()
     output = RenderRequest(body.codec, list(body.aspects) if body.aspects else None)
     start_job(request, ws, job, "EditWorkflow", [ref, None, str(edl_id), output])
+    return job_view(job)
+
+
+@app.get("/edls/{edl_id}/fidelity")
+def show_fidelity(edl_id: UUID, ws: Workspace) -> list[Fidelity]:
+    """What other editors can hold of this edit, before anything is exported."""
+    with db.workspace(ws) as conn:
+        row = find(conn, "edls", edl_id)
+    try:
+        return fidelity(compile_edl(parse_edl(row["document"])))
+    except CompileError as exc:
+        raise HTTPException(422, {"issues": exc.as_dicts()}) from exc
+
+
+class NewExport(Body):
+    media: bool = True  # put the recording into the file
+
+
+@app.post("/edls/{edl_id}/export", status_code=202)
+def export_edl(
+    edl_id: UUID, ws: Workspace, request: Request, body: NewExport | None = None
+) -> dict[str, Any]:
+    """Projects for Premiere Pro, DaVinci Resolve and OTIO, with their files, as one ZIP."""
+    body = body or NewExport()
+    with db.workspace(ws) as conn:
+        row = find(conn, "edls", edl_id)
+        try:
+            plan = compile_edl(parse_edl(row["document"]))
+        except CompileError as exc:
+            raise HTTPException(422, {"issues": exc.as_dicts()}) from exc
+        job = new_job(conn, ws, row["project_id"], "export", UUID(plan.source_id))
+        conn.execute("UPDATE jobs SET edl_id = %s WHERE id = %s", (edl_id, job["id"]))
+        conn.execute(
+            "INSERT INTO exports (workspace_id, edl_id, job_id, media) VALUES (%s, %s, %s, %s)",
+            (ws, edl_id, job["id"], body.media),
+        )
+    ref = JobRef(ws, str(job["id"]), plan.source_id)
+    start_job(request, ws, job, "ExportWorkflow", [ref, str(edl_id), body.media])
     return job_view(job)
 
 

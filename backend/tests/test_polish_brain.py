@@ -377,3 +377,10 @@ def test_subtitle_files() -> None:
     assert srt[1].startswith("00:00:0") and "," in srt[1]
     assert subtitles(after, "vtt").startswith("WEBVTT\n\n1\n00:00:0")
     assert "tiny bridge" not in subtitles(after, "txt")
+
+
+def test_a_word_with_a_hyphen_stays_whole() -> None:
+    f = footage(speak((0, "This is an institute -wide list of courses.")), 8)
+    _, after = run(f, direction(captions="medium"))
+    said = [w["text"] for o in of(after, OpType.CAPTION) for w in o.params["words"]]
+    assert "institute-wide" in said and "-wide" not in said

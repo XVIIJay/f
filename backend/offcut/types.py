@@ -72,6 +72,13 @@ class ReframeRequest:
 
 
 @dataclass
+class ShortRequest:
+    candidate_id: str
+    variant: int = 0
+    aspect: str = "9:16"
+
+
+@dataclass
 class RenderRequest:
     codec: str = "h264"  # media.render.Codec
     aspects: list[str] | None = None  # None: the shape of the edit
