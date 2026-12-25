@@ -30,11 +30,13 @@ pytestmark = [
 
 @pytest.fixture(scope="module")
 def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    from offcut.library import seed
     from offcut.migrate import migrate
     from offcut.storage import ensure_bucket
 
     migrate(os.environ["OFFCUT_DATABASE_OWNER_URL"], os.environ["OFFCUT_DATABASE_URL"])
     ensure_bucket()
+    seed(os.environ["OFFCUT_DATABASE_OWNER_URL"])
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -295,3 +297,95 @@ def test_database_enforces_isolation_without_the_api(server: str) -> None:
         assert conn.execute("SELECT count(*) FROM projects").fetchone() == (0,)
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("SELECT * FROM api_tokens")
+
+
+def plan_and_run(c: httpx.Client, project: str, source: str, request: str, **run: Any) -> Any:
+    body = {"sourceId": source, "request": request}
+    job = wait(c, c.post(f"/projects/{project}/plan", json=body).json()["id"])
+    assert job["status"] == "succeeded", job
+    plan = c.get(f"/projects/{project}/plans").json()[-1]
+    done = c.post(f"/plans/{plan['id']}/run", json=run)
+    assert done.status_code == 201, done.text
+    return plan, done.json()
+
+
+def test_library_own_files_marks_dictionary_and_credits(server: str, tmp_path: Path) -> None:
+    c, stranger = client(server), client(server)
+    built_in = c.get("/assets", params={"kind": "music"}).json()
+    assert len(built_in) >= 10 and all(a["licence"] and a["builtIn"] for a in built_in)
+    assert c.get("/assets", params={"q": "whoosh"}).json()[0]["category"] == "whoosh"
+
+    sound = tmp_path / "bell.wav"
+    make = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=880:d=0.6", str(sound)]
+    subprocess.run(make, check=True)
+    about = {"kind": "sound", "category": "sting", "name": "Bell"}
+    data = sound.read_bytes()
+    assert c.post("/assets", params=about, content=data).status_code == 422  # no licence
+    about |= {"licence": "Recorded by me", "attribution": "Bell by me"}
+    bad = c.post("/assets", params=about, content=b"not a sound")
+    assert bad.status_code == 422 and "could not be read" in bad.json()["detail"]
+    own = c.post("/assets", params=about, content=data)
+    assert own.status_code == 201, own.text
+    id_ = own.json()["id"]
+    assert own.json()["asset"]["samples"] == 28800
+    assert httpx.get(c.get(f"/assets/{id_}/media").json()["url"]).content[:4] == b"fLaC"
+    assert stranger.get(f"/assets/{id_}/media").status_code == 404
+    assert stranger.put(f"/assets/{id_}/mark", json={"mark": "banned"}).status_code == 404
+    assert id_ not in {a["id"] for a in stranger.get("/assets").json()}
+    assert c.put(f"/assets/{id_}/mark", json={"mark": "favourite"}).json()["mark"] == "favourite"
+    assert c.delete(f"/assets/{built_in[0]['id']}").status_code == 409
+
+    words = {"entries": {"Off Cut": "Offcut"}}
+    assert c.put("/dictionary", json=words).json() == {"entries": {"off cut": "Offcut"}}
+    assert stranger.get("/dictionary").json() == {"entries": {}}
+
+    project, job = upload(c, make_video(tmp_path / "a.mp4", Fraction(30), 12).read_bytes())
+    wait(c, job["id"])
+    _, ran = plan_and_run(c, project, job["source"], "remove the pauses")
+    op = {
+        "id": "sfx-1", "type": "sfx", "startTick": 705_600_000 // 30, "endTick": 705_600_000 // 15,
+        "track": "sounds", "params": {"assetId": id_}, "reason": "Added by hand",
+        "confidence": 1, "createdBy": "user",
+    }  # fmt: skip
+    change = {"label": "Bell", "ops": [{"action": "put", "id": "sfx-1", "op": op}]}
+    changed = c.patch(f"/edls/{ran['id']}/ops", json=change)
+    assert changed.status_code == 201, changed.text
+    # The description of the file comes from the library, not from the client.
+    assert changed.json()["edl"]["assets"][0]["samples"] == 28800
+    report = c.get(f"/edls/{changed.json()['id']}/licences").json()
+    assert report["credits"] == "Bell by me" and report["items"][0]["licence"] == "Recorded by me"
+    assert c.delete(f"/assets/{id_}").status_code == 409  # in use
+    unknown = {**op, "id": "sfx-2", "params": {"assetId": "nope"}}
+    change = {"label": "x", "ops": [{"action": "put", "id": "sfx-2", "op": unknown}]}
+    assert c.patch(f"/edls/{changed.json()['id']}/ops", json=change).status_code == 422
+
+
+def test_polished_edit_is_rendered_with_sound_and_checked(server: str, tmp_path: Path) -> None:
+    c = client(server)
+    project, job = upload(c, make_video(tmp_path / "a.mp4", Fraction(30), 20).read_bytes())
+    source = job["source"]
+    while c.get(f"/projects/{project}").json()["sources"][0]["status"] != "ready":
+        time.sleep(0.1)
+    plan, ran = plan_and_run(c, project, source, "make an epic video without captions")
+    shown = plan["directions"][0]
+    assert {"cut", "zooms", "sounds", "music", "effects"} <= set(shown["kinds"])
+    assert shown["counts"]["music"] == 1 and len(shown["tracks"]) == 1
+    kinds = {o["type"] for o in ran["edl"]["ops"]}
+    assert "music" in kinds and "caption" not in kinds
+
+    # Only the music goes; the rest is the same.
+    _, quiet = plan_and_run(c, project, source, "remove the music")
+    assert quiet["edl"]["ops"] == [o for o in ran["edl"]["ops"] if o["type"] != "music"]
+    # Parts of a plan can be left out when it is run.
+    _, some = plan_and_run(c, project, source, "add music and zooms", kinds=["music"])
+    music = [o for o in some["edl"]["ops"] if o["type"] == "music"]
+    assert len(music) == 1
+
+    done = wait(c, c.post(f"/edls/{some['id']}/render").json()["id"])
+    assert done["status"] == "succeeded", done
+    render = c.get(f"/edls/{some['id']}").json()["renders"][0]
+    assert render["report"]["ok"], render["report"]
+    assert c.get(f"/edls/{some['id']}/captions.vtt").text.startswith("WEBVTT")
+
+    lost = c.post(f"/sources/{source}/track", json={"frame": 0, "x": 0.5, "y": 0.5, "frames": 30})
+    assert lost.status_code == 422 or lost.json()["path"][0] == [0, 0.5, 0.5]

@@ -1,19 +1,21 @@
 """Keeps a scoped request scoped. The check compares two edits and trusts nobody, model or code."""
 
-from collections.abc import Collection
-from typing import Annotated, Literal
+from collections.abc import Collection, Sequence
+from typing import Annotated, Any, Literal
 
 import numpy as np
 from pydantic import Field
 
 from ..compiler import CompileError, CompileIssue, compile_edl
 from ..edits import merge_ai_cuts
-from ..edl import EDL, EditOp, Model, OpType
-from ..timebase import ticks_per_frame
+from ..edl import EDL, TRACK_OF, Asset, CaptionStyle, EditOp, Model, OpType
+from ..timebase import seconds_to_ticks, ticks_per_frame
 from .cutter import Range, frames_of, subtract
 from .moments import Moment
 
 Tick = Annotated[int, Field(strict=True, ge=0)]
+CUTS = (OpType.CUT,)
+SOUND_ROOM = seconds_to_ticks(0.7)  # two sounds closer than this disturb each other
 KEEPS_CONTENT = {"manual", "story", "repeat"}  # switching these off means: I want this footage
 
 
@@ -52,16 +54,65 @@ def _tpf(edl: EDL) -> int:
 
 
 def _place(op: EditOp, a: int, b: int, tpf: int) -> EditOp:
-    place = {"start_tick": a * tpf, "end_tick": b * tpf}
-    return op if frames_of(op, tpf) == (a, b) else op.model_copy(update=place)
+    if frames_of(op, tpf) == (a, b):
+        return op
+    # The sound may change earlier than the picture only at the end that was planned.
+    params = {k: v for k, v in op.params.items() if k != "soundShift"}
+    return op.model_copy(update={"start_tick": a * tpf, "end_tick": b * tpf, "params": params})
 
 
-def fit(base: EDL, fresh: list[EditOp], target: Target) -> list[EditOp]:
-    """New AI cuts inside the target; everything else exactly as it was."""
+def fit(
+    base: EDL, fresh: list[EditOp], target: Target, types: Collection[OpType] = CUTS
+) -> list[EditOp]:
+    """New AI ops of the given types inside the target; everything else exactly as it was."""
+    if target.kind == "track":
+        types = [t for t in types if TRACK_OF.get(t) == target.track]
+    result = [o for o in base.ops if o.type not in types]
+    if OpType.CUT in types:
+        cuts = base.model_copy(update={"ops": [o for o in base.ops if o.type is OpType.CUT]})
+        result += _fit_cuts(cuts, [o for o in fresh if o.type is OpType.CUT], target)
+    for type_ in types:
+        if type_ is not OpType.CUT:
+            old = [o for o in base.ops if o.type is type_]
+            result += _fit_others(old, [o for o in fresh if o.type is type_], target, _tpf(base))
+    return _unique(sorted(result, key=lambda o: (o.start_tick, o.id)))
+
+
+def _unique(ops: list[EditOp]) -> list[EditOp]:
+    """Locked ops keep their ids; others step aside."""
+    used = {o.id for o in ops if o.locked}
+    result = []
+    for op in ops:
+        id_ = op.id
+        while not op.locked and id_ in used:
+            id_ += "a"
+        used.add(id_)
+        result.append(op if id_ == op.id else op.model_copy(update={"id": id_}))
+    return result
+
+
+def _fit_others(old: list[EditOp], fresh: list[EditOp], target: Target, tpf: int) -> list[EditOp]:
+    """What the user made, changed or switched off stays, and nothing new is put on top of it."""
+    scope = target.frames(tpf)
+
+    def inside(op: EditOp) -> bool:
+        a, b = frames_of(op, tpf)
+        return scope is None or any(a >= x and b <= y for x, y in scope)
+
+    keep = [o for o in old if o.locked or not inside(o)]
+    room = SOUND_ROOM if fresh and fresh[0].type is OpType.SFX else 0
+    return keep + [
+        o
+        for o in fresh
+        if inside(o)
+        and not any(k.start_tick < o.end_tick + room and k.end_tick > o.start_tick - room
+                    for k in keep)
+    ]  # fmt: skip
+
+
+def _fit_cuts(base: EDL, fresh: list[EditOp], target: Target) -> list[EditOp]:
     tpf, total = _tpf(base), base.sources[0].duration_frames
     scope = target.frames(tpf)
-    if target.kind == "track" and target.track not in {o.track for o in fresh} | {"v1"}:
-        return list(base.ops)
     if scope is None:
         return merge_ai_cuts(base.ops, fresh, tpf)
     outside = subtract([(0, total)], scope)
@@ -125,21 +176,40 @@ def violations(
             issues.append(
                 CompileIssue("OUT_OF_SCOPE", f"footage outside the selection changes at frame {at}")
             )
-    for name in ("sources", "tracks", "markers", "splits", "muted_audio_tracks"):
+    if before.caption_style != after.caption_style and (
+        OpType.CAPTION not in types or target.kind != "all"
+    ):
+        issues.append(CompileIssue("OUT_OF_SCOPE", "the caption style would change"))
+    for name in ("sources", "tracks", "markers", "splits", "muted_audio_tracks", "levels"):
         if getattr(before, name) != getattr(after, name):
             issues.append(CompileIssue("OUT_OF_SCOPE", f"{name} would change"))
     return issues
 
 
 def propose(
-    base: EDL, fresh: list[EditOp], target: Target, types: Collection[OpType] = (OpType.CUT,)
+    base: EDL,
+    fresh: list[EditOp],
+    target: Target,
+    types: Collection[OpType] = CUTS,
+    assets: Sequence[Asset] = (),
+    style: CaptionStyle | None = None,
 ) -> EDL:
     """The edit a plan leads to. Raises CompileError if it is invalid or leaves the target."""
-    after = base.model_copy(update={"ops": fit(base, fresh, target)})
+    ops = fit(base, fresh, target, types)
+    changes: dict[str, Any] = {"ops": ops, "assets": used_assets(ops, [*base.assets, *assets])}
+    if style and target.kind == "all":
+        changes["caption_style"] = style
+    after = base.model_copy(update=changes)
     if issues := violations(base, after, target, types):
         raise CompileError(issues)
     compile_edl(after)
     return after
+
+
+def used_assets(ops: Sequence[EditOp], known: Sequence[Asset]) -> list[Asset]:
+    """The assets the ops refer to, each once. A newer description replaces an older one."""
+    ids = {o.params.get("assetId") for o in ops}
+    return sorted({a.id: a for a in known if a.id in ids}.values(), key=lambda a: a.id)
 
 
 def decided(base: EDL, moments: list[Moment]) -> tuple[frozenset[int], frozenset[int]]:
@@ -149,7 +219,11 @@ def decided(base: EDL, moments: list[Moment]) -> tuple[frozenset[int], frozenset
     keep: set[int] = set()
     remove: set[int] = set()
     for op in base.ops:
-        if not op.locked or (op.enabled is False and op.params["category"] not in KEEPS_CONTENT):
+        if (
+            op.type is not OpType.CUT
+            or not op.locked
+            or (op.enabled is False and op.params["category"] not in KEEPS_CONTENT)
+        ):
             continue
         a, b = (f / fps for f in frames_of(op, tpf))
         for i, m in enumerate(moments):

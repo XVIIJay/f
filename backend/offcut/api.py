@@ -1,7 +1,6 @@
 """HTTP API. OpenAPI document at /openapi.json."""
 
 import asyncio
-import hashlib
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -9,25 +8,28 @@ from datetime import timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
-import anyio.from_thread
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
-from pydantic.alias_generators import to_camel
+from pydantic import Field
 from temporalio.client import Client, WorkflowFailureError
 
-from . import db, storage, versions
+from . import api_library, db, library, storage, versions
 from .activities import transcriber
+from .analysis.audio import HOP_SECONDS, AudioAnalysis
 from .analysis.silence import refine_words
 from .analysis.transcribe import Transcript
 from .brain.alternatives import alternatives
-from .brain.scope import Target, propose
+from .brain.forms import Mode
+from .brain.outcome import apply
+from .brain.scope import Target
 from .brain.understand import load_footage, new_edl
 from .compiler import CompileError, compile_edl, parse_edl
 from .config import settings
+from .deps import Body, Workspace, find, job_view, new_job, start_job
 from .edits import EdlPatch, apply_patch, diff
-from .edl import Brief, EditOp
+from .edl import EDL, Asset, Brief
+from .media.mix import speech_level
 from .media.probe import Probe
 from .types import GENERAL_QUEUE, EditRequest, JobRef, PlanRequest
 
@@ -46,32 +48,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Offcut API", version="0.1.0", lifespan=lifespan)
-
-
-class Body(BaseModel):
-    model_config = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
-
-
-def current_workspace(authorization: Annotated[str, Header()] = "") -> str:
-    scheme, _, token = authorization.partition(" ")
-    found = None
-    if scheme.lower() == "bearer" and token:
-        found = db.workspace_for_token(hashlib.sha256(token.encode()).hexdigest())
-    if found is None:
-        raise HTTPException(401, "a valid API token is required")
-    return found
-
-
-Workspace = Annotated[str, Depends(current_workspace)]
-
-
-def _find(
-    conn: db.Conn, table: Literal["projects", "sources", "edls", "jobs", "plans"], id_: UUID
-) -> Any:
-    row = db.one(conn, f"SELECT * FROM {table} WHERE id = %s", id_)
-    if row is None:
-        raise HTTPException(404, f"{table[:-1]} not found")
-    return row
+app.include_router(api_library.router)
 
 
 # --- projects -------------------------------------------------------------------------------
@@ -109,7 +86,7 @@ def list_projects(ws: Workspace) -> list[dict[str, Any]]:
 @app.get("/projects/{project_id}")
 def get_project(project_id: UUID, ws: Workspace) -> dict[str, Any]:
     with db.workspace(ws) as conn:
-        project = _find(conn, "projects", project_id)
+        project = find(conn, "projects", project_id)
         sources = conn.execute(
             "SELECT * FROM sources WHERE project_id = %s ORDER BY created_at", (project_id,)
         ).fetchall()
@@ -127,7 +104,7 @@ def get_project(project_id: UUID, ws: Workspace) -> dict[str, Any]:
         "id": project["id"],
         "name": project["name"],
         "sources": [_source_view(s) for s in sources],
-        "jobs": [_job_view(j) for j in jobs],
+        "jobs": [job_view(j) for j in jobs],
         "headEdlId": project["head_edl_id"],
         "edls": [
             {
@@ -188,7 +165,7 @@ def create_upload(body: NewUpload, ws: Workspace) -> dict[str, Any]:
     source_id = uuid4()
     key = f"{ws}/sources/{source_id}"
     with db.workspace(ws) as conn:
-        _find(conn, "projects", body.project_id)
+        find(conn, "projects", body.project_id)
         row = db.must(
             conn,
             "INSERT INTO sources (id, workspace_id, project_id, filename, size_bytes, part_size, "
@@ -207,7 +184,7 @@ def create_upload(body: NewUpload, ws: Workspace) -> dict[str, Any]:
 
 def _uploading(ws: str, source_id: UUID) -> dict[str, Any]:
     with db.workspace(ws) as conn:
-        row: dict[str, Any] = _find(conn, "sources", source_id)
+        row: dict[str, Any] = find(conn, "sources", source_id)
     if row["status"] != "uploading" or not row["upload_id"]:
         raise HTTPException(409, "this upload is already complete")
     return row
@@ -253,16 +230,16 @@ def complete_upload(
         )
         if changed is None:
             raise HTTPException(409, "this upload is already complete")
-        job = _new_job(conn, ws, row["project_id"], "ingest", source_id)
-    _start(request, ws, job, "IngestWorkflow", [JobRef(ws, str(job["id"]), str(source_id))])
-    return _job_view(job)
+        job = new_job(conn, ws, row["project_id"], "ingest", source_id)
+    start_job(request, ws, job, "IngestWorkflow", [JobRef(ws, str(job["id"]), str(source_id))])
+    return job_view(job)
 
 
 @app.get("/sources/{source_id}/media")
 def source_media(source_id: UUID, ws: Workspace) -> dict[str, Any]:
     """Signed, expiring links to derived files."""
     with db.workspace(ws) as conn:
-        _find(conn, "sources", source_id)
+        find(conn, "sources", source_id)
         rows = conn.execute("SELECT * FROM proxies WHERE source_id = %s", (source_id,)).fetchall()
     return {
         r["kind"]: {"url": storage.download_url(r["object_key"]), "meta": r["meta"]} for r in rows
@@ -272,7 +249,7 @@ def source_media(source_id: UUID, ws: Workspace) -> dict[str, Any]:
 @app.get("/sources/{source_id}/transcript")
 def source_transcript(source_id: UUID, ws: Workspace) -> dict[str, Any]:
     with db.workspace(ws) as conn:
-        source = _find(conn, "sources", source_id)
+        source = find(conn, "sources", source_id)
         row = db.one(
             conn,
             "SELECT result FROM analyses WHERE source_sha256 = %s AND analyser = 'transcript' "
@@ -282,16 +259,19 @@ def source_transcript(source_id: UUID, ws: Workspace) -> dict[str, Any]:
         )
         heard = db.one(
             conn,
-            "SELECT result->'speech' AS speech FROM analyses WHERE source_sha256 = %s "
+            "SELECT result FROM analyses WHERE source_sha256 = %s "
             "AND analyser = 'audio' ORDER BY created_at DESC LIMIT 1",
             source["sha256"],
         )
     if row is None:
         raise HTTPException(404, "there is no transcript yet")
     transcript = Transcript.model_validate(row["result"])
-    speech = [(s, e) for s, e in heard["speech"]] if heard else []
+    sound = AudioAnalysis.model_validate(heard["result"]) if heard else None
+    speech = sound.speech if sound else []
     transcript.words = refine_words(transcript.words, speech)
-    return transcript.model_dump()
+    level = speech_level(sound.envelope_db if sound else [], speech, HOP_SECONDS)
+    # The preview needs these to make music quieter under speech exactly as the finished video.
+    return {**transcript.model_dump(), "speech": speech, "speechLevel": level}
 
 
 # --- edits and renders ----------------------------------------------------------------------
@@ -307,18 +287,18 @@ class NewEdit(Body):
 def create_edit(project_id: UUID, body: NewEdit, ws: Workspace, request: Request) -> dict[str, Any]:
     """Remove silence. Builds on the open version and keeps every op the user locked."""
     with db.workspace(ws) as conn:
-        project = _find(conn, "projects", project_id)
-        source = _find(conn, "sources", body.source_id)
+        project = find(conn, "projects", project_id)
+        source = find(conn, "sources", body.source_id)
         if source["project_id"] != project_id:
             raise HTTPException(404, "source not found")
         if source["status"] != "ready":
             raise HTTPException(409, f"the source is not ready (status: {source['status']})")
-        job = _new_job(conn, ws, project_id, "edit", body.source_id)
+        job = new_job(conn, ws, project_id, "edit", body.source_id)
     ref = JobRef(ws, str(job["id"]), str(body.source_id))
     head = project["head_edl_id"]
     edit = EditRequest(body.pacing, str(head) if head else None, body.render)
-    _start(request, ws, job, "EditWorkflow", [ref, edit, None])
-    return _job_view(job)
+    start_job(request, ws, job, "EditWorkflow", [ref, edit, None])
+    return job_view(job)
 
 
 class NewPlan(Body):
@@ -331,6 +311,7 @@ class NewPlan(Body):
     parent_direction: int = Field(default=0, ge=0, le=2)
     avoid: bool = False  # give a different plan for the same request
     answer: str = Field(default="", max_length=500)
+    mode: Mode = "all"  # which kinds of edit may change
 
 
 @app.post("/projects/{project_id}/plan", status_code=202)
@@ -339,15 +320,15 @@ def create_plan(project_id: UUID, body: NewPlan, ws: Workspace, request: Request
     if body.target.kind == "ranges" and not body.target.ranges:
         raise HTTPException(422, "the selection is empty")
     with db.workspace(ws) as conn:
-        _find(conn, "projects", project_id)
-        source = _find(conn, "sources", body.source_id)
+        find(conn, "projects", project_id)
+        source = find(conn, "sources", body.source_id)
         if source["project_id"] != project_id:
             raise HTTPException(404, "source not found")
         if source["status"] != "ready":
             raise HTTPException(409, f"the source is not ready (status: {source['status']})")
-        if body.parent_id and _find(conn, "plans", body.parent_id)["project_id"] != project_id:
+        if body.parent_id and find(conn, "plans", body.parent_id)["project_id"] != project_id:
             raise HTTPException(404, "plan not found")
-        job = _new_job(conn, ws, project_id, "plan", body.source_id)
+        job = new_job(conn, ws, project_id, "plan", body.source_id)
     plan = PlanRequest(
         request=body.request,
         target=body.target.model_dump(by_alias=True),
@@ -357,9 +338,11 @@ def create_plan(project_id: UUID, body: NewPlan, ws: Workspace, request: Request
         parent_direction=body.parent_direction,
         avoid=body.avoid,
         answer=body.answer,
+        mode=body.mode,
     )
-    _start(request, ws, job, "PlanWorkflow", [JobRef(ws, str(job["id"]), str(source["id"])), plan])
-    return _job_view(job)
+    ref = JobRef(ws, str(job["id"]), str(source["id"]))
+    start_job(request, ws, job, "PlanWorkflow", [ref, plan])
+    return job_view(job)
 
 
 def _plan_view(p: dict[str, Any]) -> dict[str, Any]:
@@ -384,10 +367,15 @@ def _plan_view(p: dict[str, Any]) -> dict[str, Any]:
                 "summary": d["summary"],
                 "pace": d["pace"],
                 "targetSeconds": d["targetSeconds"],
-                "music": d["music"],
-                "effects": d["effects"],
                 "assumptions": d["assumptions"],
                 **{k: r[k] for k in ("seconds", "cuts", "beats", "kept", "moments")},
+                # Plans from before there was anything but cutting have none of these.
+                "kinds": r.get("kinds", ["cut"]),
+                "counts": r.get("counts", {}),
+                "yours": r.get("yours", {}),
+                "notes": r.get("notes", []),
+                "planners": r.get("planners", {}),
+                "tracks": [a["name"] for a in r.get("assets", []) if a["kind"] == "music"],
             }
             for d, r in zip(draft["directions"], p["results"], strict=True)
         ],
@@ -402,7 +390,7 @@ def _plan_view(p: dict[str, Any]) -> dict[str, Any]:
 def list_plans(project_id: UUID, ws: Workspace) -> list[dict[str, Any]]:
     """The conversation about this project, oldest first."""
     with db.workspace(ws) as conn:
-        _find(conn, "projects", project_id)
+        find(conn, "projects", project_id)
         rows = conn.execute(
             "SELECT * FROM plans WHERE project_id = %s ORDER BY created_at DESC LIMIT 50",
             (project_id,),
@@ -412,22 +400,23 @@ def list_plans(project_id: UUID, ws: Workspace) -> list[dict[str, Any]]:
 
 class RunPlan(Body):
     direction: int = Field(default=0, ge=0, le=2)
+    kinds: list[Mode] | None = None  # leave out what is not wanted; None means everything
 
 
 @app.post("/plans/{plan_id}/run", status_code=201)
 def run_plan(plan_id: UUID, body: RunPlan, ws: Workspace) -> dict[str, Any]:
     """Make the planned edit a new version. Uses the open version, even if it is newer."""
     with db.workspace(ws) as conn:
-        plan = _find(conn, "plans", plan_id)
+        plan = find(conn, "plans", plan_id)
         if body.direction >= len(plan["results"]):
             raise HTTPException(404, "the plan has no such direction")
         project = _lock_project(conn, plan["project_id"])
         parent = None
         if project["head_edl_id"]:
-            parent = _find(conn, "edls", project["head_edl_id"])
+            parent = find(conn, "edls", project["head_edl_id"])
             base = parse_edl(parent["document"])
         else:
-            source = _find(conn, "sources", plan["source_id"])
+            source = find(conn, "sources", plan["source_id"])
             heard = db.one(
                 conn,
                 "SELECT result->'output_tracks' AS tracks FROM analyses WHERE source_sha256 = %s "
@@ -437,10 +426,11 @@ def run_plan(plan_id: UUID, body: RunPlan, ws: Workspace) -> dict[str, Any]:
             info = Probe.model_validate(source["probe"])
             base = new_edl(source, info, heard["tracks"] if heard else [], 1, None)
         chosen = plan["draft"]["directions"][body.direction]
-        ops = [EditOp.model_validate(o) for o in plan["results"][body.direction]["ops"]]
-        target = Target.model_validate(plan["target"])
+        result = {"target": plan["target"], "kinds": ["cut"], "assets": []}
+        result |= plan["results"][body.direction]
+        target = Target.model_validate(result["target"])
         try:
-            after = propose(base, ops, target)
+            after = apply(base, result, body.kinds)
         except CompileError as exc:
             raise HTTPException(422, {"message": str(exc), "issues": exc.as_dicts()}) from exc
         changes: dict[str, Any] = {
@@ -478,15 +468,16 @@ def run_plan(plan_id: UUID, body: RunPlan, ws: Workspace) -> dict[str, Any]:
 def get_alternatives(edl_id: UUID, op_id: str, ws: Workspace) -> list[dict[str, Any]]:
     """Other ways to make one cut, each as a ready patch for PATCH /edls/{id}/ops."""
     with db.workspace(ws) as conn:
-        edl = parse_edl(_find(conn, "edls", edl_id)["document"])
+        edl = parse_edl(find(conn, "edls", edl_id)["document"])
+        shelf = library.rows(conn)
         op = next((o for o in edl.ops if o.id == op_id), None)
         if op is None:
             raise HTTPException(404, "op not found")
-        source = _find(conn, "sources", UUID(edl.sources[0].id))
+        source = find(conn, "sources", UUID(edl.sources[0].id))
         footage = load_footage(conn, source)
     if footage is None:
         return []
-    return [a.model_dump(mode="json", by_alias=True) for a in alternatives(edl, op, footage)]
+    return [a.model_dump(mode="json", by_alias=True) for a in alternatives(edl, op, footage, shelf)]
 
 
 MAX_NOTE = 5 * 1024**2
@@ -523,7 +514,7 @@ async def speech(request: Request, ws: Workspace) -> dict[str, str]:
 @app.get("/edls/{edl_id}")
 def get_edl(edl_id: UUID, ws: Workspace) -> dict[str, Any]:
     with db.workspace(ws) as conn:
-        row = _find(conn, "edls", edl_id)
+        row = find(conn, "edls", edl_id)
         renders = conn.execute(
             "SELECT * FROM renders WHERE edl_id = %s ORDER BY created_at DESC", (edl_id,)
         ).fetchall()
@@ -557,17 +548,28 @@ def _lock_project(conn: db.Conn, project_id: UUID) -> dict[str, Any]:
     return row
 
 
+def _assets(conn: db.Conn, edl: EDL, patch: EdlPatch) -> list[Asset]:
+    """Descriptions of newly used library files. They come from the database, not the client."""
+    known = {a.id for a in edl.assets}
+    used = {c.op.params.get("assetId") for c in patch.ops if c.op}
+    fresh = [i for i in used if isinstance(i, str) and i not in known]
+    return [Asset.model_validate(r["document"]) for r in library.rows(conn, fresh)]
+
+
 @app.patch("/edls/{edl_id}/ops", status_code=201)
 def change_ops(edl_id: UUID, body: EdlPatch, ws: Workspace) -> dict[str, Any]:
     """Apply a user's changes as a new version. The given version must be the open one."""
     with db.workspace(ws) as conn:
-        parent = _find(conn, "edls", edl_id)
+        parent = find(conn, "edls", edl_id)
         project = _lock_project(conn, parent["project_id"])
         if project["head_edl_id"] != edl_id:
             raise HTTPException(409, "this project was changed somewhere else; reload to continue")
         try:
             edl = apply_patch(
-                parse_edl(parent["document"]), body, versions.next_version(conn, project["id"])
+                parse_edl(parent["document"]),
+                body,
+                versions.next_version(conn, project["id"]),
+                _assets(conn, parse_edl(parent["document"]), body),
             )
         except CompileError as exc:
             raise HTTPException(422, {"message": str(exc), "issues": exc.as_dicts()}) from exc
@@ -585,7 +587,7 @@ class NewBranch(Body):
 def create_branch(edl_id: UUID, body: NewBranch, ws: Workspace) -> dict[str, Any]:
     """Copy any version to the start of a named branch and open it."""
     with db.workspace(ws) as conn:
-        parent = _find(conn, "edls", edl_id)
+        parent = find(conn, "edls", edl_id)
         project = _lock_project(conn, parent["project_id"])
         if db.one(
             conn,
@@ -623,7 +625,7 @@ def open_version(project_id: UUID, body: NewHead, ws: Workspace) -> dict[str, An
     """Open an existing version: undo, redo and restore. Nothing is deleted."""
     with db.workspace(ws) as conn:
         _lock_project(conn, project_id)
-        row = _find(conn, "edls", body.edl_id)
+        row = find(conn, "edls", body.edl_id)
         if row["project_id"] != project_id:
             raise HTTPException(404, "edl not found")
         versions.set_head(conn, project_id, body.edl_id)
@@ -633,7 +635,7 @@ def open_version(project_id: UUID, body: NewHead, ws: Workspace) -> dict[str, An
 @app.get("/edls/{edl_id}/compare/{other_id}")
 def compare(edl_id: UUID, other_id: UUID, ws: Workspace) -> dict[str, Any]:
     with db.workspace(ws) as conn:
-        a, b = (_find(conn, "edls", i) for i in (edl_id, other_id))
+        a, b = (find(conn, "edls", i) for i in (edl_id, other_id))
     if a["project_id"] != b["project_id"]:
         raise HTTPException(409, "these versions belong to different projects")
     return diff(parse_edl(a["document"]), parse_edl(b["document"]))
@@ -642,79 +644,25 @@ def compare(edl_id: UUID, other_id: UUID, ws: Workspace) -> dict[str, Any]:
 @app.post("/edls/{edl_id}/render", status_code=202)
 def render_edl(edl_id: UUID, ws: Workspace, request: Request) -> dict[str, Any]:
     with db.workspace(ws) as conn:
-        row = _find(conn, "edls", edl_id)
+        row = find(conn, "edls", edl_id)
         try:
             plan = compile_edl(parse_edl(row["document"]))
         except CompileError as exc:
             raise HTTPException(422, {"issues": exc.as_dicts()}) from exc
-        job = _new_job(conn, ws, row["project_id"], "render", UUID(plan.source_id))
+        job = new_job(conn, ws, row["project_id"], "render", UUID(plan.source_id))
         conn.execute("UPDATE jobs SET edl_id = %s WHERE id = %s", (edl_id, job["id"]))
     ref = JobRef(ws, str(job["id"]), plan.source_id)
-    _start(request, ws, job, "EditWorkflow", [ref, None, str(edl_id)])
-    return _job_view(job)
+    start_job(request, ws, job, "EditWorkflow", [ref, None, str(edl_id)])
+    return job_view(job)
 
 
 # --- jobs -----------------------------------------------------------------------------------
 
 
-def _job_view(j: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "id": str(j["id"]),
-        "kind": j["kind"],
-        "status": j["status"],
-        "stages": j["stages"],
-        "error": j["error"],
-        "sourceId": str(j["source_id"]) if j["source_id"] else None,
-        "edlId": str(j["edl_id"]) if j["edl_id"] else None,
-        "planId": str(j["plan_id"]) if j["plan_id"] else None,
-        "createdAt": j["created_at"].isoformat(),
-        "finishedAt": j["finished_at"].isoformat() if j["finished_at"] else None,
-    }
-
-
-def _new_job(
-    conn: db.Conn, ws: str, project_id: UUID, kind: str, source_id: UUID
-) -> dict[str, Any]:
-    return db.must(
-        conn,
-        "INSERT INTO jobs (workspace_id, project_id, kind, source_id) "
-        "VALUES (%s, %s, %s, %s) RETURNING *",
-        ws,
-        project_id,
-        kind,
-        source_id,
-    )
-
-
-def _start(request: Request, ws: str, job: dict[str, Any], name: str, args: list[Any]) -> None:
-    client: Client = request.app.state.temporal
-
-    async def start() -> None:
-        await client.start_workflow(
-            name, args=args, id=f"{job['kind']}-{job['id']}", task_queue=GENERAL_QUEUE
-        )
-
-    try:
-        anyio.from_thread.run(start)
-    except Exception as exc:
-        message = "the job could not be started; try again"
-        with db.workspace(ws) as conn:
-            conn.execute(
-                "UPDATE jobs SET status = 'failed', error = %s, finished_at = now() WHERE id = %s",
-                (message, job["id"]),
-            )
-            if job["kind"] == "ingest":
-                conn.execute(
-                    "UPDATE sources SET status = 'failed', error = %s WHERE id = %s",
-                    (message, job["source_id"]),
-                )
-        raise HTTPException(503, message) from exc
-
-
 @app.get("/jobs/{job_id}")
 def get_job(job_id: UUID, ws: Workspace) -> dict[str, Any]:
     with db.workspace(ws) as conn:
-        return _job_view(_find(conn, "jobs", job_id))
+        return job_view(find(conn, "jobs", job_id))
 
 
 @app.get("/jobs/{job_id}/events")

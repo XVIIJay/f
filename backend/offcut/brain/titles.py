@@ -1,0 +1,170 @@
+"""Captions: how speech is split into lines, spelled, emphasised and placed."""
+
+import re
+from dataclasses import dataclass
+
+from ..edl import EditOp, OpType
+from .arrange import Line, Work
+from .cutter import length
+from .events import Scene
+from .forms import (
+    Amount,
+)
+from .moments import plain
+
+RUDE = re.compile(
+    r"^(fuck\w*|motherfuck\w*|shit\w*|bullshit|bitch\w*|asshole\w*|bastards?|cunts?|dick(head)?s?"
+    r"|damn(ed|it)?|goddamn|piss(ed)?|slut\w*|whore\w*)$"
+)
+PHRASE_CHARS = 38
+PHRASE_WORDS = 7
+READING = 20.0  # characters per second
+
+
+@dataclass
+class Phrase:
+    words: list[int]
+    texts: list[str]
+    a: int  # frames
+    b: int
+
+
+def phrases(s: Scene, dictionary: dict[str, str]) -> list[Phrase]:
+    """Captions for all speech, also for what is cut out, so restored footage has captions."""
+    f, fps = s.footage, s.fps
+    shots = s.shots()
+
+    def shot(i: int) -> int:
+        middle = (f.words[i].start + f.words[i].end) / 2 * fps
+        return next((n for n, (a, b) in enumerate(shots) if a <= middle < b), -1)
+
+    groups: list[list[int]] = []
+    for i, w in enumerate(f.words):
+        if s.scope and not any(a <= w.start * fps < b for a, b in s.scope):
+            continue
+        last = groups[-1] if groups else []
+        before = f.words[last[-1]] if last else None
+        size = sum(len(f.words[j].text) + 1 for j in last)
+        if (
+            before is None
+            or last[-1] != i - 1
+            or w.start - before.end > 0.6
+            or re.search(r"[.?!…]$", before.text)
+            or (re.search(r"[,;:]$", before.text) and size > PHRASE_CHARS * 0.55)
+            or size + len(w.text) > PHRASE_CHARS
+            or len(last) >= PHRASE_WORDS
+            or shot(i) != shot(last[-1])
+        ):
+            groups.append([])
+        groups[-1].append(i)
+    # One word alone flashes by; it reads better with its neighbour.
+    merged: list[list[int]] = []
+    for g in groups:
+        close = merged and f.words[g[0]].start - f.words[merged[-1][-1]].end < 0.4
+        text = " ".join(f.words[i].text for i in [*(merged[-1] if merged else []), *g])
+        ends = merged and re.search(r"[.?!…]$", f.words[merged[-1][-1]].text)
+        same = merged and shot(g[0]) == shot(merged[-1][-1])
+        short = merged and min(len(g), len(merged[-1])) == 1
+        if close and same and short and not ends and len(text) <= PHRASE_CHARS + 6:
+            merged[-1] += g
+        else:
+            merged.append(g)
+    result: list[Phrase] = []
+    for n, g in enumerate(merged):
+        texts = spell([f.words[i].text for i in g], dictionary)
+        a = max(0, round(f.words[g[0]].start * fps) - 1, result[-1].b if result else 0)
+        after: float = s.footage.total
+        if n + 1 < len(merged):
+            after = f.words[merged[n + 1][0]].start * fps - 1
+        say = f.words[g[-1]].end * fps
+        # Long enough to read, as far as the next caption leaves room.
+        need = a + len(" ".join(texts)) / (READING - 2) * fps
+        b = round(min(max(say + 0.25 * fps, need), after, s.footage.total))
+        if b - a >= 2:
+            result.append(Phrase(g, texts, a, b))
+    return result
+
+
+def spell(texts: list[str], dictionary: dict[str, str]) -> list[str]:
+    """Names and special words as the user wants them written."""
+    if not dictionary:
+        return texts
+    result: list[str] = list(texts)
+    said = [" ".join(plain(t)) for t in texts]
+    for heard, written in dictionary.items():
+        parts = [" ".join(plain(p)) for p in heard.split()]
+        for i in range(len(texts) - len(parts) + 1):
+            if parts and said[i : i + len(parts)] == parts:
+                tail = re.search(r"[^\w]*$", result[i + len(parts) - 1])
+                result[i] = written + (tail[0] if tail else "")
+                for k in range(1, len(parts)):
+                    result[i + k] = ""
+    return result
+
+
+def _place(s: Scene, a: int, b: int) -> dict[str, float]:
+    """How much of each caption area is taken by faces or fixed displays."""
+    p = s.places
+    lo = int(a / s.fps / p.interval)
+    samples = p.faces[lo : int(b / s.fps / p.interval) + 2]
+    taken = {}
+    for name, (top, bottom) in {"bottom": (0.78, 0.92), "top": (0.07, 0.21)}.items():
+        faces = sum(
+            any(y < bottom and y + h > top and x < 0.85 and x + w > 0.15 for x, y, w, h in f)
+            for f in samples
+        )
+        fixed = any(top * 9 < r + 0.7 and bottom * 9 > r + 0.3 and 3 <= c <= 12 for c, r in p.fixed)
+        taken[name] = faces / max(1, len(samples)) + fixed
+    return taken
+
+
+def caption_ops(
+    w: Work, lines: dict[int, Line], amount: Amount, found: list[Phrase]
+) -> list[EditOp]:
+    s, f = w.scene, w.scene.footage
+    ops: list[EditOp] = []
+    place = "bottom"
+    since = -1e9
+    for n, p in enumerate(found):
+        taken = _place(s, p.a, p.b)
+        other = "top" if place == "bottom" else "bottom"
+        # Captions that jump around are hard to read, so they move only for a good reason.
+        if taken[place] > 0.3 and taken[other] < taken[place] - 0.2:
+            place, since = other, p.a / s.fps
+        elif place == "top" and taken["bottom"] <= 0.05 and p.a / s.fps - since > 5:
+            place = "bottom"
+        line = lines.get(n)
+        start = p.a / s.fps
+        strong = set(line.strong if line else ()) if amount != "light" else set()
+        if line and line.translation and w.language:
+            texts = line.translation.split() or p.texts
+            total, at, words = sum(len(t) + 1 for t in texts), 0, []
+            begin, end = f.words[p.words[0]].start, f.words[p.words[-1]].end
+            for i, t in enumerate(texts[:40]):
+                x = begin + (end - begin) * at / total
+                at += len(t) + 1
+                words.append((i, t, x, begin + (end - begin) * at / total))
+        else:
+            words = [
+                (i, t, f.words[j].start, f.words[j].end)
+                for i, (j, t) in enumerate(zip(p.words, p.texts, strict=True))
+                if t
+            ]
+        entries = [
+            {
+                "text": t[:100],
+                "startMs": max(0, round((x - start) * 1000)),
+                "endMs": max(1, round((y - start) * 1000)),
+                "strong": i in strong,
+                "rude": bool(RUDE.match("".join(plain(t)))),
+            }
+            for i, t, x, y in words
+        ]
+        if not entries:
+            continue
+        reason = f"Caption for what is said at {length(start)}"
+        if place == "top":
+            reason += "; at the top because something is in the way below"
+        params = {"words": entries, "place": place}
+        ops.append(w.op(OpType.CAPTION, p.a, p.b, params, reason, 0.9))
+    return ops

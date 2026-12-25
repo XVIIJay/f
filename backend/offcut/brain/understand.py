@@ -1,4 +1,4 @@
-"""Loads or builds everything known about one source, and turns directions into edits."""
+"""Loads or builds everything known about one source, and the models that plan."""
 
 import functools
 import subprocess
@@ -14,16 +14,13 @@ from ..analysis import audio, vision
 from ..analysis.embed import Embedder, MiniLmEmbedder
 from ..analysis.silence import refine_words
 from ..analysis.transcribe import Transcript
-from ..compiler import compile_edl
 from ..config import settings
 from ..edl import EDL, Brief, FrameRate, Source, Track
 from ..media.probe import Probe
 from ..timebase import ticks_per_frame
-from .cutter import Footage, cut, frames_of, subtract
-from .director import Direction, choice_of, covered
+from .cutter import Footage
 from .llm import Budget, ClaudeModel, LanguageModel, LocalModel
 from .moments import Moment, describe, segment
-from .scope import Target, decided, propose
 
 SEGMENTER = "moments:4"
 
@@ -110,47 +107,6 @@ def footage_of(
         ticks_per_frame=ticks_per_frame(info.rate),
         total=info.duration_frames,
     )
-
-
-def outcome(base: EDL, footage: Footage, d: Direction, target: Target) -> dict[str, Any]:
-    """The cuts a direction leads to, and what the person sees about them."""
-    keep, remove = decided(base, footage.moments)
-    choice = choice_of(d)
-    # What the user did by hand wins, but only where the plan does not say otherwise.
-    keep, remove = keep - choice.must_remove, remove - choice.must_keep
-    choice = type(choice)(
-        pace=choice.pace,
-        target_seconds=choice.target_seconds,
-        must_keep=choice.must_keep | keep,
-        must_remove=choice.must_remove | remove,
-        weights=choice.weights,
-        open_on=choice.open_on,
-    )
-    ops = cut(footage, choice)
-    after = propose(base, ops, target)
-    enabled = [o for o in after.ops if o.enabled]
-    whole = [(0, footage.total)]
-    stays = subtract(whole, [frames_of(o, footage.ticks_per_frame) for o in enabled])
-    gaps = subtract(whole, stays)
-    kept = {i for i in range(len(footage.moments)) if not covered(footage, i, enabled)}
-    beats = [
-        {
-            "title": b.title,
-            "startMs": footage.moments[b.first].start_ms,
-            "endMs": footage.moments[b.last].end_ms,
-            "kept": any(i in kept for i in range(b.first, b.last + 1)),
-        }
-        for b in d.beats
-    ]
-    return {
-        "ops": [o.model_dump(mode="json", by_alias=True) for o in ops],
-        "seconds": round(compile_edl(after).total_frames / footage.fps, 2),
-        # Neighbouring removed pieces are one cut to the viewer.
-        "cuts": sum(1 for a, _ in gaps if a > 0),
-        "beats": beats,
-        "kept": len(kept),
-        "moments": len(footage.moments),
-    }
 
 
 def new_edl(

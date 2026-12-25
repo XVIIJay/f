@@ -4,6 +4,7 @@ The planner says what matters. This module decides the frames, so the same plan 
 same edit.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -418,3 +419,13 @@ def _runs(f: Footage, kept: set[int]) -> list[Range]:
 def _all(f: Footage, removed: list[Range], small: list[EditOp]) -> list[Range]:
     pieces = [frames_of(o, f.ticks_per_frame) for o in _pieces(f, small, removed)]
     return [*removed, *pieces]
+
+
+def covered(f: Footage, i: int, ops: Sequence[EditOp]) -> bool:
+    """Whether most of a moment is removed."""
+    m, tpf, fps = f.moments[i], f.ticks_per_frame, f.fps
+    gone = sum(
+        max(0.0, min(m.end, o.end_tick / tpf / fps) - max(m.start, o.start_tick / tpf / fps))
+        for o in ops
+    )
+    return bool(gone > 0.5 * (m.end - m.start))

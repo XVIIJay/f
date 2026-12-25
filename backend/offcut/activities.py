@@ -18,17 +18,18 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from pydantic import ValidationError
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from . import db, library, storage, versions
-from .analysis import audio, places, silence, vision
+from .analysis import audio, places, silence, track, vision
 from .analysis.audio import AudioAnalysis
 from .analysis.transcribe import Transcriber, Transcript, make_transcriber
 from .analysis.vision import PictureAnalysis
-from .brain import director
+from .brain import director, outcome
 from .brain import understand as brain
-from .brain.director import Direction
+from .brain.forms import Ask, Direction, Draft
 from .brain.llm import ModelError
 from .brain.scope import Target
 from .compiler import CompileError, RenderPlan, compile_edl, parse_edl
@@ -40,7 +41,7 @@ from .media.ffmpeg import MediaError, cpu_count
 from .media.probe import Probe, probe
 from .media.verify import verify_render
 from .timebase import ticks_per_frame
-from .types import EditRequest, JobRef, PlanRequest, RenderTask
+from .types import EditRequest, JobRef, NewAsset, PlanRequest, RenderTask, TrackRequest
 
 log = logging.getLogger("offcut.activities")
 
@@ -282,14 +283,14 @@ def extract_audio(st: Stage) -> None:
         return
     with storage.local_copy(row["object_key"]) as path, _scratch() as tmp:
         files = proxy.extract_audio(path, info, tmp, st.of(info.duration_seconds * 1.1))
-        for track, file in zip(info.audio_tracks, files, strict=True):
+        for heard, file in zip(info.audio_tracks, files, strict=True):
             key = _derived_key(st.ref, file.name)
             storage.upload(file, key, "audio/flac")
-            _save_derived(st.ref, f"audio{track.index}", key, {"title": track.title})
+            _save_derived(st.ref, f"audio{heard.index}", key, {"title": heard.title})
             peaks = proxy.waveform_peaks(proxy.decode_pcm(file, file.with_suffix(".pcm")))
-            key = _derived_key(st.ref, f"peaks{track.index}.bin")
+            key = _derived_key(st.ref, f"peaks{heard.index}.bin")
             storage.upload_bytes(peaks, key, "application/octet-stream")
-            _save_derived(st.ref, f"peaks{track.index}", key, {"perSecond": proxy.PEAKS_PER_SECOND})
+            _save_derived(st.ref, f"peaks{heard.index}", key, {"perSecond": proxy.PEAKS_PER_SECOND})
 
 
 @contextmanager
@@ -541,9 +542,17 @@ def make_plan(st: Stage, request: PlanRequest) -> str:
         base = parse_edl(head["document"])
     else:
         base = brain.new_edl(row, info, heard.output_tracks, 1, None)
+    seen = (
+        PictureAnalysis.model_validate(
+            _cached(ref, row["sha256"], "motion", vision.ANALYSER_VERSION)
+        ),
+        places.PlacesAnalysis.model_validate(
+            _cached(ref, row["sha256"], "places", places.ANALYSER_VERSION)
+        ),
+    )
     target = Target.model_validate(request.target)
     spans = target.frames(footage.ticks_per_frame)
-    ask = director.Ask(
+    ask = Ask(
         request=request.request,
         count=3 if request.count == 3 else 1,
         scope=None if spans is None else [(a / footage.fps, b / footage.fps) for a, b in spans],
@@ -551,6 +560,9 @@ def make_plan(st: Stage, request: PlanRequest) -> str:
         previous=previous,
         avoid=request.avoid,
         answer=request.answer,
+        mode=request.mode,  # type: ignore[arg-type]
+        now=outcome.count(base),
+        finished=outcome.finished_time(base, footage),
     )
     budget = brain.new_budget()
     st.report(0.1)
@@ -563,10 +575,16 @@ def make_plan(st: Stage, request: PlanRequest) -> str:
             budget,
             studio=request.studio,
             frames=frames,
-            trial=lambda d: float(brain.outcome(base, footage, d, target)["seconds"]),
+            trial=lambda d: outcome.finished_seconds(base, footage, d, target),
         )
-    st.report(0.9)
-    results = [brain.outcome(base, footage, d, target) for d in planned.draft.directions]
+    st.report(0.6)
+    with db.workspace(ref.workspace_id) as conn:
+        tools = outcome.tools_for(conn, embedder=brain.embedder(), model=model, budget=budget)
+    said = f"{request.request} {request.answer}".strip()
+    results = [
+        outcome.outcome(base, footage, d, target, seen, request=said, **tools)
+        for d in planned.draft.directions
+    ]
     usage = budget.usage() | {"attempts": planned.attempts}
     st.meta |= {"model": planned.planner, "studio": request.studio, **usage}
     with db.workspace(ref.workspace_id) as conn:
@@ -600,8 +618,11 @@ def _conversation(conn: db.Conn, request: PlanRequest) -> tuple[list[str], Direc
     while next_id and len(texts) < 6:
         row = db.must(conn, "SELECT * FROM plans WHERE id = %s", next_id)
         if previous is None:
-            directions = director.Draft.model_validate(row["draft"]).directions
-            previous = directions[min(request.parent_direction, len(directions) - 1)]
+            try:
+                directions = Draft.model_validate(row["draft"]).directions
+                previous = directions[min(request.parent_direction, len(directions) - 1)]
+            except ValidationError:
+                pass  # made by an older version; its request is still part of the conversation
         texts.insert(0, row["request"])
         next_id = row["parent_id"]
     return texts, previous
@@ -640,6 +661,62 @@ def note_to_text(key: str) -> str:
             return " ".join(w.text for w in transcriber().transcribe(sound).words)
     finally:
         storage.delete(key)
+
+
+@contextmanager
+def _told() -> Iterator[None]:
+    """A problem with somebody's file reaches them as a reason and is not tried again."""
+    try:
+        yield
+    except MediaError as exc:
+        raise ApplicationError(str(exc), type="media", non_retryable=True) from exc
+
+
+@activity.defn
+def add_asset(new: NewAsset) -> None:
+    """Check an uploaded sound, track or picture and add it to the library with its licence."""
+    key = f"{new.workspace_id}/assets/{new.id}"
+    kind: Any = new.kind
+    with _heartbeats(), _scratch() as tmp, _told():
+        path = tmp / "file"
+        path.write_bytes(storage.download_bytes(new.incoming))
+        asset, bpm = library.import_file(path, kind, new.name, key, new.id)
+    about = {"name": new.name, "category": new.category, "moods": []}
+    vector = (
+        "["
+        + ",".join(f"{x:.6f}" for x in brain.embedder().embed([library.describe_row(about)])[0])
+        + "]"
+    )
+    with db.workspace(new.workspace_id) as conn:
+        conn.execute(
+            "INSERT INTO assets (id, workspace_id, kind, name, category, bpm, document, "
+            "object_key, embedding) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT (id) DO NOTHING",
+            (new.id, new.workspace_id, new.kind, new.name, new.category, bpm,
+             db.Jsonb(asset.model_dump(mode="json", by_alias=True)), key, vector),
+        )  # fmt: skip
+        conn.execute(
+            "INSERT INTO asset_licences (asset_id, workspace_id, licence, author, source, "
+            "attribution) VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (asset_id) DO NOTHING",
+            (new.id, new.workspace_id, new.licence, new.author, new.source, new.attribution),
+        )
+    storage.delete(new.incoming)
+
+
+@activity.defn
+def track_point(ask: TrackRequest) -> dict[str, Any]:
+    with db.workspace(ask.workspace_id) as conn:
+        row = db.must(conn, "SELECT probe FROM sources WHERE id = %s", ask.source_id)
+        made = db.one(
+            conn,
+            "SELECT object_key FROM proxies WHERE source_id = %s AND kind = 'proxy'",
+            ask.source_id,
+        )
+    if made is None:
+        raise ApplicationError("the preview copy is not finished yet", non_retryable=True)
+    fps = float(Probe.model_validate(row["probe"]).rate)
+    with _heartbeats(), storage.local_copy(made["object_key"]) as path, _told():
+        return track.follow(path, fps, ask.frame, ask.x, ask.y, ask.frames)
 
 
 def _plan(ref: JobRef, edl_id: str) -> tuple[RenderPlan, dict[str, Any], Probe, EDL]:
@@ -841,6 +918,8 @@ def finish_job(ref: JobRef, error: str | None) -> None:
 
 
 GENERAL: list[Callable[..., Any]] = [
+    add_asset,
+    track_point,
     check_upload,
     probe_source,
     make_proxy,

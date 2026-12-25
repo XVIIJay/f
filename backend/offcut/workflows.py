@@ -17,8 +17,10 @@ with workflow.unsafe.imports_passed_through():
         SPEECH_QUEUE,
         EditRequest,
         JobRef,
+        NewAsset,
         PlanRequest,
         RenderTask,
+        TrackRequest,
     )
 
 RETRY = RetryPolicy(maximum_attempts=3, initial_interval=timedelta(seconds=2))
@@ -148,4 +150,38 @@ class NoteWorkflow:
         )
 
 
-WORKFLOWS = [IngestWorkflow, EditWorkflow, PlanWorkflow, NoteWorkflow]
+async def _once(fn: Callable[..., Any], arg: Any) -> Any:
+    """Somebody is waiting for this one, so it fails with a reason instead of trying for long."""
+    return await workflow.execute_activity(
+        fn,
+        arg,
+        task_queue=GENERAL_QUEUE,
+        start_to_close_timeout=timedelta(minutes=4),
+        heartbeat_timeout=timedelta(seconds=60),
+        retry_policy=RetryPolicy(maximum_attempts=2),
+    )
+
+
+@workflow.defn
+class AssetWorkflow:
+    @workflow.run
+    async def run(self, asset: NewAsset) -> None:
+        await _once(act.add_asset, asset)
+
+
+@workflow.defn
+class TrackWorkflow:
+    @workflow.run
+    async def run(self, request: TrackRequest) -> dict[str, Any]:
+        found: dict[str, Any] = await _once(act.track_point, request)
+        return found
+
+
+WORKFLOWS = [
+    IngestWorkflow,
+    EditWorkflow,
+    PlanWorkflow,
+    NoteWorkflow,
+    AssetWorkflow,
+    TrackWorkflow,
+]

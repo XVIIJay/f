@@ -14,10 +14,21 @@ from offcut.analysis.transcribe import Word
 from offcut.analysis.vision import measure
 from offcut.brain import director
 from offcut.brain.alternatives import alternatives
-from offcut.brain.cutter import Choice, Footage, cut, frames_of, moment_range, needs, select
-from offcut.brain.director import Ask, Beat, Direction, Draft, Label, Labels, by_rules, check_draft
+from offcut.brain.cutter import (
+    Choice,
+    Footage,
+    covered,
+    cut,
+    frames_of,
+    moment_range,
+    needs,
+    select,
+)
+from offcut.brain.director import check_draft
+from offcut.brain.forms import Ask, Beat, Direction, Draft, Label, Labels, choice_of
 from offcut.brain.llm import BadAnswer, Budget, ModelError, Prompt
 from offcut.brain.moments import Scores, describe, repeated_takes, segment
+from offcut.brain.rules import asked_length, by_rules
 from offcut.brain.scope import Target, TickRange, decided, fit, propose, violations
 from offcut.compiler import CompileError, compile_edl
 from offcut.edits import EdlPatch, apply_patch
@@ -87,7 +98,7 @@ def left(f: Footage, ops: list[EditOp]) -> float:
 
 
 def kept(f: Footage, ops: list[EditOp]) -> set[int]:
-    return {i for i in range(len(f.moments)) if not director.covered(f, i, ops)}
+    return {i for i in range(len(f.moments)) if not covered(f, i, ops)}
 
 
 def clipped(f: Footage, ops: list[EditOp]) -> list[str]:
@@ -336,8 +347,10 @@ def test_alternatives_are_valid_patches() -> None:
 def direction(**changes: Any) -> Direction:
     base = {
         "name": "A", "summary": "s", "pace": "natural", "target_seconds": None, "keep": [],
-        "remove": [], "open_on": None, "weights": {}, "beats": [], "music": "",
-        "effects": "none", "assumptions": [],
+        "remove": [], "open_on": None, "weights": {}, "beats": [], "speed_up": [], "slow_down": [],
+        "part": None, "cut": True, "zooms": "keep", "captions": "keep", "sounds": "keep",
+        "music": "keep", "effects": "keep", "mood": "", "caption_style": None,
+        "caption_language": None, "assumptions": [],
     }  # fmt: skip
     return Direction.model_validate({**base, **changes})
 
@@ -396,7 +409,7 @@ def test_a_plan_that_leads_to_an_invalid_edit_goes_back() -> None:
     nothing, good = draft(direction(remove=[0, 1, 2, 3, 4])), draft(direction())
 
     def trial(d: Direction) -> float:
-        after = propose(edl(f), cut(f, director.choice_of(d)), Target())
+        after = propose(edl(f), cut(f, choice_of(d)), Target())
         return compile_edl(after).total_frames / FPS
 
     too_long = draft(direction(keep=[0, 1, 2, 3, 4], target_seconds=5))
@@ -476,11 +489,11 @@ def test_a_plan_cannot_do_more_than_cut_inside_its_scope() -> None:
     obeyed = draft(direction(remove=[0, 1, 2, 3, 4]))
     p = plan(Scripted(obeyed), f, scope=[(4.0, 7.0)])
     target = seconds_target((4, 7))
-    after = propose(base, cut(f, director.choice_of(p.draft.directions[0])), target)
+    after = propose(base, cut(f, choice_of(p.draft.directions[0])), target)
     assert all(o.type is OpType.CUT for o in after.ops)
     assert all(4 * FPS <= s and e <= 7 * FPS for s, e in (frames_of(o, TPF) for o in after.ops))
     with pytest.raises(CompileError):  # and never leaves an empty video
-        propose(base, cut(f, director.choice_of(p.draft.directions[0])), Target())
+        propose(base, cut(f, choice_of(p.draft.directions[0])), Target())
 
 
 @pytest.mark.parametrize(
@@ -490,16 +503,18 @@ def test_a_plan_cannot_do_more_than_cut_inside_its_scope() -> None:
      ("a 60s short", 60), ("remove pauses", None), ("top 5 mistakes", None)],
 )  # fmt: skip
 def test_rules_read_lengths(text: str, seconds: float | None) -> None:
-    assert director.asked_length(text) == seconds
+    assert asked_length(text) == seconds
 
 
 def test_rules_follow_simple_requests() -> None:
     f = footage(STORY, 20)
-    d = by_rules(Ask("Make it fast and remove the part about my cat. Add zooms."), f, BagOfWords())
+    d = by_rules(
+        Ask("Make it fast and remove the part about my cat. Make it vertical."), f, BagOfWords()
+    )
     assert d.directions[0].pace == "fast" and d.directions[0].remove == [3]
-    assert d.not_possible == ["Zooms are not available yet."]
+    assert d.not_possible == ["Vertical and square formats are not available yet."]
     three = by_rules(Ask("three ideas", count=3), f, BagOfWords()).directions
-    lengths = [left(f, cut(f, director.choice_of(x))) for x in three]
+    lengths = [left(f, cut(f, choice_of(x))) for x in three]
     assert len({x.name for x in three}) == 3 and lengths[0] > lengths[1] > lengths[2]
     shorter = by_rules(Ask("shorter", previous=three[1]), f, BagOfWords()).directions[0]
     assert shorter.target_seconds == pytest.approx(three[1].target_seconds * 0.7)

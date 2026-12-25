@@ -7,7 +7,7 @@ from pydantic import Field
 
 from .analysis.silence import MIN_REMOVED
 from .compiler import CompileError, CompileIssue, compile_edl
-from .edl import EDL, EditOp, Marker, Model
+from .edl import EDL, Asset, CaptionStyle, EditOp, Levels, Marker, Model
 from .timebase import TICKS_PER_SECOND, seconds_to_ticks, ticks_to_seconds
 
 SMALL_CUTS = {"silence", "filler", "dead"}
@@ -27,10 +27,15 @@ class EdlPatch(Model):
     markers: list[Marker] | None = Field(default=None, max_length=5000)
     splits: list[int] | None = Field(default=None, max_length=5000)
     muted_audio_tracks: list[int] | None = Field(default=None, max_length=100)
+    caption_style: CaptionStyle | None = None
+    levels: Levels | None = None
 
 
-def apply_patch(edl: EDL, patch: EdlPatch, version: int) -> EDL:
-    """A user's change as a new EDL. Whatever the user touches is locked against the AI."""
+def apply_patch(edl: EDL, patch: EdlPatch, version: int, library: Sequence[Asset] = ()) -> EDL:
+    """A user's change as a new EDL. Whatever the user touches is locked against the AI.
+
+    `library` describes the files that the changed ops use, if they are new to this edit.
+    """
     ops = {o.id: o for o in edl.ops}
     issues = []
     for change in patch.ops:
@@ -64,6 +69,13 @@ def apply_patch(edl: EDL, patch: EdlPatch, version: int) -> EDL:
         updates["splits"] = sorted(set(patch.splits))
     if patch.muted_audio_tracks is not None:
         updates["muted_audio_tracks"] = sorted(set(patch.muted_audio_tracks))
+    if patch.caption_style is not None:
+        updates["caption_style"] = patch.caption_style
+    if patch.levels is not None:
+        updates["levels"] = patch.levels
+    used = {o.params.get("assetId") for o in ops.values()}
+    known = {a.id: a for a in [*edl.assets, *library] if a.id in used}
+    updates["assets"] = sorted(known.values(), key=lambda a: a.id)
     result = edl.model_copy(update=updates)
     compile_edl(result)
     return result

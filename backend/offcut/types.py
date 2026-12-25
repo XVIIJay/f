@@ -35,6 +35,33 @@ class PlanRequest:
     parent_direction: int = 0
     avoid: bool = False
     answer: str = ""
+    mode: str = "all"  # brain.forms.Mode
+
+
+@dataclass
+class NewAsset:
+    """A user's file, waiting in storage to be checked and added to the library."""
+
+    workspace_id: str
+    id: str
+    incoming: str
+    kind: str
+    name: str
+    category: str
+    licence: str
+    author: str
+    source: str
+    attribution: str
+
+
+@dataclass
+class TrackRequest:
+    workspace_id: str
+    source_id: str
+    frame: int
+    x: float
+    y: float
+    frames: int
 
 
 @dataclass

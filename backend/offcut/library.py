@@ -141,6 +141,10 @@ def seed(owner_url: str) -> None:
             store_sound(decode(library_dir() / i["file"]), "sound", object_key(i))
 
 
+def describe_row(row: dict[str, Any]) -> str:
+    return f"{row['name']}, {row['category']}, {' '.join(row['moods'])}"
+
+
 def object_key(item: dict[str, Any]) -> str:
     return f"library/{item['asset']['sha256']}"
 
