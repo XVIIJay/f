@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { CaptionStyle } from "./edit/model.ts";
 import { STYLE } from "./edit/plan.ts";
+import { PRESETS as CAPTIONS } from "./player/captions.ts";
 import { Colour, Slider, Tick } from "./fields";
 import { commit, useEditor } from "./store";
 
@@ -52,7 +53,11 @@ export function CaptionsPanel() {
       <Colour label="Text" value={style.colour} onDone={(colour) => change({ colour })} />
       <Colour label="Stressed" value={style.accent} onDone={(accent) => change({ accent })} />
       <div className="space-y-2">
-        <Tick label="Capitals" value={style.uppercase} onChange={(uppercase) => change({ uppercase })} />
+        {CAPTIONS[style.preset].capitals ? (
+          <p className="text-sm text-soft">{PRESETS[style.preset]} is always in capitals.</p>
+        ) : (
+          <Tick label="Capitals" value={style.uppercase} onChange={(uppercase) => change({ uppercase })} />
+        )}
         <Tick label="Hide swear words" value={style.hideRude} onChange={(hideRude) => change({ hideRude })} />
         <Tick
           label="Part of the picture"

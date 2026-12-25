@@ -234,7 +234,9 @@ export function Editor(props: {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (target.closest("input:not([type=checkbox]), select, textarea")) return;
+      if (target.closest("input:not([type=checkbox], [type=range]), select, textarea")) return;
+      // A slider keeps the keys that move it; everything else still works after using one.
+      if (target.closest("[type=range]") && /^(Arrow|Page|Home|End)/.test(e.key)) return;
       const command = e.metaKey || e.ctrlKey;
       const p = player.current;
       const s = useEditor.getState();

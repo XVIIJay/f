@@ -338,6 +338,23 @@ def test_every_kind_of_edit_has_alternatives_that_apply() -> None:
             assert next(o for o in after.ops if o.id == op.id).params != op.params
 
 
+def test_an_op_with_only_what_it_needs_has_alternatives() -> None:
+    f = long_story()
+    _, full = run(f, direction(speed_up=[nth(f, "wait")], **ALL))
+    library = shelf()
+    needed = {
+        OpType.ZOOM: ("move", "scale"),
+        OpType.SFX: ("assetId",),
+        OpType.MUSIC: ("assetId",),
+        OpType.CAPTION: ("words",),
+    }
+    for kind, names in needed.items():
+        op = of(full, kind)[0]
+        bare = op.model_copy(update={"params": {k: op.params[k] for k in names}})
+        ops = [bare if o.id == op.id else o for o in full.ops]
+        assert alternatives(full.model_copy(update={"ops": ops}), bare, f, library), kind
+
+
 def test_subtitle_files() -> None:
     f = footage(STORY, 20)
     _, after = run(f, direction(remove=[0], captions="medium"))

@@ -23,7 +23,7 @@ const { chromium } = require("playwright");
     const { edl } = await get(`/edls/${p.headEdlId}`);
     const tpf = (705600000 * edl.sources[0].frameRate.den) / edl.sources[0].frameRate.num;
     const cuts = edl.ops
-      .filter((o) => o.enabled)
+      .filter((o) => o.enabled && o.type === "cut")
       .map((o) => [o.startTick / tpf, o.endTick / tpf])
       .sort((a, b) => a[0] - b[0]);
     const removed = cuts.reduce((n, [a, b]) => n + b - a, 0);
@@ -140,6 +140,7 @@ const { chromium } = require("playwright");
   assert.equal(now.edl.mutedAudioTracks.length, 1);
   step("marker and mute");
   await page.getByRole("tab", { name: "Edits" }).click();
+  await page.getByRole("button", { name: /^Cuts/ }).click();
   await page.getByRole("button", { name: "Restore all" }).click();
   now = await head();
   assert.equal(now.removed, 0);

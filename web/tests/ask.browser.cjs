@@ -61,6 +61,7 @@ const { chromium } = require("playwright");
 
   // A selected clip limits the request to it.
   await page.getByRole("tab", { name: "Edits" }).click();
+  await page.getByRole("button", { name: /^Cuts/ }).click();
   await page.locator("ol li button[title]").nth(3).click();
   await page.getByRole("tab", { name: "Ask" }).click();
   await page.getByText(/Only change the selected cut/).waitFor();
@@ -81,6 +82,7 @@ const { chromium } = require("playwright");
 
   // Other ways to make a cut, and planning one cut again
   await page.getByRole("tab", { name: "Edits" }).click();
+  await page.getByRole("button", { name: /^Cuts/ }).click();
   const option = page.locator("ol li ul li").filter({ hasNotText: "Regenerate" }).getByRole("button");
   for (let i = 0; i < (await button("Options").count()); i++) {
     await button("Options").nth(i).click();

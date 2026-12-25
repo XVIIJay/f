@@ -183,6 +183,12 @@ def parse_edl(document: Mapping[str, Any]) -> EDL:
         ) from exc
 
 
+def with_defaults(op: EditOp) -> EditOp:
+    """The op with every setting present. An editor may leave out those at their default."""
+    full = PARAMS_BY_TYPE[op.type].model_validate(op.params).model_dump(by_alias=True)
+    return op.model_copy(update={"params": full})
+
+
 def compile_edl(edl: EDL, available_sources: set[str] | None = None) -> RenderPlan:
     """Raise CompileError listing every issue, or return the plan.
 
@@ -225,8 +231,7 @@ def compile_edl(edl: EDL, available_sources: set[str] | None = None) -> RenderPl
         issues.extend(op_issues)
         if not op_issues and op.enabled:
             # From here on every setting is present, with its default if it was left out.
-            full = PARAMS_BY_TYPE[op.type].model_validate(op.params).model_dump(by_alias=True)
-            active[op.type].append(op.model_copy(update={"params": full}))
+            active[op.type].append(with_defaults(op))
 
     for name, ticks in (("markers", [m.tick for m in edl.markers]), ("splits", edl.splits)):
         for tick in ticks:

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from ..analysis.silence import MIN_REMOVED
-from ..compiler import CompileError, compile_edl, max_zoom
+from ..compiler import CompileError, compile_edl, max_zoom, with_defaults
 from ..edits import SMALL_CUTS, EdlPatch, OpChange, apply_patch
 from ..edl import EDL, Asset, EditOp, Model, OpType
 from .cutter import Footage, Weights, frames_of, keep_score, moment_range
@@ -31,7 +31,7 @@ def alternatives(
 ) -> list[Alternative]:
     if op.type is OpType.CUT:
         return _cuts(edl, op, f)
-    return _others(edl, op, library)
+    return _others(edl, with_defaults(op), library)
 
 
 def _others(edl: EDL, op: EditOp, library: Sequence[dict[str, Any]]) -> list[Alternative]:
@@ -79,7 +79,7 @@ def _others(edl: EDL, op: EditOp, library: Sequence[dict[str, Any]]) -> list[Alt
         options.append(("Quieter", "4 dB down.", {**p, "gainDb": max(-40, p["gainDb"] - 4)}))
     elif op.type is OpType.CAPTION:
         names = {"bottom": "At the bottom", "middle": "In the middle", "top": "At the top"}
-        now_at = p.get("place", "bottom")
+        now_at = p["place"]
         options += [(n, "", {**p, "place": k}) for k, n in names.items() if k != now_at]
     elif op.type is OpType.TRANSITION:
         names = {"dipBlack": "Through black", "dipWhite": "Through white", "whip": "Whip"}
