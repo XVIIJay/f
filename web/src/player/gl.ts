@@ -80,7 +80,7 @@ void main() {
   if (grain > 0.0) {
     vec2 q = floor(uv * size);
     float n = noise(q) + noise(q + 17.0) + noise(q + 43.0) - 1.5;
-    c = clamp(c + n * 0.085 * grain, 0.0, 1.0);
+    c = clamp(c + n * 0.07 * grain, 0.0, 1.0);
   }
   if (lines > 0.0) {
     int i = int(min((atan(d.y, d.x) / 6.28318531 + 0.5) * ${LINES}.0, ${LINES - 1}.0));

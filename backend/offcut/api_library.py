@@ -51,11 +51,19 @@ def list_assets(ws: Workspace, kind: Kind | None = None, q: str = "") -> list[di
     with db.workspace(ws) as conn:
         rows = [r for r in library.rows(conn) if kind in (None, r["kind"])]
     if q.strip() and rows:
-        close = library.closeness(rows, embedder(), q[:200])
+        try:
+            close = library.closeness(rows, embedder(), q[:200])
+        except RuntimeError:  # the search model is not here yet, so only words count
+            close = None
         words = set(re.findall(r"\w+", q.lower()))
         about = [set(re.findall(r"\w+", library.describe_row(r).lower())) for r in rows]
         named = [len(words & a) for a in about]
-        order = sorted(range(len(rows)), key=lambda i: -(float(close[i]) + 0.3 * named[i]))
+        score = [
+            0.3 * n + (float(close[i]) if close is not None else 0) for i, n in enumerate(named)
+        ]
+        order = sorted(
+            (i for i in range(len(rows)) if close is not None or named[i]), key=lambda i: -score[i]
+        )
         rows = [rows[i] for i in order[:40]]
     return [asset_view(r) for r in rows]
 

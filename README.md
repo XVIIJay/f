@@ -4,9 +4,11 @@ Upload raw footage and say what it should become. Offcut shows a plan, makes the
 its reason in an edit decision list (EDL), and renders the EDL with a deterministic compiler. The model never
 touches pixels.
 
-**Status: Phase 3 of 8.** Ask for an edit in your own words, look at the plan, run it, then change it by
-asking again, on the timeline or in the transcript, with full version history, and export an MP4.
-[docs/phase-3.md](docs/phase-3.md) covers planning: how to use it, measurements and limits.
+**Status: Phase 4 of 8.** Ask for an edit in your own words, look at the plan, run it, then change it by
+asking again, on the timeline or in the transcript, with full version history, and export an MP4. It makes the
+cuts and adds zooms, sound effects, music, captions and visual effects.
+[docs/phase-4.md](docs/phase-4.md) covers those: how to use them, measurements and what is missing.
+[docs/phase-3.md](docs/phase-3.md) covers planning.
 [docs/phase-2.md](docs/phase-2.md) covers the editor and [docs/phase-1.md](docs/phase-1.md) the pipeline.
 
 ## Run it
@@ -19,7 +21,8 @@ docker compose up --build
 ```
 
 Open http://localhost:3000 and choose a video. The first edit also downloads the speech model (about
-480 MB), and the first plan a small language model for search (about 90 MB). API docs are at http://localhost:8000/docs and running jobs at http://localhost:8233.
+480 MB), the first start a small language model for search (about 90 MB), and music is fetched when it is first
+used. API docs are at http://localhost:8000/docs and running jobs at http://localhost:8233.
 
 **Planning model.** Without one, simple rules plan the edits: they understand lengths, pace, and "remove" or
 "keep" followed by a topic. For real understanding, set `ANTHROPIC_API_KEY` in `.env` to plan with Claude, or
@@ -53,11 +56,13 @@ Prefix Python commands with `uv run`, or activate `backend/.venv`. The host need
 | Preview equals export, in a browser | `PYTHONPATH=. uv run python scripts/preview_check.py VIDEO_WITH_SPEECH` |
 | Every edit in a browser, in `web/` | `node tests/editing.browser.cjs http://localhost:3000 PROJECT_ID` |
 | Asking, in a browser, in `web/` | `node tests/ask.browser.cjs http://localhost:3000 PROJECT_ID` |
+| Zooms, sounds, captions, music, in a browser, in `web/` | `node tests/polish.browser.cjs http://localhost:3000 PROJECT_ID` |
+| Zooms, captions and beats of a finished video | `PYTHONPATH=. uv run python scripts/polish_check.py VIDEO EDL.json` |
 | Quality of plans on your footage | `uv run python scripts/plan_check.py PROJECT_ID` |
 | Words lost at cuts | `uv run python scripts/measure.py result.mp4 EDL_ID` |
 
 The browser checks need the running stack and Playwright with Chromium (`npm i -g playwright`, then set
-`NODE_PATH=$(npm root -g)`). The editing and asking checks change the project you give them, so use a spare one.
+`NODE_PATH=$(npm root -g)`). The last three browser checks change the project you give them, so use a spare one.
 
 ## Layout
 
@@ -67,15 +72,17 @@ backend/
     timebase.py  edl.py  compiler.py   integer time, EDL schema, EDL -> render plan
     edits.py  versions.py              user changes, merging AI cuts, version tree
     analysis/                          transcript, loudness, silence, motion, embeddings
-    brain/                             moments, planning model, cutter, scope of a request
-    media/                             probe, proxy, render, verification (FFmpeg)
+    brain/                             moments, planning model, cutter, polish agents, scope
+    media/                             probe, proxy, render, effects, sound mix, verification
+    library.py  api_library.py         sounds, music and pictures with their licences
     activities.py  workflows.py        idempotent steps and their durable order
     api.py  worker.py  migrate.py
   migrations/                          SQL, with row-level security per workspace
+  library/                             sounds, fonts and a face finder that come with Offcut
   tests/  scripts/
 web/                                   Next.js app
   src/edit/                            editing model: pure functions, tested against the compiler
-  src/player/                          frame-accurate preview (WebCodecs, Web Audio)
-fixtures/                              compiler cases both languages must pass
+  src/player/                          frame-accurate preview (WebCodecs, WebGL2, Web Audio)
+fixtures/                              cases both languages must pass
 docs/decisions/                        why things are the way they are
 ```
