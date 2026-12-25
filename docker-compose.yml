@@ -1,0 +1,97 @@
+# Local development stack: `cp .env.example .env`, edit it, then `docker compose up --build`.
+# Web http://localhost:3000 - API http://localhost:8000/docs - Temporal http://localhost:8233
+# Every port is bound to this machine only.
+
+x-backend: &backend
+  build: ./backend
+  restart: unless-stopped
+  environment: &backend-env
+    OFFCUT_DATABASE_URL: postgresql://offcut_app:${OFFCUT_DB_APP_PASSWORD:?}@postgres:5432/offcut
+    OFFCUT_S3_ENDPOINT: http://storage:8333
+    OFFCUT_S3_PUBLIC_ENDPOINT: http://localhost:8333
+    OFFCUT_S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+    OFFCUT_S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+    OFFCUT_TEMPORAL_ADDRESS: temporal:7233
+    OFFCUT_WHISPER_MODEL: ${OFFCUT_WHISPER_MODEL:-small}
+    OFFCUT_PLANNER: ${OFFCUT_PLANNER:-auto}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    OFFCUT_LOCAL_MODEL_URL: ${OFFCUT_LOCAL_MODEL_URL:-}
+    OFFCUT_LOCAL_MODEL_NAME: ${OFFCUT_LOCAL_MODEL_NAME:-default}
+    OFFCUT_PLAN_MAX_USD: ${OFFCUT_PLAN_MAX_USD:-2}
+    OFFCUT_PLAN_MAX_SECONDS: ${OFFCUT_PLAN_MAX_SECONDS:-600}
+    OFFCUT_RENDER_PARALLEL: ${OFFCUT_RENDER_PARALLEL:-2}
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    temporal: { condition: service_healthy }
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: offcut_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: offcut
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U offcut_owner -d offcut"]
+      interval: 2s
+      retries: 30
+
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    command: ["mini", "-dir=/data", "-ip.bind=0.0.0.0"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?}
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: ["storage:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 2s
+      retries: 30
+
+  temporal:
+    image: temporalio/temporal:1.11.0
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/data/temporal.db"]
+    user: root
+    ports: ["127.0.0.1:7233:7233", "127.0.0.1:8233:8233"]
+    volumes: ["temporal:/data"]
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: ["python", "-m", "offcut.migrate", "--seed"]
+    environment:
+      <<: *backend-env
+      OFFCUT_DATABASE_OWNER_URL: postgresql://offcut_owner:${POSTGRES_PASSWORD:?}@postgres:5432/offcut
+      OFFCUT_API_TOKEN: ${OFFCUT_API_TOKEN:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+      storage: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    command: ["uvicorn", "offcut.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["127.0.0.1:8000:8000"]
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "offcut.worker"]
+    stop_grace_period: 30s
+    volumes: ["work:/work", "models:/models"]
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    environment:
+      OFFCUT_API_URL: http://api:8000
+      OFFCUT_API_TOKEN: ${OFFCUT_API_TOKEN:?}
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [api]
+
+volumes: { postgres: {}, storage: {}, temporal: {}, work: {}, models: {} }

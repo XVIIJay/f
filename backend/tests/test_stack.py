@@ -1,0 +1,297 @@
+"""Tests against the real services. Run: source scripts/dev-env.sh && pytest -m stack
+
+Starts its own API and worker, on their own task queues, so a development worker cannot interfere.
+"""
+
+import hashlib
+import os
+import socket
+import subprocess
+import sys
+import time
+from collections.abc import Iterator
+from fractions import Fraction
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from .media_factory import make_video
+
+pytestmark = [
+    pytest.mark.stack,
+    pytest.mark.skipif(
+        "OFFCUT_DATABASE_OWNER_URL" not in os.environ, reason="compose services not configured"
+    ),
+]
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    from offcut.migrate import migrate
+    from offcut.storage import ensure_bucket
+
+    migrate(os.environ["OFFCUT_DATABASE_OWNER_URL"], os.environ["OFFCUT_DATABASE_URL"])
+    ensure_bucket()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = {
+        **os.environ,
+        "OFFCUT_WORK_DIR": str(tmp_path_factory.mktemp("work")),
+        "OFFCUT_QUEUE_PREFIX": f"test-{uuid4().hex[:8]}",
+        "OFFCUT_PLANNER": "rules",
+    }
+    api = [sys.executable, "-m", "uvicorn", "offcut.api:app", "--port", str(port)]
+    processes = [
+        subprocess.Popen(cmd, env=env) for cmd in (api, [sys.executable, "-m", "offcut.worker"])
+    ]
+    url = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(100):
+            try:
+                httpx.get(f"{url}/health")
+                break
+            except httpx.TransportError:
+                time.sleep(0.2)
+        yield url
+    finally:
+        for p in processes:
+            p.terminate()
+        for p in processes:
+            p.wait(20)
+
+
+def client(server: str) -> httpx.Client:
+    from offcut.migrate import add_workspace
+
+    token = f"test-{uuid4().hex}"
+    add_workspace(os.environ["OFFCUT_DATABASE_OWNER_URL"], "test", token)
+    return httpx.Client(base_url=server, headers={"Authorization": f"Bearer {token}"}, timeout=30)
+
+
+def upload(
+    c: httpx.Client, data: bytes, hashes: list[str] | None = None
+) -> tuple[str, dict[str, Any]]:
+    project = c.post("/projects", json={"name": "Test"}).json()["id"]
+    source = c.post(
+        "/sources/upload-session",
+        json={"projectId": project, "filename": "a.mp4", "sizeBytes": len(data)},
+    ).json()
+    size = source["partSize"]
+    parts = [data[i : i + size] for i in range(0, len(data), size)]
+    numbers = list(range(1, len(parts) + 1))
+    urls = c.post(f"/sources/{source['id']}/part-urls", json={"numbers": numbers}).json()
+    for n, part in enumerate(parts, start=1):
+        httpx.put(urls[str(n)], content=part, timeout=60).raise_for_status()
+    hashes = hashes or [hashlib.sha256(p).hexdigest() for p in parts]
+    done = c.post(f"/sources/{source['id']}/complete", json={"partSha256": hashes})
+    assert done.status_code == 202, done.text
+    return project, {**done.json(), "source": source["id"]}
+
+
+def wait(c: httpx.Client, job_id: str) -> dict[str, Any]:
+    for _ in range(300):
+        job: dict[str, Any] = c.get(f"/jobs/{job_id}").json()
+        if job["status"] != "running":
+            return job
+        time.sleep(0.3)
+    raise AssertionError(f"job did not finish: {job}")
+
+
+def test_upload_to_finished_video_and_cached_rerender(server: str, tmp_path: Path) -> None:
+    c = client(server)
+    video = make_video(tmp_path / "a.mp4", Fraction(30), 65).read_bytes()
+    project, job = upload(c, video)
+    done = wait(c, job["id"])
+    assert done["status"] == "succeeded", done
+    body = {"sourceId": job["source"], "pacing": "fast", "render": True}
+    edit = wait(c, c.post(f"/projects/{project}/edits", json=body).json()["id"])
+    assert edit["status"] == "succeeded", edit
+    result = c.get(f"/edls/{edit['edlId']}").json()
+    ops = result["edl"]["ops"]
+    # The clip is a tone every second with 0.9 s of silence between.
+    assert len(ops) > 50 and all(o["reason"] and o["createdBy"] == "ai" for o in ops)
+    first = result["renders"][0]
+    assert first["report"]["ok"]
+    assert httpx.get(first["url"]).content[4:8] == b"ftyp"
+
+    started = time.monotonic()
+    again = wait(c, c.post(f"/edls/{edit['edlId']}/render").json()["id"])
+    assert again["status"] == "succeeded" and time.monotonic() - started < 15
+
+    # A second project may not be used to reach this source, and versions count up.
+    other = c.post("/projects", json={"name": "Other"}).json()["id"]
+    assert c.post(f"/projects/{other}/edits", json=body).status_code == 404
+    second = wait(c, c.post(f"/projects/{project}/edits", json=body).json()["id"])
+    document = c.get(f"/edls/{second['edlId']}").json()["edl"]
+    assert (document["version"], document["parentVersion"]) == (2, 1)
+
+
+def test_video_without_sound_is_kept_whole(server: str, tmp_path: Path) -> None:
+    c = client(server)
+    video = make_video(tmp_path / "a.mp4", Fraction(30), 4, audio=False).read_bytes()
+    project, job = upload(c, video)
+    assert wait(c, job["id"])["status"] == "succeeded"
+    created = c.post(
+        f"/projects/{project}/edits", json={"sourceId": job["source"], "render": True}
+    ).json()
+    edit = wait(c, created["id"])
+    assert edit["status"] == "succeeded", edit
+    assert c.get(f"/edls/{edit['edlId']}").json()["edl"]["ops"] == []
+
+
+def test_versions_undo_branch_and_locked_recut(server: str, tmp_path: Path) -> None:
+    c = client(server)
+    project, job = upload(c, make_video(tmp_path / "a.mp4", Fraction(30), 6).read_bytes())
+    assert wait(c, job["id"])["status"] == "succeeded"
+    body = {"sourceId": job["source"], "pacing": "fast"}
+    first = wait(c, c.post(f"/projects/{project}/edits", json=body).json()["id"])["edlId"]
+    before = c.get(f"/edls/{first}").json()
+    assert before["renders"] == []  # editing does not wait for a render
+    op = {**before["edl"]["ops"][2], "enabled": False}
+    change = {"label": "Kept a pause", "ops": [{"action": "put", "id": op["id"], "op": op}]}
+    second = c.patch(f"/edls/{first}/ops", json=change).json()
+    assert second["edl"]["version"] == 2
+    assert c.patch(f"/edls/{first}/ops", json=change).status_code == 409  # no longer open
+
+    # Undo, then a different change: the first line of work survives beside it.
+    assert c.post(f"/projects/{project}/head", json={"edlId": first}).status_code == 200
+    third = c.patch(f"/edls/{first}/ops", json={"label": "Mute", "mutedAudioTracks": [0]}).json()
+    assert third["edl"]["parentVersion"] == 1
+    branch = c.post(f"/edls/{second['id']}/branch", json={"name": "Shorter"})
+    assert branch.status_code == 201
+    again = c.post(f"/edls/{second['id']}/branch", json={"name": "Shorter"})
+    assert again.status_code == 409
+
+    recut = wait(c, c.post(f"/projects/{project}/edits", json=body).json()["id"])["edlId"]
+    ops = {o["id"]: o for o in c.get(f"/edls/{recut}").json()["edl"]["ops"]}
+    assert ops[op["id"]]["enabled"] is False and ops[op["id"]]["locked"]
+    view = c.get(f"/projects/{project}").json()
+    assert view["headEdlId"] == recut and view["edls"][-1]["branch"] == "Shorter"
+    delta = c.get(f"/edls/{first}/compare/{second['id']}").json()
+    assert len(delta["changed"]) == 1 and delta["secondsAfter"] > delta["secondsBefore"]
+    bad = {"label": "x", "ops": [{"action": "delete", "id": "nope"}]}
+    refused = c.patch(f"/edls/{recut}/ops", json=bad)
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["issues"][0]["code"] == "UNKNOWN_OP"
+    other = client(server)
+    assert other.patch(f"/edls/{recut}/ops", json=change).status_code == 404
+
+
+def test_plan_changes_nothing_until_it_is_run_and_stays_in_its_scope(
+    server: str, tmp_path: Path
+) -> None:
+    c = client(server)
+    project, job = upload(c, make_video(tmp_path / "a.mp4", Fraction(30), 12).read_bytes())
+    # A request can come before the preview copy is finished. The plan then waits for it.
+    while c.get(f"/projects/{project}").json()["sources"][0]["status"] != "ready":
+        time.sleep(0.1)
+    ticks = 705_600_000
+
+    def plan(**body: Any) -> dict[str, Any]:
+        body = {"sourceId": job["source"], "request": "make it fast", **body}
+        started = c.post(f"/projects/{project}/plan", json=body)
+        assert started.status_code == 202, started.text
+        done = wait(c, started.json()["id"])
+        assert done["status"] == "succeeded", done
+        plans: list[dict[str, Any]] = c.get(f"/projects/{project}/plans").json()
+        assert plans[-1]["id"] == done["planId"]
+        return plans[-1]
+
+    first = plan()
+    assert first["planner"] == "rules" and "simple rules" in first["note"]
+    assert c.get(f"/projects/{project}").json()["headEdlId"] is None
+    ran = c.post(f"/plans/{first['id']}/run", json={}).json()
+    edl = ran["edl"]
+    assert edl["brief"]["pacing"] == "fast" and edl["brief"]["planId"] == first["id"]
+    assert len(edl["ops"]) >= first["directions"][0]["cuts"] > 5
+
+    # Relax two seconds in the middle: every other op must be byte for byte the same.
+    span = {"startTick": 4 * ticks, "endTick": 6 * ticks}
+    scoped = plan(request="more relaxed", target={"kind": "ranges", "ranges": [span]})
+    after = c.post(f"/plans/{scoped['id']}/run", json={}).json()["edl"]
+    outside = [
+        [
+            o
+            for o in e["ops"]
+            if o["endTick"] <= span["startTick"] or o["startTick"] >= span["endTick"]
+        ]
+        for e in (edl, after)
+    ]
+    assert outside[0] == outside[1] and len(after["ops"]) < len(edl["ops"])
+    assert after["brief"] == edl["brief"]
+
+    three = plan(request="ideas", directions=3)
+    assert len(three["directions"]) == 3
+    assert c.post(f"/plans/{first['id']}/run", json={"direction": 1}).status_code == 404
+
+    op = after["ops"][0]
+    head = c.get(f"/projects/{project}").json()["headEdlId"]
+    options = c.get(f"/edls/{head}/ops/{op['id']}/alternatives").json()
+    keep = next(o for o in options if o["name"] == "Keep it")
+    assert c.patch(f"/edls/{head}/ops", json={"label": "x", "ops": keep["ops"]}).status_code == 201
+
+    empty = {"sourceId": job["source"], "request": "x", "target": {"kind": "ranges"}}
+    assert c.post(f"/projects/{project}/plan", json=empty).status_code == 422
+    stranger = client(server)
+    assert stranger.post(f"/plans/{first['id']}/run", json={}).status_code == 404
+    assert stranger.get(f"/projects/{project}/plans").status_code == 404
+
+
+def test_voice_note_is_read_and_deleted(server: str, tmp_path: Path) -> None:
+    from offcut.config import settings
+    from offcut.storage import s3
+
+    def notes() -> int:
+        found = s3().list_objects_v2(Bucket=settings().s3_bucket)
+        return sum("/notes/" in o["Key"] for o in found.get("Contents", []))
+
+    before = notes()
+    quiet = tmp_path / "n.webm"
+    make = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "2"]
+    subprocess.run([*make, "-c:a", "libopus", str(quiet)], check=True)
+    c = client(server)
+    assert c.post("/speech", content=quiet.read_bytes()).json() == {"text": ""}
+    assert c.post("/speech", content=b"not sound").status_code == 422
+    assert c.post("/speech", content=b"").status_code == 422
+    assert notes() == before
+
+
+def test_failures_reach_the_user_with_a_reason(server: str, tmp_path: Path) -> None:
+    c = client(server)
+    _, job = upload(c, b"this is not a video" * 1000)
+    failed = wait(c, job["id"])
+    assert failed["status"] == "failed" and failed["error"]
+    video = make_video(tmp_path / "a.mp4", Fraction(30), 2).read_bytes()
+    project, job = upload(c, video, hashes=["0" * 64])
+    failed = wait(c, job["id"])
+    assert failed["status"] == "failed" and "part 1 was damaged" in failed["error"]
+    refused = c.post(f"/projects/{project}/edits", json={"sourceId": job["source"]})
+    assert refused.status_code == 409
+
+
+def test_workspaces_cannot_see_each_other(server: str) -> None:
+    a, b = client(server), client(server)
+    project = a.post("/projects", json={"name": "Secret"}).json()["id"]
+    assert a.get(f"/projects/{project}").status_code == 200
+    assert b.get(f"/projects/{project}").status_code == 404
+    assert b.get("/projects").json() == []
+    stolen = {"projectId": project, "filename": "x.mp4", "sizeBytes": 5}
+    assert b.post("/sources/upload-session", json=stolen).status_code == 404
+    assert httpx.get(f"{server}/projects").status_code == 401
+    wrong = httpx.get(f"{server}/projects", headers={"Authorization": "Bearer nope"})
+    assert wrong.status_code == 401
+
+
+def test_database_enforces_isolation_without_the_api(server: str) -> None:
+    """Even a query with no WHERE clause must see nothing outside its workspace."""
+    import psycopg
+
+    client(server).post("/projects", json={"name": "Hidden"})
+    with psycopg.connect(os.environ["OFFCUT_DATABASE_URL"]) as conn:
+        assert conn.execute("SELECT count(*) FROM projects").fetchone() == (0,)
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT * FROM api_tokens")
