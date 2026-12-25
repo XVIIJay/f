@@ -301,8 +301,8 @@ export function CutsPanel(props: {
   );
 }
 
-/** Other ways to make this cut. Choosing one is an ordinary edit: it can be undone. */
-function Options({ op, onRegenerate }: { op: EditOp; onRegenerate: () => void }) {
+/** Other ways to make this edit. Choosing one is an ordinary change: it can be undone. */
+export function Options({ op, onRegenerate }: { op: EditOp; onRegenerate: () => void }) {
   const [found, setFound] = useState<Alternative[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -329,17 +329,18 @@ function Options({ op, onRegenerate }: { op: EditOp; onRegenerate: () => void })
   const others = found?.filter((a) => a.name !== "Keep it"); // that button is always there
   if (error) return <p role="alert" className="py-2 text-sm text-off">{error}</p>;
   return (
-    <ul className="space-y-2 py-2 pl-14 text-sm">
-      {!found && <li className="text-soft">Looking for other cuts</li>}
-      {others?.length === 0 && <li className="text-soft">There is no other good way to cut this.</li>}
+    <ul className={`space-y-2 py-2 text-sm ${op.type === "cut" ? "pl-14" : ""}`}>
+      {!found && <li className="text-soft">Looking for other ways</li>}
+      {others?.length === 0 && <li className="text-soft">There is no other good way to do this.</li>}
       {others?.map((a, i) => (
           <li key={i} className="flex items-center gap-3">
             <button type="button" className="tool shrink-0" onClick={() => use(a)}>
               {a.name}
             </button>
             <span className="text-soft">
-              {a.detail} {a.seconds > 0 ? "+" : "−"}
-              {Math.abs(a.seconds).toFixed(1)} s
+              {a.detail}
+              {Math.abs(a.seconds) >= 0.05 &&
+                ` ${a.seconds > 0 ? "+" : "−"}${Math.abs(a.seconds).toFixed(1)} s`}
             </span>
           </li>
         ))}

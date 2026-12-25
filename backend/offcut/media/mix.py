@@ -181,7 +181,7 @@ def _sound(cue: SoundCue, file: SoundFile, level: float, duck: Points, out: np.n
     if ratio != 1:
         at = np.arange(int(len(pcm) / ratio)) * ratio
         pcm = np.stack([np.interp(at, np.arange(len(pcm)), c) for c in pcm.T], axis=1)
-    start = cue.at - round(file.asset.transient / ratio)
+    start = cue.at - math.floor(file.asset.transient / ratio + 0.5)
     a, b = max(0, start), min(len(out), start + len(pcm))
     if b <= a:
         return

@@ -22,11 +22,14 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
       signal: request.signal,
       cache: "no-store",
     });
-    return new Response(upstream.body, {
+    return new Response(upstream.status === 204 ? null : upstream.body, {
       status: upstream.status,
       headers: {
         "content-type": upstream.headers.get("content-type") ?? "application/json",
         "cache-control": "no-store, no-transform",
+        ...(upstream.headers.has("content-disposition") && {
+          "content-disposition": upstream.headers.get("content-disposition")!,
+        }),
       },
     });
   } catch {
@@ -35,5 +38,11 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
   }
 }
 
-export { forward as GET, forward as PATCH, forward as POST };
+export {
+  forward as DELETE,
+  forward as GET,
+  forward as PATCH,
+  forward as POST,
+  forward as PUT,
+};
 export const dynamic = "force-dynamic";

@@ -18,17 +18,20 @@ async function stills(page) {
       return n;
     };
     const seen = [read()];
+    const lane = () => document.querySelector('canvas[role="img"]');
+    const last = () => Number(canvas.dataset.out) === Number(lane().dataset.length) - 1;
     for (;;) {
-      const before = canvas.dataset.frame;
-      const goal = () => document.querySelector('canvas[role="img"]').dataset.playhead;
+      const before = canvas.dataset.out;
+      // The position in the finished video changes even while the picture is held.
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
       const limit = performance.now() + 3000;
       while (
-        (canvas.dataset.frame === before || canvas.dataset.frame !== goal()) &&
-        performance.now() < limit
+        (canvas.dataset.out === before || canvas.dataset.out === "") &&
+        performance.now() < limit &&
+        !(last() && canvas.dataset.out === before)
       )
         await new Promise((r) => setTimeout(r, 0));
-      if (canvas.dataset.frame === before) return seen; // the end
+      if (canvas.dataset.out === before) return seen; // the end
       seen.push(read());
     }
   });
@@ -131,7 +134,7 @@ async function scrub(page) {
       if (!heard.sounds.length) {
         const look = () => {
           const canvas = document.querySelector("canvas[data-frame]");
-          heard.pictures.push([this.context.currentTime, Number(canvas.dataset.frame)]);
+          heard.pictures.push([this.context.currentTime, Number(canvas.dataset.out)]);
           requestAnimationFrame(look);
         };
         requestAnimationFrame(look);

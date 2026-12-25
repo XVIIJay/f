@@ -7,10 +7,15 @@ import {
   framesPerSecond,
   removedSpans,
   ticksPerFrame,
+  type Asset,
+  type CaptionStyle,
+  type EditOp,
   type Edl,
+  type Levels,
   type Marker,
   type Span,
 } from "./edit/model.ts";
+import { newOp } from "./edit/kinds.ts";
 import type { PlayerState } from "./player/player.ts";
 
 export type Change = {
@@ -18,6 +23,10 @@ export type Change = {
   markers?: Marker[];
   splits?: number[];
   mutedAudioTracks?: number[];
+  captionStyle?: CaptionStyle;
+  levels?: Levels;
+  /** Library files that new ops use. The server looks them up itself. */
+  assets?: Asset[];
 };
 export type Selection = { start: number; end: number; kept: boolean };
 
@@ -33,6 +42,9 @@ type Editor = {
   draft: Edl | null;
   playhead: PlayerState;
   selection: Selection | null;
+  /** The zoom, sound or other op that is open, and what a click on the preview is for. */
+  openOp: string | null;
+  picking: ((x: number, y: number) => void) | null;
   range: { in: number | null; out: number | null };
   showRemoved: boolean;
   original: boolean;
@@ -47,8 +59,10 @@ export const useEditor = create<Editor>(() => ({
   pending: 0,
   error: "",
   draft: null,
-  playhead: { frame: 0, rate: 0, waiting: false },
+  playhead: { frame: 0, out: 0, rate: 0, waiting: false },
   selection: null,
+  openOp: null,
+  picking: null,
   range: { in: null, out: null },
   showRemoved: false,
   original: false,
@@ -84,13 +98,15 @@ export async function openProject(project: Project) {
     pending: 0,
     draft: null,
     selection: null,
+    picking: null,
     ...(same
       ? {}
       : {
           redo: [],
+          openOp: null,
           error: "",
           range: { in: null, out: null },
-          playhead: { frame: 0, rate: 0, waiting: false },
+          playhead: { frame: 0, out: 0, rate: 0, waiting: false },
           original: false,
         }),
   });
@@ -125,17 +141,17 @@ export const saved = () => queue;
 export function commit(label: string, change: Change) {
   const before = get().edl;
   const ops = changesBetween(before.ops, change.ops ?? before.ops);
-  if (!ops.length && !change.markers && !change.splits && !change.mutedAudioTracks) {
+  const { markers, splits, mutedAudioTracks, captionStyle, levels } = change;
+  if (!ops.length && !markers && !splits && !mutedAudioTracks && !captionStyle && !levels) {
     set({ draft: null });
     return;
   }
   set({ edl: { ...before, ...change }, draft: null, redo: [], error: "" });
-  const { markers, splits, mutedAudioTracks } = change;
   void enqueue(async () => {
     const parentId = get().headId;
     const view = await api<EdlView>(
       `/edls/${parentId}/ops`,
-      { label, ops, markers, splits, mutedAudioTracks },
+      { label, ops, markers, splits, mutedAudioTracks, captionStyle, levels },
       "PATCH",
     );
     const parent = get().versions.find((v) => v.id === parentId);
@@ -197,5 +213,45 @@ export function startBranch(fromId: string, name: string) {
     await api<EdlView>(`/edls/${fromId}/branch`, { name });
     await openProject(await api<Project>(`/projects/${get().projectId}`));
     set({ redo: [] });
+  });
+}
+
+// --- one op at a time -----------------------------------------------------------------------
+
+export function putOp(label: string, op: EditOp) {
+  const { ops } = get().edl;
+  commit(label, { ops: ops.map((o) => (o.id === op.id ? op : o)) });
+}
+
+/** Show a change without saving it, while something is being dragged. */
+export function previewOp(op: EditOp) {
+  const { edl } = get();
+  set({ draft: { ...edl, ops: edl.ops.map((o) => (o.id === op.id ? op : o)) } });
+}
+
+export function addOp(
+  label: string,
+  type: string,
+  [a, b]: Span,
+  params: Record<string, unknown>,
+  asset?: Asset,
+) {
+  const { edl } = get();
+  const op = newOp(edl, type, a, b, ticksPerFrame(edl), params);
+  const assets = edl.assets ?? [];
+  commit(label, {
+    ops: [...edl.ops, op],
+    ...(asset && !assets.some((x) => x.id === asset.id) && { assets: [...assets, asset] }),
+  });
+  set({ openOp: op.id, selection: null });
+}
+
+/** What Offcut made is switched off, so its reason stays visible. What you made is deleted. */
+export function removeOps(label: string, gone: EditOp[]) {
+  const ids = new Set(gone.map((o) => o.id));
+  commit(label, {
+    ops: get().edl.ops.flatMap((o) =>
+      !ids.has(o.id) ? [o] : o.createdBy === "ai" ? [{ ...o, enabled: false }] : [],
+    ),
   });
 }

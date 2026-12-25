@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { timecode, type Media } from "./api";
+import { describe, KINDS, moved as movedOp, roomFor, type Kind } from "./edit/kinds.ts";
 import {
   blockAtX,
   cutRange,
@@ -11,13 +12,16 @@ import {
   slip,
   xToFrame,
   type Block,
+  type EditOp,
 } from "./edit/model.ts";
-import { commit, geometry, useEditor } from "./store";
+import { compile, LEVELS } from "./edit/plan.ts";
+import { commit, geometry, previewOp, putOp, useEditor } from "./store";
 
 const RULER = 26;
 const VIDEO = 54;
 const AUDIO = 42;
 const GAP = 4;
+const LANE = 24;
 const GRAB = 7;
 const COLOR = {
   ink: "#16211c",
@@ -31,7 +35,8 @@ const COLOR = {
 
 type Drag =
   | { mode: "scrub" }
-  | { mode: "left" | "right" | "slip"; index: number; x: number; blocks: Block[]; playhead: number; moved: boolean };
+  | { mode: "left" | "right" | "slip"; index: number; x: number; blocks: Block[]; playhead: number; moved: boolean }
+  | { mode: "op"; edge: "start" | "end" | null; op: EditOp; x: number; from: number; moved: boolean };
 
 export function Timeline(props: {
   media: Media;
@@ -42,18 +47,30 @@ export function Timeline(props: {
   const { media, peaks, tracks, onShow } = props;
   const saved = useEditor((s) => s.edl);
   const draft = useEditor((s) => s.draft);
-  const { selection, range, showRemoved, playhead, original } = useEditor();
+  const { selection, range, showRemoved, playhead, original, openOp } = useEditor();
   const edl = draft ?? saved;
-  const { fps, total, removed, tpf } = useMemo(() => geometry(edl), [edl]);
+  const { fps, total, tpf } = useMemo(() => geometry(edl), [edl]);
+  const { segments } = useMemo(() => compile(edl), [edl]);
   const reveal = showRemoved || original;
   const { blocks, length } = useMemo(
-    () => layout(removed, (edl.splits ?? []).map((t) => t / tpf), total, reveal),
-    [removed, edl.splits, total, tpf, reveal],
+    () => layout(segments, (edl.splits ?? []).map((t) => t / tpf), total, reveal),
+    [segments, edl.splits, total, tpf, reveal],
   );
   // Time in the finished video, whether or not removed footage is on screen.
   const finished = useMemo(
-    () => (original ? null : layout(removed, [], total, false)),
-    [original, removed, total],
+    () => (original ? null : layout(segments, [], total, false)),
+    [original, segments, total],
+  );
+  // A row for each kind of edit there is.
+  const lanes = useMemo(
+    () =>
+      original
+        ? []
+        : KINDS.filter((k) => k.id !== "cut").flatMap((kind) => {
+            const ops = edl.ops.filter((o) => o.enabled !== false && kind.types.includes(o.type));
+            return ops.length ? [{ kind, ops }] : [];
+          }),
+    [edl.ops, original],
   );
   const muted = edl.mutedAudioTracks ?? [];
 
@@ -64,12 +81,13 @@ export function Timeline(props: {
   const [view, setView] = useState({ start: 0, scale: 0 }); // scale: pixels per frame
   const [sprite, setSprite] = useState<HTMLImageElement | null>(null);
   const [cursor, setCursor] = useState("default");
-  const height = RULER + VIDEO + tracks.length * (AUDIO + GAP) + GAP * 2;
+  const audioEnd = RULER + VIDEO + tracks.length * (AUDIO + GAP) + GAP;
+  const height = audioEnd + lanes.length * (LANE + GAP) + GAP;
 
   // Fit to the saved edit, not the draft, or the scale would shift under the pointer mid-drag.
   const savedLength = useMemo(() => {
     const g = geometry(saved);
-    return layout(g.removed, [], g.total, reveal).length;
+    return layout(compile(saved).segments, [], g.total, reveal).length;
   }, [saved, reveal]);
   const fit = width / Math.max(savedLength, 1);
   const scale = Math.max(view.scale, fit);
@@ -110,7 +128,10 @@ export function Timeline(props: {
   }, [zoom, scale, start]);
 
   // Turn the page when playback runs off the right edge.
-  const headX = (frameToX(blocks, playhead.frame) - start) * scale;
+  // On a held picture the playhead moves though the source frame does not.
+  const headAt =
+    playhead.out >= 0 && !reveal ? playhead.out : frameToX(blocks, playhead.frame);
+  const headX = (headAt - start) * scale;
   useEffect(() => {
     if (playhead.rate && (headX > width - 20 || headX < 0))
       setView({ scale, start: start + (headX - 40) / scale });
@@ -179,7 +200,7 @@ export function Timeline(props: {
         const shown = (VIDEO * tw) / th;
         for (let at = x; at < to; at += shown) {
           if (at + shown < 0) continue;
-          const seconds = (b.start + (at - x) / scale) / fps;
+          const seconds = xToFrame([b], b.x + (at - x) / scale) / fps;
           const cells = meta.columns! * meta.rows!;
           const cell = Math.min(Math.floor(seconds / meta.intervalSeconds!), cells - 1);
           const [col, row] = [cell % meta.columns!, Math.floor(cell / meta.columns!)];
@@ -196,8 +217,7 @@ export function Timeline(props: {
         if (!wave) return;
         g.fillStyle = b.kept ? COLOR.wave : "#fff";
         for (let p = Math.floor(from); p < to; p++) {
-          const a = Math.floor(((b.start + (p - x) / scale) / fps) * 100);
-          const z = Math.max(a + 1, Math.floor(((b.start + (p + 1 - x) / scale) / fps) * 100));
+          const [a, z] = heard(b, p - x);
           let peak = 0;
           for (let k = Math.max(a, 0); k < z && k < wave.length; k++)
             peak = Math.max(peak, wave[k]!);
@@ -209,13 +229,39 @@ export function Timeline(props: {
       g.restore();
     }
 
+    lanes.forEach(({ kind, ops }, i) => {
+      const top = laneTop(i);
+      const off = kind.level && edl.levels?.[kind.level] === 0;
+      g.fillStyle = "#e6eae7";
+      g.fillRect(0, top, width, LANE);
+      for (const o of ops) {
+        const [a, z] = place(o);
+        if (z < 0 || a > width) continue;
+        const text = kind.id === "caption";
+        const wide = Math.max(z - a - (z - a > 6 ? 1 : 0), 3);
+        g.globalAlpha = off ? 0.3 : 1;
+        g.fillStyle = o.id === openOp ? COLOR.ink : text ? "#fff" : COLOR.keep;
+        g.fillRect(a, top, wide, LANE);
+        if (wide > 30) {
+          g.save();
+          g.beginPath();
+          g.rect(Math.max(a, 0), top, wide - 4 - Math.max(0, -a), LANE);
+          g.clip();
+          g.fillStyle = text && o.id !== openOp ? COLOR.ink : "#fff";
+          g.fillText(describe(o, edl), Math.max(a, 0) + 5, top + LANE / 2 + 1);
+          g.restore();
+        }
+        g.globalAlpha = 1;
+      }
+    });
+
     if (selection) {
       const a = px(frameToX(blocks, selection.start));
       const last = blocks.find((b) => b.end === selection.end);
       const z = last ? px(last.x + last.width) : a;
       g.strokeStyle = COLOR.ink;
       g.lineWidth = 2;
-      g.strokeRect(a, videoTop + 1, Math.max(z - a - 1, 3), height - videoTop - GAP - 2);
+      g.strokeRect(a, videoTop + 1, Math.max(z - a - 1, 3), audioEnd - videoTop - 2);
     }
     if (range.in !== null || range.out !== null) {
       const a = px(frameToX(blocks, range.in ?? 0));
@@ -239,6 +285,56 @@ export function Timeline(props: {
     g.lineTo(headX, 9);
     g.fill();
   });
+
+  const laneTop = (i: number) => audioEnd + i * (LANE + GAP);
+
+  /** Where an op is on screen. Short ones stay wide enough to grab. */
+  function place(o: EditOp): [number, number] {
+    const a = (frameToX(blocks, o.startTick / tpf) - start) * scale;
+    const last = o.endTick / tpf;
+    const z = ((last >= total ? length : frameToX(blocks, last)) - start) * scale;
+    return [a, Math.max(z, a + 8)];
+  }
+
+  /** The waveform peaks behind one pixel of a clip. */
+  function heard(b: Block, x: number): [number, number] {
+    const at = (p: number) => {
+      const into = p / scale - b.lead;
+      if (into < 0) return -1; // nothing is heard while the picture is held
+      const plain = !b.seg || (b.seg.speedIn === 100 && b.seg.speedOut === 100);
+      return (plain ? b.start + into : xToFrame([b], b.x + p / scale)) / fps * 100;
+    };
+    const [a, z] = [at(x), at(x + 1)];
+    return a < 0 ? [0, 0] : [Math.floor(a), Math.max(Math.floor(a) + 1, Math.floor(z))];
+  }
+
+  /** The op under the pointer, the shortest first where several overlap. */
+  function hitOp(x: number, y: number): { op: EditOp; edge: "start" | "end" | null } | null {
+    const lane = lanes[Math.floor((y - audioEnd) / (LANE + GAP))];
+    if (y < audioEnd || !lane) return null;
+    const under = lane.ops
+      .map((op) => ({ op, at: place(op) }))
+      .filter(({ at: [a, z] }) => x >= a - 2 && x <= z + 2)
+      .sort((p, q) => p.at[1] - p.at[0] - (q.at[1] - q.at[0]))[0];
+    if (!under) return null;
+    const [a, z] = under.at;
+    const fixed = under.op.type === "sfx" || under.op.params.kind === "freeze";
+    const wide = !fixed && z - a > GRAB * 3;
+    const edge = wide && x - a < GRAB ? "start" : wide && z - x < GRAB ? "end" : null;
+    return { op: under.op, edge };
+  }
+
+  function dragOp(d: Extract<Drag, { mode: "op" }>, x: number): EditOp {
+    const { op, edge } = d;
+    const [a, b] = [op.startTick / tpf, op.endTick / tpf];
+    const [low, high] = roomFor(saved, op.type, a, tpf, op.id) ?? [a, b];
+    const to = (frame: number) => xToFrame(blocks, frameToX(blocks, frame) + (x - d.x) / scale);
+    if (edge === "start") return { ...op, startTick: Math.min(Math.max(to(a), low), b - 1) * tpf };
+    if (edge === "end")
+      return { ...op, endTick: Math.max(Math.min(to(b - 1) + 1, high), a + 1) * tpf };
+    // Moving keeps the length, and stops at the neighbours.
+    return movedOp(op, Math.min(Math.max(to(a), low), high - (b - a)) - a, tpf);
+  }
 
   /** What is under the pointer: a clip edge, a join, or a block. */
   function hit(x: number) {
@@ -276,12 +372,24 @@ export function Timeline(props: {
       onShow(xToFrame(blocks, start + x / scale));
       return;
     }
+    if (y >= audioEnd) {
+      const over = hitOp(x, y);
+      if (!over) return;
+      const from = over.op.startTick / tpf;
+      useEditor.setState({ openOp: over.op.id, selection: null });
+      drag.current = { mode: "op", ...over, x, from, moved: false };
+      onShow(from);
+      return;
+    }
     if (!found) return;
     if (y < RULER + 9 && !reveal) {
       const at = start + x / scale;
       const join = blocks.find((b) => !b.kept && Math.abs((b.x - at) * scale) <= 5);
       if (join) {
-        useEditor.setState({ selection: { start: join.start, end: join.end, kept: false } });
+        useEditor.setState({
+          selection: { start: join.start, end: join.end, kept: false },
+          openOp: null,
+        });
         onShow(join.start);
         return;
       }
@@ -289,6 +397,7 @@ export function Timeline(props: {
     const { block, index, edge } = found;
     useEditor.setState({
       selection: { start: block.start, end: block.end, kept: block.kept },
+      openOp: null,
     });
     if (edge || (e.altKey && block.kept && !original))
       drag.current = { mode: edge ?? "slip", index, x, blocks, playhead: playhead.frame, moved: false };
@@ -302,6 +411,11 @@ export function Timeline(props: {
     const { offsetX: x, offsetY: y } = e.nativeEvent;
     const d = drag.current;
     if (!d) {
+      if (y >= audioEnd) {
+        const over = hitOp(x, y);
+        setCursor(over?.edge ? "ew-resize" : over ? "grab" : "default");
+        return;
+      }
       const found = y >= RULER ? hit(x) : null;
       setCursor(found?.edge ? "ew-resize" : y < RULER ? "col-resize" : "default");
       return;
@@ -312,12 +426,20 @@ export function Timeline(props: {
     }
     if (!d.moved && Math.abs(x - d.x) < 3) return;
     d.moved = true;
+    if (d.mode === "op") {
+      const next = dragOp(d, x);
+      previewOp(next);
+      onShow(d.edge === "end" ? next.endTick / tpf - 1 : next.startTick / tpf);
+      return;
+    }
     const clip = d.blocks[d.index]!;
     const before = d.blocks[d.index - 1];
     const after = d.blocks[d.index + 1];
     const lowest = before && !before.kept ? before.start : clip.start;
     const highest = after && !after.kept ? after.end : clip.end;
-    const delta = Math.round((x - d.x) / scale);
+    // Speeded footage takes more or less room than it has frames.
+    const dense = (clip.end - clip.start) / Math.max(1, clip.width - clip.lead);
+    const delta = Math.round(((x - d.x) / scale) * dense);
     const { ops } = saved;
     let next = ops;
     let frame = clip.start;
@@ -355,7 +477,11 @@ export function Timeline(props: {
     const d = drag.current;
     drag.current = null;
     const latest = useEditor.getState().draft;
-    if (d && d.mode !== "scrub" && d.moved && latest)
+    if (d?.mode === "op") {
+      const next = latest?.ops.find((o) => o.id === d.op.id);
+      if (d.moved && next)
+        putOp(`${d.edge ? "Changed the length of" : "Moved"} ${an(d.op)}`, next);
+    } else if (d && d.mode !== "scrub" && d.moved && latest)
       commit(d.mode === "slip" ? "Slipped a clip" : "Trimmed a clip", { ops: latest.ops });
   }
 
@@ -379,7 +505,12 @@ export function Timeline(props: {
     <section aria-label="Timeline" className="rounded-xl bg-sheet p-3">
       <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <span className="font-medium">
-          {timecode(Math.round(frameToX(finished?.blocks ?? blocks, playhead.frame)), fps)}
+          {timecode(
+            finished && playhead.out >= 0
+              ? playhead.out
+              : Math.round(frameToX(finished?.blocks ?? blocks, playhead.frame)),
+            fps,
+          )}
           <span className="font-normal text-soft"> of {timecode(finished?.length ?? length, fps)}</span>
         </span>
         <label className="flex cursor-pointer items-center gap-2">
@@ -451,12 +582,17 @@ export function Timeline(props: {
               </span>
             </div>
           ))}
+          <div style={{ height: GAP }} />
+          {lanes.map(({ kind }) => (
+            <LaneLabel key={kind.id} kind={kind} />
+          ))}
         </div>
         <div ref={box} className="min-w-0 flex-1">
           <canvas
             ref={canvas}
             role="img"
             data-playhead={playhead.frame}
+            data-length={finished?.length ?? length}
             aria-label="Clips in order. Use the shortcuts, transcript and cut list to edit without a pointer."
             className="block w-full touch-none"
             style={{ height, cursor }}
@@ -468,5 +604,38 @@ export function Timeline(props: {
         </div>
       </div>
     </section>
+  );
+}
+
+const an = (op: EditOp) => {
+  const { one } = KINDS.find((k) => k.types.includes(op.type))!;
+  return `${/^[aeiou]/.test(one) ? "an" : "a"} ${one}`;
+};
+
+/** The name of a row, and a switch for everything in it. */
+function LaneLabel({ kind }: { kind: Kind }) {
+  const levels = useEditor((s) => s.edl.levels) ?? LEVELS;
+  const { level } = kind;
+  const off = level && levels[level] === 0;
+  return (
+    <div style={{ height: LANE, marginBottom: GAP }} className="flex items-center justify-between">
+      <span className="truncate">{kind.name}</span>
+      {level && (
+        <button
+          type="button"
+          className="tool px-1.5! py-0!"
+          aria-pressed={off}
+          aria-label={`Turn ${kind.name.toLowerCase()} off`}
+          title={off ? "Off" : "Turn off"}
+          onClick={() =>
+            commit(`Turned ${kind.name.toLowerCase()} ${off ? "on" : "off"}`, {
+              levels: { ...levels, [level]: off ? 1 : 0 },
+            })
+          }
+        >
+          Off
+        </button>
+      )}
+    </div>
   );
 }

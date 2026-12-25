@@ -139,7 +139,7 @@ const { chromium } = require("playwright");
   now = await head();
   assert.equal(now.edl.mutedAudioTracks.length, 1);
   step("marker and mute");
-  await page.getByRole("tab", { name: "Cuts" }).click();
+  await page.getByRole("tab", { name: "Edits" }).click();
   await page.getByRole("button", { name: "Restore all" }).click();
   now = await head();
   assert.equal(now.removed, 0);

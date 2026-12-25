@@ -19,21 +19,55 @@ export type EditOp = {
   enabled?: boolean;
 };
 export type Marker = { id: string; tick: number; label: string };
+export type Asset = {
+  id: string;
+  kind: "sound" | "music" | "picture";
+  name: string;
+  samples: number;
+  transient: number;
+  levelDb: number;
+  bars: number[];
+  width: number;
+  height: number;
+};
+export type CaptionStyle = {
+  preset: "clean" | "pop" | "karaoke" | "boxed" | "comic" | "minimal";
+  size: number;
+  colour: string;
+  accent: string;
+  uppercase: boolean;
+  hideRude: boolean;
+  burnIn: boolean;
+};
+export type Levels = Record<"zoom" | "effects" | "captions" | "sounds" | "music", number>;
 export type Edl = {
   version: number;
   sources: {
     id: string;
     frameRate: { num: number; den: number };
     durationFrames: number;
+    width: number;
+    height: number;
     outputAudioTracks: number[];
   }[];
   ops: EditOp[];
   markers?: Marker[];
   splits?: number[];
   mutedAudioTracks?: number[];
+  assets?: Asset[];
+  captionStyle?: CaptionStyle;
+  levels?: Levels;
 };
 export type Span = [start: number, end: number];
-export type Segment = { srcStart: number; srcEnd: number; outStart: number };
+/** Kept footage. Speeds are percents; with `hold`, srcStart is shown for that many frames. */
+export type Segment = {
+  srcStart: number;
+  srcEnd: number;
+  outStart: number;
+  speedIn: number;
+  speedOut: number;
+  hold: number;
+};
 export type OpChange =
   | { action: "put"; id: string; op: EditOp }
   | { action: "delete"; id: string };
@@ -54,29 +88,16 @@ export function frameToSample(frame: number, tpf: number): number {
   return Math.floor((frame * tpf + TICKS_PER_SAMPLE / 2) / TICKS_PER_SAMPLE);
 }
 
-const isOn = (op: EditOp) => op.type === "cut" && op.enabled !== false;
+export const isOn = (op: EditOp) => op.enabled !== false;
+const isCut = (op: EditOp) => op.type === "cut" && op.enabled !== false;
 const spanOf = (op: EditOp, tpf: number): Span => [op.startTick / tpf, op.endTick / tpf];
 
 export function removedSpans(ops: EditOp[], tpf: number): Span[] {
   const out: Span[] = [];
-  for (const [a, b] of ops.filter(isOn).map((o) => spanOf(o, tpf)).sort((x, y) => x[0] - y[0])) {
+  for (const [a, b] of ops.filter(isCut).map((o) => spanOf(o, tpf)).sort((x, y) => x[0] - y[0])) {
     const last = out[out.length - 1];
     if (last && a <= last[1]) last[1] = Math.max(last[1], b);
     else out.push([a, b]);
-  }
-  return out;
-}
-
-export function segments(removed: Span[], total: number): Segment[] {
-  const out: Segment[] = [];
-  let cursor = 0;
-  let outStart = 0;
-  for (const [a, b] of [...removed, [total, total] as Span]) {
-    if (a > cursor) {
-      out.push({ srcStart: cursor, srcEnd: a, outStart });
-      outStart += a - cursor;
-    }
-    cursor = Math.max(cursor, b);
   }
   return out;
 }
@@ -129,13 +150,13 @@ export function cutRange(ops: EditOp[], a: number, b: number, tpf: number): Edit
 
   // A cut replaces the user's own earlier wish to keep the same footage.
   let next = ops.filter(
-    (o) => !(o.createdBy === "user" && !isOn(o) && o.startTick >= a * tpf && o.endTick <= b * tpf),
+    (o) => !(o.createdBy === "user" && !isCut(o) && o.startTick >= a * tpf && o.endTick <= b * tpf),
   );
   for (const [s, e] of free) {
     const [st, et] = [s * tpf, e * tpf];
-    const same = next.find((o) => !isOn(o) && o.startTick === st && o.endTick === et);
-    const left = next.find((o) => isOn(o) && o.endTick === st);
-    const right = next.find((o) => isOn(o) && o.startTick === et);
+    const same = next.find((o) => !isCut(o) && o.startTick === st && o.endTick === et);
+    const left = next.find((o) => isCut(o) && o.endTick === st);
+    const right = next.find((o) => isCut(o) && o.startTick === et);
     if (same) next = next.map((o) => (o === same ? { ...o, enabled: true } : o));
     else if (left) next = next.map((o) => (o === left ? { ...o, endTick: et } : o));
     else if (right) next = next.map((o) => (o === right ? { ...o, startTick: st } : o));
@@ -150,7 +171,7 @@ export function restoreRange(ops: EditOp[], a: number, b: number, tpf: number): 
   let next: EditOp[] = [];
   const keep: Span[] = [];
   for (const o of ops) {
-    if (!isOn(o) || o.endTick <= at || o.startTick >= bt) {
+    if (!isCut(o) || o.endTick <= at || o.startTick >= bt) {
       next.push(o);
       continue;
     }
@@ -196,31 +217,85 @@ export function changesBetween(before: EditOp[], after: EditOp[]): OpChange[] {
 
 // --- timeline layout ------------------------------------------------------------------------
 
-export type Block = { start: number; end: number; kept: boolean; x: number; width: number };
+/** `lead` is how much of the width shows the first picture held still. */
+export type Block = {
+  start: number;
+  end: number;
+  kept: boolean;
+  x: number;
+  width: number;
+  lead: number;
+  seg: Segment | null;
+};
 
 /**
- * Clips and removed pieces, left to right. x and width are in frames; removed pieces have no width
- * unless they are shown.
+ * Clips and removed pieces, left to right. x and width are in frames of the finished video; removed
+ * pieces have no width unless they are shown.
  */
 export function layout(
-  removed: Span[],
+  segments: Segment[],
   splits: number[],
   total: number,
   showRemoved: boolean,
 ): { blocks: Block[]; length: number } {
-  const edges = new Set([0, total, ...removed.flat()]);
-  for (const s of splits) if (!isRemoved(removed, s)) edges.add(s);
-  const sorted = [...edges].sort((a, b) => a - b);
   const blocks: Block[] = [];
   let x = 0;
-  for (let i = 0; i + 1 < sorted.length; i++) {
-    const [start, end] = [sorted[i]!, sorted[i + 1]!];
-    const kept = !isRemoved(removed, start);
-    const width = kept || showRemoved ? end - start : 0;
-    blocks.push({ start, end, kept, x, width });
-    x += width;
+  let cursor = 0;
+  let lead = 0;
+  const add = (start: number, end: number, seg: Segment | null, width: number) => {
+    blocks.push({ start, end, kept: seg !== null, x, width: width + lead, lead, seg });
+    x += width + lead;
+    lead = 0;
+  };
+  const marks = [...splits].sort((a, b) => a - b);
+  let next = 0;
+  for (const s of segments) {
+    if (s.srcStart > cursor)
+      add(cursor, s.srcStart, null, showRemoved ? s.srcStart - cursor : 0);
+    cursor = s.srcEnd;
+    if (s.hold) {
+      lead = s.hold;
+      continue;
+    }
+    let from = s.srcStart;
+    while (next < marks.length && marks[next]! <= from) next++;
+    for (; next < marks.length && marks[next]! < s.srcEnd; next++) {
+      const at = marks[next]!;
+      if (at === from) continue;
+      add(from, at, s, outputIn(s, at) - outputIn(s, from));
+      from = at;
+    }
+    add(from, s.srcEnd, s, framesOf(s) - (outputIn(s, from) - s.outStart));
   }
+  if (cursor < total) add(cursor, total, null, showRemoved ? total - cursor : 0);
   return { blocks, length: x };
+}
+
+/** Length of a segment in the finished video. */
+export function framesOf(s: Segment): number {
+  if (s.hold) return s.hold;
+  return Math.ceil((200 * (s.srcEnd - s.srcStart)) / (s.speedIn + s.speedOut));
+}
+
+/** Source frame shown k frames into a segment. */
+export function sourceIn(s: Segment, k: number): number {
+  if (s.hold) return s.srcStart;
+  const n = framesOf(s);
+  const moved = 2 * n * s.speedIn * k + (s.speedOut - s.speedIn) * k * k;
+  return Math.min(s.srcStart + Math.floor(moved / (200 * n)), s.srcEnd - 1);
+}
+
+/** Output frame at which a source frame inside a segment is reached. */
+export function outputIn(s: Segment, frame: number): number {
+  if (!s.hold && s.speedIn === 100 && s.speedOut === 100) return s.outStart + frame - s.srcStart;
+  let lo = 0;
+  let hi = framesOf(s);
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sourceIn(s, mid) >= frame) hi = mid;
+    else lo = mid + 1;
+  }
+  return s.outStart + lo;
 }
 
 function blockAt(blocks: Block[], test: (b: Block) => boolean): Block | undefined {
@@ -237,7 +312,9 @@ function blockAt(blocks: Block[], test: (b: Block) => boolean): Block | undefine
 export function frameToX(blocks: Block[], frame: number): number {
   const b = blockAt(blocks, (q) => q.end > frame);
   if (!b) return 0;
-  return b.x + (b.width ? Math.min(Math.max(frame - b.start, 0), b.width) : 0);
+  if (!b.width || frame <= b.start) return b.x;
+  const into = b.seg ? outputIn(b.seg, frame) - outputIn(b.seg, b.start) : frame - b.start;
+  return b.x + Math.min(b.lead + into, b.width);
 }
 
 export function blockAtX(blocks: Block[], x: number): Block | undefined {
@@ -246,5 +323,8 @@ export function blockAtX(blocks: Block[], x: number): Block | undefined {
 
 export function xToFrame(blocks: Block[], x: number): number {
   const b = blockAtX(blocks, x);
-  return b ? Math.min(Math.max(Math.floor(b.start + x - b.x), b.start), b.end - 1) : 0;
+  if (!b) return 0;
+  const into = Math.max(0, Math.floor(x - b.x - b.lead));
+  const frame = b.seg ? sourceIn(b.seg, outputIn(b.seg, b.start) - b.seg.outStart + into) : b.start + into;
+  return Math.min(Math.max(frame, b.start), b.end - 1);
 }

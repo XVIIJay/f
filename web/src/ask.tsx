@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, clock, type Job, type Plan, type Project, type Source, type Target } from "./api";
 import { Stages, useJob } from "./jobs";
+import { kindOf } from "./edit/kinds.ts";
 import { geometry, saved, useEditor } from "./store";
 
 type Request = {
@@ -13,6 +14,7 @@ type Request = {
   parentDirection?: number;
   avoid?: boolean;
   answer?: string;
+  mode?: string;
 };
 
 const ALL: Target = { kind: "all", ranges: [] };
@@ -20,7 +22,12 @@ const EXAMPLES = [
   "Keep the best 60 seconds",
   "Make it faster and drop the small talk",
   "Remove the parts where nothing happens",
+  "Energetic, with captions, zooms and music",
 ];
+const MODES: Record<string, string> = {
+  all: "Everything", cut: "Cuts", zooms: "Zooms", captions: "Captions", sounds: "Sounds",
+  music: "Music", effects: "Effects",
+}; // prettier-ignore
 const PACE = { relaxed: "relaxed", natural: "natural", fast: "fast", frantic: "very fast" };
 
 /** The conversation about an edit: requests, plans, and what was done with them. */
@@ -77,12 +84,12 @@ export function AskPanel(props: {
     }
   };
 
-  const run = async (plan: Plan, direction: number) => {
+  const run = async (plan: Plan, direction: number, kinds: string[]) => {
     setBusy(true);
     setError("");
     try {
       await saved();
-      await api(`/plans/${plan.id}/run`, { direction });
+      await api(`/plans/${plan.id}/run`, { direction, kinds });
       await reload();
       await load();
     } catch (e) {
@@ -126,7 +133,7 @@ export function AskPanel(props: {
             source={source}
             version={project.edls.find((v) => v.id === plan.appliedEdlId)?.version}
             onShow={onShow}
-            onRun={(d) => void run(plan, d)}
+            onRun={(d, kinds) => void run(plan, d, kinds)}
             onChange={(direction) => {
               setChanging({ plan, direction });
               input.current?.focus();
@@ -191,14 +198,16 @@ function PlanCard(props: {
   source: Source;
   version: number | undefined;
   onShow?: (frame: number) => void;
-  onRun: (direction: number) => void;
+  onRun: (direction: number, kinds: string[]) => void;
   onChange: (direction: number) => void;
   onAsk: (r: Partial<Request>) => void;
 }) {
   const { plan, last, blocked, source, version, onShow, onRun, onChange, onAsk } = props;
   const [open, setOpen] = useState(plan.appliedDirection ?? 0);
   const [answer, setAnswer] = useState("");
+  const [without, setWithout] = useState<string[]>([]);
   const d = plan.directions[open]!;
+  const wanted = d.kinds.filter((k) => !without.includes(k));
   const probe = source.probe!;
   const fps = probe.rate_num / probe.rate_den;
   const from = probe.duration_frames / fps;
@@ -253,6 +262,25 @@ function PlanCard(props: {
             ))}
           </ol>
         )}
+        {d.kinds.length > 1 && (
+          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="What to change">
+            {d.kinds.map((k) => (
+              <button
+                key={k}
+                type="button"
+                className="tool px-2! py-1!"
+                aria-pressed={wanted.includes(k)}
+                disabled={applied}
+                title={wanted.includes(k) ? "Leave this out" : "Include this"}
+                onClick={() =>
+                  setWithout(wanted.includes(k) ? [...without, k] : without.filter((x) => x !== k))
+                }
+              >
+                {MODES[k]} {k === "cut" ? d.cuts : (d.counts[k] ?? 0)}
+              </button>
+            ))}
+          </div>
+        )}
         <dl className="mt-3 grid grid-cols-[6rem_1fr] gap-y-1 text-sm">
           <dt className="text-soft">Cuts</dt>
           <dd>
@@ -265,10 +293,18 @@ function PlanCard(props: {
               <dd>{[plan.audience, plan.platform].filter(Boolean).join(", ")}</dd>
             </>
           )}
-          <dt className="text-soft">Music</dt>
-          <dd>{d.music || "None"}</dd>
-          <dt className="text-soft">Effects</dt>
-          <dd className="capitalize">{d.effects}</dd>
+          {d.tracks.length > 0 && wanted.includes("music") && (
+            <>
+              <dt className="text-soft">Music</dt>
+              <dd>{d.tracks.join(", ")}</dd>
+            </>
+          )}
+          {d.notes.length > 0 && (
+            <>
+              <dt className="text-soft">Notes</dt>
+              <dd>{d.notes.join(" ")}</dd>
+            </>
+          )}
           {d.assumptions.length > 0 && (
             <>
               <dt className="text-soft">Assumed</dt>
@@ -282,10 +318,7 @@ function PlanCard(props: {
             </>
           )}
         </dl>
-        <p className="mt-3 text-sm text-soft">
-          Music and effects are suggestions for now. This version of Offcut only cuts.
-        </p>
-        {plan.note && <p className="mt-1 text-sm text-off">{plan.note}</p>}
+        {plan.note && <p className="mt-3 text-sm text-off">{plan.note}</p>}
 
         {plan.question && last && (
           <form
@@ -317,8 +350,8 @@ function PlanCard(props: {
             <button
               type="button"
               className="btn py-2!"
-              disabled={blocked}
-              onClick={() => onRun(open)}
+              disabled={blocked || !wanted.length}
+              onClick={() => onRun(open, wanted)}
             >
               Run
             </button>
@@ -359,15 +392,25 @@ function useChosen(): { target: Target; text: string } | null {
   const edl = useEditor((s) => s.edl);
   const selection = useEditor((s) => s.selection);
   const range = useEditor((s) => s.range);
+  const openOp = useEditor((s) => s.openOp);
+  const op = edl.ops.find((o) => o.id === openOp);
   if (!edl.sources.length) return null;
   const { tpf, fps, total } = geometry(edl);
   const marked = range.in !== null || range.out !== null;
   const span = marked
     ? [range.in ?? 0, range.out ?? total]
-    : selection && [selection.start, selection.end];
+    : selection
+      ? [selection.start, selection.end]
+      : op && [op.startTick / tpf, op.endTick / tpf];
   if (!span) return null;
   const [a, b] = span as [number, number];
-  const name = marked ? "marked range" : selection!.kept ? "selected clip" : "selected cut";
+  const name = marked
+    ? "marked range"
+    : !selection
+      ? `selected ${kindOf(op!.type).one}`
+      : selection.kept
+        ? "selected clip"
+        : "selected cut";
   return {
     target: { kind: "ranges", ranges: [{ startTick: a * tpf, endTick: b * tpf }] },
     text: `the ${name}, ${clock(a / fps)} to ${clock(b / fps)}`,
@@ -386,13 +429,14 @@ function Composer(props: {
   const { input, blocked, changing, onForget, studio, onStudio, onAsk } = props;
   const [text, setText] = useState("");
   const [whole, setWhole] = useState(false);
+  const [mode, setMode] = useState("all");
   const chosen = useChosen();
   const scoped = chosen && !whole;
 
   const send = async (directions: 1 | 3) => {
     if (!text.trim() || blocked) return;
     const target = scoped ? chosen.target : ALL;
-    if (await onAsk({ request: text.trim(), target, directions })) setText("");
+    if (await onAsk({ request: text.trim(), target, directions, mode })) setText("");
   };
 
   return (
@@ -454,14 +498,28 @@ function Composer(props: {
         )}
         <Speak onText={(said) => setText((t) => (t ? `${t} ${said}` : said))} />
         <label className="ml-auto flex items-center gap-2 text-sm">
-          Quality
+          Change
           <select
+            value={mode}
+            onChange={(e) => setMode(e.target.value)}
+            className="rounded-md border border-line bg-white px-2 py-1.5"
+          >
+            {Object.entries(MODES).map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          <select
+            aria-label="Quality"
             value={studio ? "studio" : "quick"}
             onChange={(e) => onStudio(e.target.value === "studio")}
             className="rounded-md border border-line bg-white px-2 py-1.5"
           >
-            <option value="quick">Quick</option>
-            <option value="studio">Studio, slower</option>
+            <option value="quick">Quick plan</option>
+            <option value="studio">Studio plan, slower</option>
           </select>
         </label>
       </div>

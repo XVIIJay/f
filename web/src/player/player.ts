@@ -1,18 +1,33 @@
 // Plays the edit from the proxy: the same frames, joins and fades as the final render.
 // The audio clock drives playback and pictures follow it.
 
-import { AUDIO_RATE, frameToSample, type Segment } from "../edit/model.ts";
+import { AUDIO_RATE, framesOf, frameToSample, sourceIn, type Asset } from "../edit/model.ts";
+import { isKept, outputFrame, type Plan } from "../edit/plan.ts";
+import { drawCaption, loadFonts } from "./captions.ts";
 import { FrameStore, SampleStore } from "./decode.ts";
+import { drawOnTop } from "./drawings.ts";
+import { Shader } from "./gl.ts";
+import { isPlain, lookAt } from "./look.ts";
+import {
+  addSounds,
+  applyGains,
+  ducking,
+  FADE,
+  Stretch,
+  type Pcm,
+  type SoundFile,
+  type Voice,
+} from "./mix.ts";
 import { RemoteFile } from "./mp4.ts";
 
-const FADE = Math.round(0.008 * AUDIO_RATE); // as in render.py
 const AHEAD = 1.2; // seconds of sound scheduled in advance
 const BLOCK = AUDIO_RATE / 4;
 
-export type PlayerState = { frame: number; rate: number; waiting: boolean };
+/** `out` is the position in the finished video, or -1 on footage that is not in it. */
+export type PlayerState = { frame: number; out: number; rate: number; waiting: boolean };
 
 export class Player {
-  state: PlayerState = { frame: 0, rate: 0, waiting: false };
+  state: PlayerState = { frame: 0, out: 0, rate: 0, waiting: false };
   onState?: (state: PlayerState) => void;
   onError?: (error: Error) => void;
   /** Pictures that were due but not decoded in time, since playback last started. */
@@ -20,9 +35,18 @@ export class Player {
 
   private frames: FrameStore | null = null;
   private sounds = new Map<number, SampleStore>();
-  private segments: Segment[] = [];
+  private plan: Plan | null = null;
   private length = 0;
   private audible: number[] = [];
+  private voice: Voice = { speech: [], level: -20 };
+  private duck: ReturnType<typeof ducking> = [];
+  private stretches = new Map<number, Stretch>();
+  private assets = new Map<string, Asset>();
+  private files = new Map<string, SoundFile>();
+  private pictures = new Map<string, ImageBitmap>();
+  private fetching = new Map<string, Promise<void>>();
+  private shader: Shader | null = null;
+  private shaderFailed = false;
   private audio: AudioContext | null = null;
   private playing: AudioBufferSourceNode[] = [];
   private run = 0; // increases whenever playback starts or stops
@@ -34,6 +58,7 @@ export class Player {
     private total: number,
     private tpf: number,
     private fps: number,
+    private assetUrl: (id: string) => Promise<string>,
   ) {}
 
   async load(url: (kind: string, fresh: boolean) => Promise<string>, tracks: number[]) {
@@ -47,7 +72,7 @@ export class Player {
     this.frames.onKey = (group) => {
       // A picture close to the pointer now beats the exact one later, which follows.
       const { frame, rate } = this.state;
-      if (!rate && !this.frames!.get(frame)) this.paint(this.frames!.key(group)!, this.frames!.groupStart(group));
+      if (!rate && !this.frames!.get(frame)) this.paint(this.frames!.key(group)!, this.frames!.groupStart(group), this.state.out);
     };
     for (const index of tracks) {
       const file = index === 0 ? proxy : new RemoteFile((f) => url(`preview${index}`, f));
@@ -68,73 +93,156 @@ export class Player {
   }
 
   /** Change the edit. Playback continues from the same picture. */
-  setEdit(segments: Segment[], audible: number[]) {
-    this.segments = segments;
-    const last = segments[segments.length - 1];
-    this.length = last ? last.outStart + last.srcEnd - last.srcStart : 0;
+  setEdit(plan: Plan, assets: Asset[], audible: number[], voice: Voice) {
+    this.plan = plan;
+    this.length = plan.length;
     this.audible = audible;
-    if (this.state.rate) void this.play(this.state.rate);
+    this.voice = voice;
+    this.duck = ducking(plan, voice.speech);
+    this.assets = new Map(assets.map((a) => [a.id, a]));
+    const { frame, out, rate } = this.state;
+    const same = out >= 0 && out < this.length && this.toSource(out) === frame;
+    this.set({ out: same ? out : this.outOf(frame) });
+    for (const id of this.assets.keys()) void this.fetchAsset(id);
+    const text = plan.layers.flatMap((l) =>
+      l.type === "caption" ? l.params.words.map((w: { text: string }) => w.text) : [],
+    );
+    if (text.length)
+      loadFonts(plan.style, text.join(" ")).then(
+        () => this.refresh(),
+        () => this.onProblem?.("A caption font did not load, so captions look different here."),
+      );
+    if (rate) void this.play(rate);
+    else this.refresh();
+  }
+
+  /** Something that does not stop the preview. */
+  onProblem?: (text: string) => void;
+
+  /** Draw the current picture again. */
+  private refresh() {
+    if (!this.closed && !this.state.rate) this.draw(this.state.frame, this.state.out);
+  }
+
+  /** Sounds, music and pictures from the library, each loaded once. */
+  private fetchAsset(id: string): Promise<void> {
+    let found = this.fetching.get(id);
+    const asset = this.assets.get(id);
+    if (found || !asset) return found ?? Promise.resolve();
+    found = (async () => {
+      const response = await fetch(await this.assetUrl(id));
+      if (!response.ok) throw new Error(`status ${response.status}`);
+      if (asset.kind === "picture") {
+        this.pictures.set(id, await createImageBitmap(await response.blob()));
+        this.refresh();
+        return;
+      }
+      const reader = new OfflineAudioContext(2, 1, AUDIO_RATE);
+      const buffer = await reader.decodeAudioData(await response.arrayBuffer());
+      const left = buffer.getChannelData(0);
+      const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
+      this.files.set(id, { asset, pcm: [left, right] });
+    })().catch((e: Error) => {
+      this.fetching.delete(id);
+      this.onProblem?.(`“${asset.name}” is missing from the preview: ${e.message}`);
+    });
+    this.fetching.set(id, found);
+    return found;
   }
 
   // --- positions ----------------------------------------------------------------------------
 
   private segmentAtOut(out: number): number {
+    const segments = this.plan?.segments ?? [];
     let lo = 0;
-    let hi = this.segments.length - 1;
+    let hi = segments.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (this.segments[mid]!.outStart <= out) lo = mid;
+      if (segments[mid]!.outStart <= out) lo = mid;
       else hi = mid - 1;
     }
     return lo;
   }
 
   toSource(out: number): number {
-    const s = this.segments[this.segmentAtOut(out)];
-    return s ? Math.min(s.srcStart + out - s.outStart, s.srcEnd - 1) : 0;
+    const s = this.plan?.segments[this.segmentAtOut(out)];
+    return s ? sourceIn(s, Math.max(0, Math.min(out - s.outStart, framesOf(s) - 1))) : 0;
   }
 
   /** Output position of a source frame; removed footage maps to the join after it. */
   toOutput(src: number): number {
-    for (const s of this.segments) {
-      if (src < s.srcStart) return s.outStart;
-      if (src < s.srcEnd) return s.outStart + src - s.srcStart;
-    }
-    return this.length;
+    return this.plan ? outputFrame(this.plan.segments, src) : 0;
+  }
+
+  private outOf(frame: number): number {
+    return this.plan && isKept(this.plan.segments, frame) ? this.toOutput(frame) : -1;
   }
 
   // --- still pictures -----------------------------------------------------------------------
 
+  /** Show a position in the finished video. */
+  showOut(out: number) {
+    out = Math.min(Math.max(out, 0), this.length - 1);
+    this.show(this.toSource(out), out);
+  }
+
   /** Show any source frame, removed or not. While scrubbing, only the latest call matters. */
-  show(frame: number) {
+  show(frame: number, out?: number) {
     this.stop();
     frame = Math.min(Math.max(Math.round(frame), 0), this.total - 1);
     const back = frame < this.state.frame;
-    this.set({ frame, rate: 0, waiting: false });
+    const at = out ?? this.outOf(frame);
+    this.set({ frame, out: at, rate: 0, waiting: false });
     const { frames } = this;
     if (!frames) return;
     const group = frames.groupOf(frame);
     const ahead = group + (back ? -1 : 1);
     const near = ahead >= 0 && frames.groupStart(ahead) < this.total ? [group, ahead] : [group];
     frames.want(near, true);
-    if (this.draw(frame)) return;
+    if (this.draw(frame, at)) return;
     const key = frames.key(group);
-    if (key) this.paint(key, frames.groupStart(group));
-    void frames.ready(group).then((ok) => ok && this.state.frame === frame && this.draw(frame));
+    if (key) this.paint(key, frames.groupStart(group), at);
+    void frames.ready(group).then((ok) => ok && this.state.frame === frame && this.refresh());
   }
 
-  private draw(frame: number): boolean {
+  private draw(frame: number, out: number): boolean {
     const picture = this.frames?.get(frame);
     if (!picture) return false;
-    this.paint(picture, frame);
+    this.paint(picture, frame, out, true);
     return true;
   }
 
-  private paint(picture: ImageBitmap, frame: number) {
-    if (this.canvas.width !== picture.width) this.canvas.width = picture.width;
-    if (this.canvas.height !== picture.height) this.canvas.height = picture.height;
-    this.canvas.getContext("2d")!.drawImage(picture, 0, 0);
-    this.canvas.dataset.frame = String(frame);
+  /** `out` decides which zooms, effects and captions are on the picture; -1 shows it bare. */
+  private paint(picture: ImageBitmap, frame: number, out: number, exact = false) {
+    const { canvas, plan } = this;
+    const { width, height } = picture;
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    const g = canvas.getContext("2d")!;
+    const here = out < 0 || !plan ? [] : plan.layers.filter((l) => l.start <= out && out < l.end);
+    const look = lookAt(here, out, this.fps);
+    if (isPlain(look) || !this.shade(picture, look, out)) g.drawImage(picture, 0, 0);
+    else g.drawImage(this.shader!.canvas, 0, 0);
+    for (const d of look.drawings) drawOnTop(g, d, picture, this.pictures);
+    for (const l of here)
+      if (l.type === "caption") drawCaption(g, l.params, out - l.start, plan!.style, width, height);
+    canvas.dataset.frame = String(frame);
+    canvas.dataset.out = exact ? String(out) : ""; // empty while a nearby picture stands in
+  }
+
+  private shade(picture: ImageBitmap, look: Parameters<Shader["draw"]>[1], out: number): boolean {
+    if (this.shaderFailed) return false;
+    try {
+      if (!this.shader || this.shader.lost) this.shader = new Shader();
+      this.shader.draw(picture, look, out);
+      return true;
+    } catch (error) {
+      this.shaderFailed = true;
+      this.onProblem?.(
+        `Zooms and effects are not shown here, but will be in the export. ${(error as Error).message}`,
+      );
+      return false;
+    }
   }
 
   // --- playback -----------------------------------------------------------------------------
@@ -146,6 +254,7 @@ export class Player {
 
   private stop() {
     this.run++;
+    this.stretches = new Map(); // a mix still under way keeps its own
     cancelAnimationFrame(this.raf);
     for (const node of this.playing) node.stop();
     this.playing = [];
@@ -156,17 +265,17 @@ export class Player {
     if (!this.frames || !this.length) return;
     this.stop();
     const run = this.run;
-    let origin = this.toOutput(this.state.frame);
+    let origin = this.state.out >= 0 ? this.state.out : this.toOutput(this.state.frame);
     if (rate > 0 && origin >= this.length - 1) origin = 0;
     this.dropped = 0;
-    this.set({ frame: this.toSource(origin), rate, waiting: true });
+    this.set({ frame: this.toSource(origin), out: origin, rate, waiting: true });
 
     try {
       this.audio ??= new AudioContext({ sampleRate: AUDIO_RATE });
       await this.audio.resume();
       const groups = this.upcoming(origin, rate);
       this.frames.want(groups);
-      const first = rate > 0 && this.audible.length ? this.mix(origin, 0) : null;
+      const first = rate > 0 && this.audibleAtAll ? this.mix(origin, 0) : null;
       const [ok] = await Promise.all([this.frames.ready(groups[0]!), first]);
       if (!ok || run !== this.run) return;
     } catch (error) {
@@ -183,13 +292,13 @@ export class Player {
       const elapsed = Math.max(0, this.audio!.currentTime - started);
       const out = origin + Math.floor(elapsed * this.fps * rate + 1e-6);
       if (out >= this.length || out < 0) {
-        this.show(rate > 0 ? this.toSource(this.length - 1) : this.toSource(0));
+        this.showOut(rate > 0 ? this.length - 1 : 0);
         return;
       }
       if (out !== shown) {
         const frame = this.toSource(out);
-        if (!this.draw(frame)) this.dropped++;
-        this.set({ frame });
+        if (!this.draw(frame, out)) this.dropped++;
+        this.set({ frame, out });
         this.frames!.want(this.upcoming(out, rate));
         shown = out;
       }
@@ -200,56 +309,81 @@ export class Player {
 
   /** Groups needed for the next stretch of the edit, soonest first. */
   private upcoming(out: number, rate: number): number[] {
-    const { frames } = this;
+    const frames = this.frames!;
     const groups: number[] = [];
     const step = rate < 0 ? -1 : 1;
     const reach = Math.min(this.fps * 1.5 * Math.min(Math.abs(rate), 2), 120);
-    for (let i = 0; i <= reach; ) {
+    let room = 170; // pictures; a little less than the store keeps
+    for (let i = 0; i <= reach; i++) {
       const at = out + i * step;
       if (at < 0 || at >= this.length) break;
-      const s = this.segments[this.segmentAtOut(at)]!;
-      const src = s.srcStart + at - s.outStart;
-      const group = frames!.groupOf(src);
-      if (!groups.includes(group)) groups.push(group);
-      // Jump to the next group or segment, whichever comes first.
-      i +=
-        step > 0
-          ? Math.min(frames!.groupStart(group + 1), s.srcEnd) - src
-          : src - Math.max(frames!.groupStart(group), s.srcStart) + 1;
+      const group = frames.groupOf(this.toSource(at));
+      if (groups.includes(group)) continue;
+      room -= Math.min(frames.groupStart(group + 1), this.total) - frames.groupStart(group);
+      if (room < 0 && groups.length > 1) break;
+      groups.push(group);
     }
     return groups;
   }
 
+  private get audibleAtAll(): boolean {
+    const { plan } = this;
+    return Boolean(this.audible.length || plan?.sounds.length || plan?.music.length);
+  }
+
+  /** The recording's audible tracks together. */
+  private readVoice = async (from: number, length: number): Promise<Pcm> => {
+    const out: Pcm = [new Float32Array(length), new Float32Array(length)];
+    for (const index of this.audible) {
+      const data = await this.sounds.get(index)?.read(from, length);
+      if (!data) continue;
+      for (let ch = 0; ch < 2; ch++)
+        for (let n = 0; n < length; n++) out[ch]![n]! += data[ch]![n]!;
+    }
+    return out;
+  };
+
   /** A quarter second of finished sound starting `offset` samples after output frame `origin`. */
-  async mix(origin: number, offset: number): Promise<Float32Array[]> {
+  async mix(origin: number, offset: number): Promise<Pcm> {
+    const plan = this.plan!;
     const from = frameToSample(origin, this.tpf) + offset;
-    const out = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
-    const last = this.segments.length - 1;
-    for (let i = 0; i <= last; i++) {
-      const s = this.segments[i]!;
-      const begin = frameToSample(s.outStart, this.tpf);
-      const end = frameToSample(s.outStart + s.srcEnd - s.srcStart, this.tpf);
-      if (end <= from) continue;
+    const out: Pcm = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
+    const { segments, shifts } = plan;
+    const last = segments.length - 1;
+    for (let i = 0; this.audible.length && i <= last; i++) {
+      const s = segments[i]!;
+      const [early, late] = [shifts[i - 1] ?? 0, shifts[i] ?? 0];
+      const begin = frameToSample(s.outStart + early, this.tpf);
+      const end = frameToSample(s.outStart + framesOf(s) + late, this.tpf);
+      if (end <= from || s.hold) continue;
       if (begin >= from + BLOCK) break;
       const a = Math.max(begin, from);
       const b = Math.min(end, from + BLOCK);
-      const src = frameToSample(s.srcStart, this.tpf) + a - begin;
+      let data: Pcm;
+      if (s.speedIn === 100 && s.speedOut === 100)
+        data = await this.readVoice(frameToSample(s.srcStart + early, this.tpf) + a - begin, b - a);
+      else {
+        let stretch = this.stretches.get(i);
+        if (!stretch) this.stretches.set(i, (stretch = new Stretch(s, this.tpf, this.readVoice)));
+        data = await stretch.get(a - begin, b - a);
+      }
       const fade = Math.max(1, Math.min(FADE, (end - begin) >> 1));
-      for (const index of this.audible) {
-        const store = this.sounds.get(index);
-        if (!store) continue;
-        const data = await store.read(src, b - a);
-        for (let ch = 0; ch < 2; ch++) {
-          for (let n = 0; n < b - a; n++) {
-            const at = a - begin + n;
-            let gain = 1;
-            if (i > 0 && at < fade) gain = at / fade;
-            if (i < last && end - begin - 1 - at < fade) gain *= (end - begin - 1 - at) / fade;
-            out[ch]![a - from + n]! += data[ch]![n]! * gain;
-          }
-        }
+      for (let n = 0; n < b - a; n++) {
+        const at = a - begin + n;
+        let gain = 1;
+        if (i > 0 && at < fade) gain = at / fade;
+        if (i < last && end - begin - 1 - at < fade) gain *= (end - begin - 1 - at) / fade;
+        out[0][a - from + n]! += data[0][n]! * gain;
+        out[1][a - from + n]! += data[1][n]! * gain;
       }
     }
+    applyGains(plan.gains, out, from);
+    const near = [
+      ...plan.sounds.filter((c) => Math.abs(c.at - from) < 20 * AUDIO_RATE),
+      ...plan.music.filter((c) => c.start < from + BLOCK && c.end > from),
+    ];
+    await Promise.all(near.map((c) => this.fetchAsset(c.asset)));
+    addSounds(plan, this.voice, this.duck, this.files, out, from);
     return out;
   }
 
@@ -257,7 +391,7 @@ export class Player {
     const ctx = this.audio!;
     const finish = frameToSample(this.length, this.tpf) - frameToSample(origin, this.tpf);
     try {
-      for (let offset = 0; offset < finish && this.audible.length; offset += BLOCK) {
+      for (let offset = 0; offset < finish && this.audibleAtAll; offset += BLOCK) {
         const when = started + offset / AUDIO_RATE / rate;
         while (run === this.run && when - ctx.currentTime > AHEAD)
           await new Promise((r) => setTimeout(r, 100));
@@ -288,6 +422,7 @@ export class Player {
     this.closed = true;
     this.stop();
     this.frames?.close();
+    this.shader?.close();
     void this.audio?.close();
   }
 }

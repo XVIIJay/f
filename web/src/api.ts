@@ -1,4 +1,4 @@
-import type { EditOp, Edl, OpChange } from "./edit/model.ts";
+import type { Asset, EditOp, Edl, OpChange } from "./edit/model.ts";
 import type { Word } from "./edit/words.ts";
 
 export type Probe = {
@@ -65,9 +65,12 @@ export type Direction = {
   name: string;
   summary: string;
   pace: Pacing | "frantic";
-  music: string;
-  effects: string;
   assumptions: string[];
+  kinds: string[];
+  counts: Record<string, number>;
+  yours: Record<string, number>;
+  notes: string[];
+  tracks: string[];
   seconds: number;
   cuts: number;
   kept: number;
@@ -98,17 +101,43 @@ export type Comparison = {
   secondsAfter: number;
 };
 export type Media = Record<string, { url: string; meta: Record<string, number> }>;
-export type Transcript = { language: string; words: Word[] };
+export type Transcript = {
+  language: string;
+  words: Word[];
+  speech: [number, number][];
+  speechLevel: number;
+};
+export type LibraryItem = {
+  id: string;
+  category: string;
+  moods: string[];
+  intensity: number;
+  bpm: number | null;
+  seconds: number;
+  builtIn: boolean;
+  mark: "favourite" | "banned" | null;
+  licence: string;
+  licenceUrl: string | null;
+  author: string;
+  source: string;
+  attribution: string;
+  asset: Asset;
+};
+export type Licences = { items: LibraryItem[]; missing: string[]; credits: string };
 
 export async function api<T>(
   path: string,
   body?: unknown,
   method = body === undefined ? "GET" : "POST",
 ): Promise<T> {
+  const file = body instanceof Blob;
   const response = await fetch(`/api${path}`, {
     method,
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers:
+      body === undefined
+        ? undefined
+        : { "content-type": file ? "application/octet-stream" : "application/json" },
+    body: body === undefined ? undefined : file ? body : JSON.stringify(body),
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {

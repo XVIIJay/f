@@ -9,13 +9,13 @@ import {
   layout,
   removedSpans,
   restoreRange,
-  segments,
   slip,
   ticksPerFrame,
   xToFrame,
   type EditOp,
   type Edl,
 } from "../src/edit/model.ts";
+import { compile } from "../src/edit/plan.ts";
 import { spanOfWords, wordRemoved, type Word } from "../src/edit/words.ts";
 
 const T = 100;
@@ -36,7 +36,7 @@ test("segments and sample positions match the server's compiler", () => {
   for (const c of cases) {
     const tpf = ticksPerFrame(c.edl);
     assert.ok(Number.isInteger(tpf));
-    const got = segments(removedSpans(c.edl.ops, tpf), c.edl.sources[0]!.durationFrames);
+    const got = compile(c.edl).segments;
     assert.deepEqual(got.map((s) => [s.srcStart, s.srcEnd, s.outStart]), c.segments);
     assert.deepEqual(
       got.map((s) => [frameToSample(s.srcStart, tpf), frameToSample(s.outStart, tpf)]),
@@ -110,7 +110,16 @@ test("slip keeps the clip's length", () => {
 });
 
 test("layout maps frames to positions and back", () => {
-  const removed = spans([ai("a", 10, 20), ai("b", 50, 80)]);
+  const at = (...ops: EditOp[]) =>
+    compile({
+      version: 1,
+      sources: [
+        { id: "s", frameRate: { num: 7_056_000, den: 1 }, durationFrames: 100, width: 640,
+          height: 360, outputAudioTracks: [] },
+      ],
+      ops,
+    }).segments; // prettier-ignore
+  const removed = at(ai("a", 10, 20), ai("b", 50, 80));
   const hidden = layout(removed, [30, 60], 100, false);
   assert.equal(hidden.length, 60);
   assert.deepEqual(hidden.blocks.map((b) => [b.start, b.end, b.kept]), [
@@ -122,6 +131,18 @@ test("layout maps frames to positions and back", () => {
   const shown = layout(removed, [], 100, true);
   assert.equal(shown.length, 100);
   assert.equal(xToFrame(shown.blocks, 55), 55);
+
+  // Double speed takes half the room, and a held picture adds some.
+  const fast = { ...ai("f", 20, 60), type: "speed", params: { startPercent: 200, endPercent: 200 } };
+  const held = { ...ai("h", 80, 81), type: "effect", params: { kind: "freeze", seconds: 5e-6 } };
+  const odd = layout(at(fast, held), [], 100, false);
+  const hold = odd.length - 80;
+  assert.ok(hold > 1);
+  assert.equal(frameToX(odd.blocks, 40), 30);
+  assert.equal(xToFrame(odd.blocks, 30), 40);
+  assert.equal(frameToX(odd.blocks, 80), 60);
+  assert.equal(xToFrame(odd.blocks, 60 + hold - 1), 80);
+  assert.equal(frameToX(odd.blocks, 81), 61 + hold);
 });
 
 test("word cuts keep neighbours whole and use the quietest point", () => {

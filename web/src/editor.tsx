@@ -6,6 +6,7 @@ import {
   megabytes,
   type EdlView,
   type Job,
+  type Licences,
   type Media,
   type Pacing,
   type Project,
@@ -17,23 +18,27 @@ import {
   cutRange,
   isRemoved,
   restoreRange,
-  segments as toSegments,
   type Span,
 } from "./edit/model.ts";
+import type { Kind } from "./edit/kinds.ts";
+import { compile } from "./edit/plan.ts";
 import { AskPanel } from "./ask";
-import { CutsPanel, HistoryPanel, TranscriptPanel } from "./panels";
+import { EditsPanel } from "./edits";
+import { LibraryPanel } from "./library";
+import { HistoryPanel, TranscriptPanel } from "./panels";
 import { Player } from "./player/player.ts";
-import { commit, geometry, redo, saved, undo, useEditor } from "./store";
+import { commit, geometry, redo, removeOps, saved, undo, useEditor } from "./store";
+import { CaptionsPanel } from "./style";
 import { Timeline } from "./timeline";
 
-const TABS = ["Ask", "Transcript", "Cuts", "History"] as const;
+const TABS = ["Ask", "Transcript", "Edits", "Captions", "Library", "History"] as const;
 const SHORTCUTS = [
   ["Space or K", "Play or pause"],
   ["J / L", "Play backwards / forwards; press L again for double speed"],
   ["← →", "One frame; with Shift, ten"],
   ["↑ ↓", "Previous or next edit"],
   ["I / O", "Mark the start or end of a range; Esc clears it"],
-  ["Delete", "Remove the marked range or the selected clip"],
+  ["Delete", "Remove the marked range, the selected clip or the open edit"],
   ["R", "Restore the marked range or the selected removed piece"],
   ["S or Ctrl/⌘ K", "Split at the playhead"],
   ["M", "Add or remove a marker"],
@@ -53,8 +58,10 @@ export function Editor(props: {
   const { headId, versions, redo: redoList, pending, error, original } = useEditor();
   const rate = useEditor((s) => s.playhead.rate);
   const waiting = useEditor((s) => s.playhead.waiting);
-  const shape = useMemo(() => geometry(draft ?? edl), [draft, edl]);
-  const { tpf, fps, total } = shape;
+  const shown = draft ?? edl;
+  const { tpf, fps, total } = useMemo(() => geometry(edl), [edl]);
+  const picking = useEditor((s) => s.picking);
+  const openOp = useEditor((s) => s.openOp);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<Player | null>(null);
@@ -78,7 +85,7 @@ export function Editor(props: {
 
   useEffect(() => {
     api<Transcript>(`/sources/${source.id}/transcript`).then(setTranscript, () =>
-      setTranscript({ language: "und", words: [] }),
+      setTranscript({ language: "und", words: [], speech: [], speechLevel: -20 }),
     );
   }, [source.id]);
 
@@ -108,8 +115,16 @@ export function Editor(props: {
       setProblem("This browser cannot play the preview. Try a current version of Chrome, Edge, Firefox or Safari.");
       return;
     }
-    const p = new Player(canvas.current!, total, tpf, fps);
-    p.state = { frame: useEditor.getState().playhead.frame, rate: 0, waiting: false };
+    const p = new Player(canvas.current!, total, tpf, fps, async (id) => {
+      return (await api<{ url: string }>(`/assets/${encodeURIComponent(id)}/media`)).url;
+    });
+    p.onProblem = setProblem;
+    p.state = {
+      frame: useEditor.getState().playhead.frame,
+      out: -1,
+      rate: 0,
+      waiting: false,
+    };
     p.onState = (playhead) => useEditor.setState({ playhead });
     p.onError = (e) => setProblem(e.message);
     player.current = p;
@@ -129,16 +144,29 @@ export function Editor(props: {
     };
   }, [proxyReady, source.id, total, tpf, fps, trackKey]);
 
+  const voice = useMemo(
+    () => ({ speech: transcript?.speech ?? [], level: transcript?.speechLevel ?? -20 }),
+    [transcript],
+  );
   const muted = edl.mutedAudioTracks;
   useEffect(() => {
     const audible = tracks.map((t) => t.index).filter((i) => !(muted ?? []).includes(i));
-    const spans = original ? [] : shape.removed;
-    player.current?.setEdit(toSegments(spans, total), audible);
-  }, [shape, original, muted, tracks, total, proxyReady]);
+    player.current?.setEdit(
+      compile(shown, original),
+      original ? [] : (shown.assets ?? []),
+      audible,
+      voice,
+    );
+  }, [shown, original, muted, tracks, voice, proxyReady]);
+
+  // Something opened on the timeline is explained in the list.
+  useEffect(() => {
+    if (openOp) setTab("Edits");
+  }, [openOp]);
 
   const show = useCallback((frame: number) => {
     if (player.current) player.current.show(frame);
-    else useEditor.setState({ playhead: { frame, rate: 0, waiting: false } });
+    else useEditor.setState({ playhead: { frame, out: -1, rate: 0, waiting: false } });
   }, []);
 
   const playAround = useCallback(
@@ -164,9 +192,12 @@ export function Editor(props: {
           : null;
       const chosen: Span | null = marked ?? (s.selection && [s.selection.start, s.selection.end]);
       const clear = { selection: null, range: { in: null, out: null } };
-      if (name === "delete" && chosen && (marked || s.selection!.kept)) {
+      const opened = ops.find((o) => o.id === s.openOp && o.enabled !== false);
+      if (name === "delete" && !chosen && opened) {
+        removeOps("Removed an edit", [opened]);
+      } else if (name === "delete" && chosen && (marked || s.selection!.kept)) {
         const next = cutRange(ops, ...chosen, g.tpf);
-        if (toSegments(geometry({ ...s.edl, ops: next }).removed, g.total).length === 0) {
+        if (compile({ ...s.edl, ops: next }).length === 0) {
           useEditor.setState({ error: "That would remove the whole video." });
           return;
         }
@@ -221,7 +252,7 @@ export function Editor(props: {
       if ((k === " " || k === "enter") && target.closest("button, a, summary")) return;
       const step = (by: number) => {
         // Stepping follows the edit, so it jumps over removed footage.
-        if (p) show(p.toSource(Math.max(0, p.toOutput(now.frame) + by)));
+        if (p) p.showOut((now.out >= 0 ? now.out : p.toOutput(now.frame)) + by);
       };
       const g = geometry(s.edl);
       const edges = [0, ...g.removed.map((r) => r[1]), ...(s.edl.splits ?? []).map((t) => t / g.tpf)]
@@ -244,7 +275,12 @@ export function Editor(props: {
       else if (k === "s") act("split");
       else if (k === "m") act("marker");
       else if (k === "escape")
-        useEditor.setState({ selection: null, range: { in: null, out: null } });
+        useEditor.setState({
+          selection: null,
+          openOp: null,
+          picking: null,
+          range: { in: null, out: null },
+        });
       else return;
       e.preventDefault();
     };
@@ -273,8 +309,8 @@ export function Editor(props: {
     }
   };
 
-  /** Ask for a different version of one cut, with a second of room on each side. */
-  const regenerate = async ([a, b]: Span) => {
+  /** Ask for a different version of one edit, with a second of room on each side. */
+  const regenerate = async ([a, b]: Span, kind: Kind) => {
     await saved();
     const room = Math.round(fps);
     const ranges = [
@@ -283,7 +319,9 @@ export function Editor(props: {
     try {
       await api(`/projects/${project.id}/plan`, {
         sourceId: source.id,
-        request: "Cut this part differently",
+        request:
+          kind.id === "cut" ? "Cut this part differently" : `Do the ${kind.name.toLowerCase()} here differently`,
+        mode: kind.mode,
         target: { kind: "ranges", ranges },
         avoid: true,
       });
@@ -315,6 +353,7 @@ export function Editor(props: {
           <button type="button" className="tool" onClick={() => setHelp(!help)} aria-expanded={help}>
             Shortcuts
           </button>
+          <Files headId={headId} pending={pending} />
           <Export headId={headId} pending={pending} working={working} reload={reload} />
         </div>
       </div>
@@ -347,7 +386,18 @@ export function Editor(props: {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)]">
         <section aria-label="Preview">
           <div className="relative flex aspect-video max-h-[56vh] w-full items-center justify-center overflow-hidden rounded-xl bg-ink">
-            <canvas ref={canvas} className="max-h-full max-w-full" />
+            <canvas
+              ref={canvas}
+              className={`max-h-full max-w-full ${picking ? "cursor-crosshair" : ""}`}
+              onClick={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                const share = (v: number) => Math.round(Math.min(Math.max(v, 0), 1) * 1e4) / 1e4;
+                picking?.(
+                  share((e.clientX - box.left) / box.width),
+                  share((e.clientY - box.top) / box.height),
+                );
+              }}
+            />
             {proxyProgress !== null && (
               <p className="absolute max-w-xs text-center text-white">
                 The preview copy is {Math.floor(proxyProgress * 100)}% ready. You can already edit
@@ -387,7 +437,7 @@ export function Editor(props: {
         </section>
 
         <section className="flex h-[28rem] flex-col rounded-xl bg-sheet p-4 lg:h-0 lg:min-h-full">
-          <div role="tablist" aria-label="Editing panels" className="mb-3 flex gap-1 border-b border-line">
+          <div role="tablist" aria-label="Editing panels" className="mb-3 flex overflow-x-auto border-b border-line">
             {TABS.map((t) => (
               <button
                 key={t}
@@ -395,7 +445,7 @@ export function Editor(props: {
                 role="tab"
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
-                className="-mb-px cursor-pointer border-b-2 border-transparent px-3 py-2 text-soft aria-selected:border-keep aria-selected:font-medium aria-selected:text-ink"
+                className="-mb-px cursor-pointer border-b-2 border-transparent px-2.5 py-2 text-soft aria-selected:border-keep aria-selected:font-medium aria-selected:text-ink"
               >
                 {t}
               </button>
@@ -409,14 +459,19 @@ export function Editor(props: {
             {tab === "Transcript" && (
               <TranscriptPanel transcript={transcript} peaks={peaks[0] ?? null} onShow={show} />
             )}
-            {tab === "Cuts" && (
-              <CutsPanel
+            {tab === "Edits" && (
+              <EditsPanel
+                sourceId={source.id}
+                onShow={show}
+                onLibrary={() => setTab("Library")}
                 onPlayAround={playAround}
                 onRecut={recut}
                 onRegenerate={regenerate}
                 busy={Boolean(working)}
               />
             )}
+            {tab === "Captions" && <CaptionsPanel />}
+            {tab === "Library" && <LibraryPanel />}
             {tab === "History" && <HistoryPanel />}
           </div>
         </section>
@@ -488,5 +543,73 @@ function Export(props: {
         {working ? "Working" : "Export MP4"}
       </button>
     </>
+  );
+}
+
+/** Subtitle files and the credits that music and sounds need. */
+function Files({ headId, pending }: { headId: string; pending: number }) {
+  const [open, setOpen] = useState(false);
+  const [credits, setCredits] = useState<Licences | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open || pending) return;
+    let current = true;
+    api<Licences>(`/edls/${headId}/licences`).then(
+      (d) => current && setCredits(d),
+      (e: Error) => current && setError(e.message),
+    );
+    return () => {
+      current = false;
+    };
+  }, [open, headId, pending]);
+  return (
+    <div className="relative">
+      <button type="button" className="tool" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Subtitles and credits
+      </button>
+      {open && (
+        <div className="absolute right-0 z-10 mt-2 w-80 space-y-3 rounded-xl border border-line bg-sheet p-4 text-sm shadow-lg">
+          <p className="flex flex-wrap gap-2">
+            {["srt", "vtt", "txt"].map((form) => (
+              <a key={form} className="tool" href={`/api/edls/${headId}/captions.${form}`} download>
+                Captions .{form}
+              </a>
+            ))}
+          </p>
+          {error && <p role="alert" className="text-off">{error}</p>}
+          {credits && !credits.items.length && !credits.missing.length && (
+            <p className="text-soft">Nothing in this edit was made by somebody else.</p>
+          )}
+          {credits && credits.items.length > 0 && (
+            <ul className="max-h-48 space-y-1.5 overflow-y-auto">
+              {credits.items.map((i) => (
+                <li key={i.id}>
+                  <span className="font-medium">{i.asset.name}</span>
+                  <span className="block text-soft">
+                    {i.author}, {i.licence}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {credits?.missing.length ? (
+            <p className="text-off">No longer in the library: {credits.missing.join(", ")}</p>
+          ) : null}
+          {credits?.credits && (
+            <>
+              <p>Put this text in your video description:</p>
+              <textarea
+                readOnly
+                aria-label="Credits"
+                rows={5}
+                value={credits.credits}
+                onFocus={(e) => e.currentTarget.select()}
+                className="w-full rounded-md border border-line bg-white p-2"
+              />
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

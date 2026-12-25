@@ -163,7 +163,7 @@ def look_at(layers: Sequence[Layer], frame: int, fps: float) -> Look:
                     now[name] = value
             continue
         kind, s = p["kind"], p.get("strength", 1.0)
-        fade = max(1, min(round(0.15 * fps), length // 2))
+        fade = max(1, move_frames(0.15, fps, length))
         steady = min(1.0, (k + 1) / fade, (length - k) / fade)
         dying = 1 - k / length
         if layer.type == "transition":
@@ -193,7 +193,7 @@ def look_at(layers: Sequence[Layer], frame: int, fps: float) -> Look:
             now["reveal"] = (p["shape"], 1 - shown if p["closing"] else shown, p["colour"])
         elif kind in ("arrow", "circle"):
             x, y = follow(p["path"], k, p["x"], p["y"])
-            size = p["size"] * ease("spring", (k + 1) / max(1, round(0.3 * fps)))
+            size = p["size"] * ease("spring", (k + 1) / max(1, math.floor(0.3 * fps + 0.5)))
             drawings.append(Drawing(kind, x, y, size, min(1.0, (length - k) / fade), p))
         elif kind == "overlay":
             drawings.append(Drawing(kind, p["x"], p["y"], p["size"], p["opacity"] * steady, p))

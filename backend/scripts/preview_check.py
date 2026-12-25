@@ -19,6 +19,7 @@ import numpy as np
 from e2e import call, follow, upload
 
 from offcut.compiler import compile_edl, parse_edl
+from offcut.timebase import ticks_to_samples
 from tests.media_factory import frame_numbers, make_video, read_frames
 
 RATE = Fraction(30000, 1001)
@@ -35,13 +36,47 @@ def footage(speech: Path, tmp: Path) -> Path:
     return out
 
 
-def compare_sound(preview: np.ndarray, export: np.ndarray) -> tuple[list[float], float]:
-    """Offset in ms of each second of preview, and the worst match (1 is identical in shape)."""
-    offsets, worst, reach = [], 1.0, 4800
+def polish(tpf: int) -> list[dict]:
+    """Speed changes, a held picture, sounds, music and a quieter passage."""
+    sounds = [a["id"] for a in call("GET", "/assets?kind=sound")[:3]]
+    music = call("GET", "/assets?kind=music")[0]["id"]
+    made = [
+        ("speed", "v1", 150, 260, {"startPercent": 200, "endPercent": 200}),
+        ("speed", "v1", 600, 690, {"startPercent": 100, "endPercent": 300}),
+        ("speed", "v1", 760, 800, {"startPercent": 50, "endPercent": 50}),
+        ("effect", "effects", 420, 421, {"kind": "freeze", "seconds": 0.8}),
+        ("audioMix", "voice", 330, 390, {"gainDb": -8}),
+        ("music", "music", 90, 1100, {"assetId": music, "drops": [700 * tpf]}),
+        *(
+            ("sfx", "sounds", a, a + 1, {"assetId": x, "pitchPercent": p})
+            for a, x, p in zip((60, 300, 640), sounds, (0, 2, -3), strict=True)
+        ),
+    ]
+    return [
+        {"type": t, "track": row, "startTick": a * tpf, "endTick": b * tpf, "params": params,
+         "reason": "Preview check", "confidence": 1, "createdBy": "user"}
+        for t, row, a, b, params in made
+    ]  # fmt: skip
+
+
+def compare_sound(
+    preview: np.ndarray, export: np.ndarray, retimed: np.ndarray
+) -> tuple[list[float], float, float]:
+    """Offset in ms of each second of preview, the worst match (1 is identical in shape), and the
+    largest difference in level where the speed is changed, in dB.
+
+    Sound at another speed is pieced together from the best fitting parts. The preview hears a
+    compressed copy and may choose others, so there only the loudness can be compared.
+    """
+    offsets, worst, uneven, reach = [], 1.0, 0.0, 4800
     for start in range(reach, len(preview) - 48000 - reach, 48000):
         piece = preview[start : start + 48000]
         around = export[start - reach : start + 48000 + reach]
         if piece.std() < 0.003:
+            continue
+        if retimed[start : start + 48000].any():
+            level = 20 * np.log10(piece.std() / export[start : start + 48000].std())
+            uneven = max(uneven, abs(float(level)))
             continue
         size = 1 << 18
         f = np.fft.rfft(around, size) * np.conj(np.fft.rfft(piece, size))
@@ -49,13 +84,14 @@ def compare_sound(preview: np.ndarray, export: np.ndarray) -> tuple[list[float],
         match = float(np.corrcoef(piece, around[lag : lag + 48000])[0, 1])
         offsets.append((lag - reach) / 48)
         worst = min(worst, match)
-    return offsets, worst
+    return offsets, worst, uneven
 
 
-def as_exported(sound: np.ndarray, export: np.ndarray) -> np.ndarray:
+def as_exported(sound: np.ndarray, export: np.ndarray, retimed: np.ndarray) -> np.ndarray:
     """Preview sound with the gain and limiter of render.py, which only the export applies."""
     n = min(len(sound), len(export))
-    quiet = np.abs(export[:n]) < 0.4  # far below the limiter, so only the gain is seen
+    # Far below the limiter only the gain is seen.
+    quiet = (np.abs(export[:n]) < 0.4) & ~retimed[:n]
     gain = float(sound[:n][quiet] @ export[:n][quiet] / (sound[:n][quiet] @ sound[:n][quiet]))
     print(f"  the export is {20 * np.log10(gain):.1f} dB louder than the preview")
     limit = float(np.abs(export).max())
@@ -89,6 +125,8 @@ def main() -> None:
             a = s.src_start + 11
             op = {**edl["ops"][0], "id": f"hard-{i}", "startTick": a * tpf}
             ops.append({"action": "put", "id": op["id"], "op": {**op, "endTick": (a + 17) * tpf}})
+        for i, op in enumerate(polish(tpf)):
+            ops.append({"action": "put", "id": f"polish-{i}", "op": {**op, "id": f"polish-{i}"}})
         view = call("PATCH", f"/edls/{edl_id}/ops", json={"label": "Hard joins", "ops": ops})
         follow(call("POST", f"/edls/{view['id']}/render", json={}))
         url = call("GET", f"/edls/{view['id']}")["renders"][0]["downloadUrl"]
@@ -106,13 +144,17 @@ def main() -> None:
     played = seen["played"]
     heard = np.frombuffer(base64.b64decode(played["audio"]), dtype=np.float32)
     export_sound = np.frombuffer(pcm, dtype=np.float32)[::2]
-    offsets, match = compare_sound(as_exported(heard, export_sound), export_sound)
+    retimed = np.zeros(len(export_sound) + 48000, bool)
+    for s in segments:
+        if not s.plain and not s.hold:
+            a, b = (ticks_to_samples(f * tpf) for f in (s.out_start, s.out_end))
+            retimed[a:b] = True
+    offsets, match, uneven = compare_sound(
+        as_exported(heard, export_sound, retimed), export_sound, retimed
+    )
 
     pictures = [(t, f) for t, f in played["pictures"] if 0.1 < t < 14]
-    late = []
-    for t, f in pictures:
-        s = next(s for s in segments if s.src_start <= f < s.src_end)
-        late.append(t * float(RATE) - (s.out_start + f - s.src_start))
+    late = [t * float(RATE) - out for t, out in pictures]
     print(
         json.dumps(
             {
@@ -122,6 +164,7 @@ def main() -> None:
                 "wrongFrames": wrong,
                 "soundOffsetMs": [round(min(offsets), 2), round(max(offsets), 2)],
                 "worstSoundMatch": round(match, 4),
+                "speededLevelDifferenceDb": round(uneven, 2),
                 "secondsOfSoundCompared": len(offsets),
                 "pictureBehindSoundFrames": {
                     "median": round(float(np.median(late)), 2),
@@ -134,7 +177,9 @@ def main() -> None:
         )
     )
     ok = not wrong and len(frames) == len(seen["stills"]) and max(map(abs, offsets)) <= 1
-    raise SystemExit(0 if ok and match > 0.98 and not seen["errors"] else "preview differs")
+    raise SystemExit(
+        0 if ok and match > 0.98 and uneven < 1 and not seen["errors"] else "preview differs"
+    )
 
 
 if __name__ == "__main__":

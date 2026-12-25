@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import Field
 from temporalio.client import Client, WorkflowFailureError
 from temporalio.exceptions import ActivityError, ApplicationError
@@ -15,6 +15,7 @@ from temporalio.exceptions import ActivityError, ApplicationError
 from . import db, library, storage
 from .brain.understand import embedder
 from .compiler import parse_edl
+from .config import library_dir
 from .deps import Body, Workspace, find
 from .media.ffmpeg import MediaError
 from .subtitles import subtitles
@@ -138,6 +139,15 @@ def asset_media(asset_id: str, ws: Workspace) -> dict[str, str]:
         return {"url": storage.download_url(library.ensure(rows[0]))}
     except MediaError as exc:
         raise HTTPException(502, str(exc)) from exc
+
+
+@router.get("/fonts/{name}.ttf")
+def font(name: str, _: Workspace) -> FileResponse:
+    """The caption fonts, so that the preview draws the same letters as the export."""
+    fonts = {p.stem: p for p in (library_dir() / "fonts").glob("*.ttf")}
+    if name not in fonts:
+        raise HTTPException(404, "font not found")
+    return FileResponse(fonts[name], media_type="font/ttf")
 
 
 class Mark(Body):
