@@ -341,3 +341,21 @@ def test_a_model_chooses_layouts_and_impossible_ones_go_back() -> None:
     assert [o.params["layout"] for o in ops] == ["fill"] and ops[0].reason == "Because"
     assert notes == [] and who == model.name
     assert "split needs two people" in str([bad.problems for bad in model.prompts[-1][3]])
+
+
+def test_the_fast_crop_is_the_same_picture() -> None:
+    import cv2
+
+    from offcut.media.compose import _stretch
+
+    rng = np.random.default_rng(0)
+    p = cv2.GaussianBlur(rng.integers(0, 255, (1080, 1920), np.uint8), (0, 0), 1.2)
+    for x in (0.0, 1920 - 607.5, *rng.uniform(0, 1920 - 607.5, 6)):
+        m = np.array([[0.5625, 0, x + 0.28125 - 0.5], [0, 0.5625, 0.28125 - 0.5]])
+        fast = _stretch(p, m, 1080, 1920)
+        flags = cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP
+        exact = cv2.warpAffine(p, m, (1080, 1920), flags=flags, borderMode=cv2.BORDER_REPLICATE)
+        assert fast is not None and fast.shape == (1920, 1080)
+        assert np.abs(fast.astype(int) - exact).max() <= 3
+    odd = np.array([[0.7301, 0, 3.0], [0, 0.7301, 3.0]])
+    assert _stretch(p, odd, 1080, 1350) is None

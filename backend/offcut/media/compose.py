@@ -8,6 +8,7 @@ import functools
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,50 @@ def to_yuv(rgb: np.ndarray, matrix: str, offset: bool = True) -> np.ndarray:
 
 def _hex(colour: str) -> tuple[int, int, int]:
     return int(colour[1:3], 16), int(colour[3:5], 16), int(colour[5:7], 16)
+
+
+def _along(size: int, a: float, b: float, length: int) -> tuple[int, int, int, int] | None:
+    """How a plain resize can sample a*x + b: first source pixel, source length, result length and
+    how much of the result comes before the wanted part."""
+    step = Fraction(a).limit_denominator(64)
+    if abs(step - a) * length > 1 / 64:
+        return None
+    n, den = step.numerator, step.denominator
+    options = []
+    for lead in range(den + math.ceil(4 / a)):
+        first = b - a * (lead + 0.5) + 0.5
+        start = round(first)
+        blocks = math.ceil((lead + length + 4 / a) / den)
+        if start == 0 and b < 0:  # the edge repeats in both
+            blocks = min(blocks, size // n)
+        # A resize repeats the edge of what it is given, so there must be room for the filter.
+        room = (start == 0 or lead * a >= 2) and start >= 0
+        whole = start + blocks * n
+        if whole > size and (size - start) % n == 0:
+            blocks = (size - start) // n
+            whole = size
+        if room and whole <= size and blocks * den >= lead + length:
+            options.append((abs(first - start), lead, start, blocks))
+    if not options:
+        return None
+    error, lead, start, blocks = min(options)
+    return (start, blocks * n, blocks * den, lead) if error <= 1 / 32 + 1e-6 else None
+
+
+def _stretch(p: np.ndarray, m: np.ndarray, w: int, h: int) -> np.ndarray | None:
+    """The same picture as a cubic warpAffine without turning, in less than half the time.
+
+    Positions agree to 1/32 of a pixel, which is also how finely warpAffine looks. None if the
+    place cannot be reached that way.
+    """
+    across = _along(p.shape[1], float(m[0, 0]), float(m[0, 2]), w)
+    down = _along(p.shape[0], float(m[1, 1]), float(m[1, 2]), h)
+    if across is None or down is None:
+        return None
+    x, sw, dw, left = across
+    y, sh, dh, top = down
+    out = cv2.resize(p[y : y + sh, x : x + sw], (dw, dh), interpolation=cv2.INTER_CUBIC)
+    return np.asarray(out[top : top + h, left : left + w])
 
 
 class Composer:
@@ -168,6 +213,10 @@ class Composer:
         m[:, 2] += of[0] * p.shape[1], of[1] * p.shape[0]
         # Pixel centres are at .5.
         m[:, 2] += m[:, 0] * 0.5 + m[:, 1] * 0.5 - 0.5
+        if not small and not look.turn:
+            fast = _stretch(p, m, w, h)
+            if fast is not None:
+                return fast
         flags = cv2.INTER_LINEAR if small else cv2.INTER_CUBIC
         flags |= cv2.WARP_INVERSE_MAP
         out = cv2.warpAffine(p, m, (w, h), flags=flags, borderMode=cv2.BORDER_REPLICATE)

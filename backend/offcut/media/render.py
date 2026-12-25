@@ -22,7 +22,7 @@ from .conform import color_args, grid_filters, picture_filters
 from .ffmpeg import MediaError, Progress, input_args, run_ffmpeg
 from .probe import Probe
 
-RENDERER_VERSION = 3
+RENDERER_VERSION = 4
 CHUNK_SECONDS = 60
 TARGET_LUFS = -14.0
 MAX_GAIN_DB = 20.0
