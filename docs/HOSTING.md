@@ -46,4 +46,4 @@ In chat: `/admin <key>` once per visit, then `/announce text`, `/kick name`, `/b
 
 ## Which world is served
 
-The public repository contains only the original pack, so that is what a public server runs. A franchise pack stays private and the server refuses to expose one without `LICENSE_CONFIRMED=yes`; see [CONTENT_LICENSING.md](CONTENT_LICENSING.md). Holders of written permission can keep `licensed/<id>` in a private repository and set `PACK_REPO`, `PACK_TOKEN`, `LICENSE_CONFIRMED=yes` and `PACK=licensed/<id>/index.js`.
+The public repository contains only the original pack, so that is what a public server runs. A franchise pack stays private and the server refuses to expose one without `LICENSE_CONFIRMED=yes`; see [CONTENT_LICENSING.md](CONTENT_LICENSING.md). Holders of written permission can keep `licensed/<id>` in a private repository and set `PACK_REPO`, `PACK_TOKEN`, `LICENSE_CONFIRMED=yes` and `PACK=licensed/<id>/index.js`. The token only needs read access to that repository's contents. Pushes there are picked up like any other release. Keep a copy of the permission itself in the private repository.
