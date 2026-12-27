@@ -72,6 +72,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
       const g = a.gl && (!gl.left || isL) && !extra;
       LY.limb([pr(s), pr(el), pr(h)], t => t < sl ? (t > sl * .6 ? sW : jk.puff && t < sl * .42 ? armW + 1 : armW) : armW - (t > .8 && armW > 2 ? 1 : 0), t => {
         if (dead && t > .4 && t < .74) return (t * 40 | 0) & 1 ? '#e8e2d4' : '#a81c34'; if (prosthetic && t > .3) return Math.floor(t * 9) % 3 ? '#8a90a4' : '#c7a040';
+        if (a.bh && !extra && t > [1, .82, .64, .46][a.bh] && rnd2(t * 22 | 0, isL ? 1 : 0, 91) < (t > .84 ? .92 : .58)) { const dk = rnd2(t * 22 | 0, isL ? 3 : 2, 17) < .45; return a.bhv ? dk ? '#4a1f6a' : '#8a4ac0' : dk ? '#7a1220' : '#c0203a'; }
         if (t < sl && !extra && rent(isL ? 1 : 2, t / sl, isL ? 1 : 0)) return innerSl && t < innerSl ? a.topC : sk;
         if (t < sl && !extra) return (jk.stripeSleeve && t > .1 && t < .9 && !((t * 12 | 0) % 6)) ? a.jkC2 : t > sl - .08 && (jk.hem || top.hem) ? (a.jk ? a.jkC2 : a.topC2) : sleeveC;
         if (g && t > gl.l && !(gl.open && t > .93)) return gl.wrap && Math.floor(t * 20) % 3 === 0 ? '#d8cbb0' : gl.wrap ? '#f1f1ee' : a.glC;

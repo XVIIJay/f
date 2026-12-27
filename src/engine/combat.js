@@ -75,7 +75,7 @@ export const combat = {
     // energy accounting
     if (h.drain) { const g = def.maxCe ? Math.min(def.ce, dmg * h.drain) : dmg * h.drain * .4; def.ce = Math.max(0, (def.ce || 0) - g); if (att?.maxCe) att.ce = Math.min(att.maxCe, att.ce + g); if (h.drain) this.heal(att, dmg * .12, true); }
     if (h.mark) { def.marks = Math.min(12, (def.marks || 0) + (h.mark === true ? 1 : h.mark)); def.markBy = att?.id; def.markT = this.tick + 900; }
-    this.hurt(def, dmg, att, { ...h, ang: A }); if (def.dead) return dmg;
+    this.hurt(def, dmg, att, { ...h, ang: A }); this.stain(att, def, dmg, h); if (def.dead) return dmg;
     if (h.type === 'slash' && h.heavy && !def.body && def.kind === 'm' && !def.boss && !def.overwhelm && def.hp < def.maxHp * .5 && Math.random() < .14 + (h.sever || 0)) this.sever(def, ['armL', 'armR', 'armL', 'legL'][Math.random() * 4 | 0], A);
     if (h.scar && dmg > 0) this.addCut(def, h.scar); if (h.st) for (const [s, t] of h.st) this.addStatus(def, s, t, att); if (def.body && dmg > 0) this.injure(def, dmg, h, A);
     if (h.phys && h.melee && att && dmg > 0 && (h.region === 'head' || h.face && Math.random() < h.face * .55)) this.faceBleed(att, def, dmg, h.region === 'head' ? 1.25 : 1); if (h.stun && !def.boss) def.stagger = Math.max(def.stagger || 0, 5);
