@@ -7,7 +7,8 @@ All of this lives in `src/engine/legacy.js`.
 - Below level 5, and in the arena, promotion exams, bouts and duels, defeat is a knockout.
 - Otherwise zero health means **downed** for ten seconds. You can crawl, bandage yourself, or use reversal. An ally or companion can pull you up.
 - Bosses, people and one curse in three will come to finish a downed player. The rest lose interest. Left alone, you get up; while bleeding heavily, you do not.
-- Being finished, hit too often, or bleeding out **wipes** the character. It is removed from the account and listed in the memorial.
+- Being finished, hit too often, or bleeding out costs one of **three lives** (`Sim.prototype.livesAt`). The character wakes at their path's start with gear, levels and lost limbs unchanged; relics they were carrying drop.
+- The third death **wipes** the character. It is removed from the account and listed in the memorial.
 - Quitting while downed counts as dying. On a server, disconnecting mid-fight leaves the body standing for ten seconds.
 
 ## Blood and limbs
@@ -84,3 +85,7 @@ Once per in-game day, a vessel who goes down may get up again instead of being w
 Dying during those five minutes kills both.
 
 In solo play your own sealed characters serve as passengers for your later ones.
+
+## Ancient relics
+
+`src/engine/relics.js`. Pieces are kept in a hidden count (`soul.hid`) and at most one ancient piece is in the world at a time. It surfaces every one to two hours of play, stays 45 minutes, and appears only in dangerous regions or the deep half of dungeons. The server never sends its location. A spirit that swallows one becomes a bearer (`ch.bearer`) instead of a vessel; the pieces return to the world on its final death.

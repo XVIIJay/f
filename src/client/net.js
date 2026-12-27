@@ -10,7 +10,7 @@ export class LocalNet {
   read(k) { try { return JSON.parse(localStorage.getItem(KEY + this.pack.id + '.' + k)); } catch { return this.mem?.[k] ?? null; } }
   write(k, v) { (this.mem ||= {})[k] = v; try { localStorage.setItem(KEY + this.pack.id + '.' + k, JSON.stringify(v)); } catch { /* storage blocked: progress lasts for this visit */ } }
   chars() { return (this.read('chars') || []).map(c => this.sim.souls[c.sealed] ? { ...this.sim.souls[c.sealed].ch, soulInfo: this.info(this.sim.souls[c.sealed]) } : c); }
-  info(S) { return { eaten: S.eaten, total: S.total, host: S.hostName, left: S.loose.length, vm: S.vm, vmC: S.vmC }; } graves() { return this.sim.graves; }
+  info(S) { return { eaten: S.eaten, total: S.total, host: S.hostName, left: S.loose.length + (S.hid || 0), vm: S.vm, vmC: S.vmC }; } graves() { return this.sim.graves; }
   create(o) { if (!mayBegin(this.chars())) return this.on({ t: 'err', s: 'One life at a time' }); const c = this.sim.newChar(o); this.write('chars', [...this.chars().filter(x => x.id !== c.id), c].slice(-6)); this.play(c.id); }
   remove(id) { this.write('chars', this.chars().filter(c => c.id !== id)); }
   play(id) { const c = this.chars().find(c => c.id === id); if (!c) return; if (c.sealed) return this.ride(this.sim.souls[c.sealed]); this.p = this.sim.join(c, m => this.on(m)); }

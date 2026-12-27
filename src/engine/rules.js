@@ -6,7 +6,7 @@ export const mayBegin = L => L.filter(c => !c.sealed && !c.dead).every(c => c.lv
 export const ATTRS = ['might', 'vigor', 'agility', 'control', 'output', 'reserve'];
 export const PATHS = ['guardian', 'rogue', 'spirit']; // pack supplies display names
 export const REGIONS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];
-export const xpFor = l => Math.round(60 * l ** 1.55 + 40);
+export const xpFor = l => Math.round(72 * l ** 1.6 + 50);
 
 // ---- statuses: tick every 15 frames where `dot` is set (fraction of max hp per second)
 export const STATUS = {
@@ -55,11 +55,14 @@ export const maxPoints = 78; // hard ceiling: the whole tree costs far more than
 
 // ---- birth traits. weight = rarity roll
 export const TRAITS = {
-  none: { w: 62, name: 'Ordinary', desc: 'No unusual constitution.', mods: {} }, bigwell: { w: 11, name: 'Vast Reserves', desc: '+30% maximum energy.', mods: { ce: .3 } }, prodigy: { w: 7, name: 'Prodigy', desc: 'Earn 15% more experience and wider flash-strike timing.', mods: { xp: .15, bfWin: 1 } }, tough: { w: 9, name: 'Dense Physique', desc: '+15% health and +10% physical damage.', mods: { hp: .15, physDmg: .1 } },
-  giftOutput: { w: 4, name: 'Restriction: Frail Vessel', desc: 'A failing body in exchange for enormous output. -45% health and speed, +60% energy, +40% technique power.', mods: { hp: -.45, speed: -.15, ce: .6, techDmg: .4 }, restrict: 1 },
-  giftBody: { w: 3, name: 'Restriction: Zero Energy', desc: 'Born with no energy at all. No techniques, ever. In exchange, a body without equal and its own skill branch.', mods: { hp: .45, physDmg: .45, speed: .2, st: .5, inj: .4 }, restrict: 1, noCe: 1 },
-  eyes: { w: .7, name: 'Perceiving Eyes', desc: 'Exceptionally rare. Techniques cost 70% less and nothing is hidden from you.', mods: { cost: .7, ceRegen: .5, refine: 10 }, un: ['sense'] },
+  none: { w: 90, name: 'Ordinary', desc: 'No unusual constitution.', mods: {} }, bigwell: { w: 4, name: 'Vast Reserves', desc: '+30% maximum energy.', mods: { ce: .3 } }, prodigy: { w: 1.5, name: 'Prodigy', desc: 'Earn 15% more experience and wider flash-strike timing.', mods: { xp: .15, bfWin: 1 } }, tough: { w: 3.5, name: 'Dense Physique', desc: '+15% health and +10% physical damage.', mods: { hp: .15, physDmg: .1 } },
+  giftOutput: { w: .7, name: 'Restriction: Frail Vessel', desc: 'A failing body in exchange for enormous output. -45% health and speed, +60% energy, +40% technique power.', mods: { hp: -.45, speed: -.15, ce: .6, techDmg: .4 }, restrict: 1 },
+  giftBody: { w: .3, name: 'Restriction: Zero Energy', desc: 'Born with no energy at all. No techniques, ever. In exchange, a body without equal and its own skill branch.', mods: { hp: .45, physDmg: .45, speed: .2, st: .5, inj: .4 }, restrict: 1, noCe: 1 },
+  eyes: { w: .1, name: 'Perceiving Eyes', desc: 'Exceptionally rare. Techniques cost 70% less and nothing is hidden from you.', mods: { cost: .7, ceRegen: .5, refine: 10 }, un: ['sense'] },
 };
+/** Which constitutions a path can be born with. Spirits are not flesh, so nothing can be withheld from them. */
+export const bornWith = path => Object.keys(TRAITS).filter(k => path !== 'spirit' || !TRAITS[k].restrict && k !== 'eyes');
+export const oddsOf = (k, path) => { const L = bornWith(path); return +(L.reduce((a, q) => a + TRAITS[q].w, 0) / TRAITS[k].w).toPrecision(2); };
 // ---- vows: permanent bargains, two at most
 export const VOWS = {
   reveal: { name: 'Disclosure', gain: '+15% technique power', give: 'Enemies learn your technique: they dodge it more often', mods: { techDmg: .15 }, flag: 'revealed' }, overtime: { name: 'Set Hours', gain: '+35% all damage between 18:00 and 05:00', give: '-15% damage during the day', flag: 'overtime', mods: {} }, noflee: { name: 'No Retreat', gain: '+20% damage while below half health', give: 'You cannot sprint in combat', flag: 'noflee', mods: {} },

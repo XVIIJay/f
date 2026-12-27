@@ -28,6 +28,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `uniform.js` | Uniform cuts and who must wear them; tearing and mending clothes |
 | `brawl.js` | Gut punches, footing and stagger, dazes and short knockouts |
 | `aftermath.js` | Blood on hands, bodies and when they are cleared, spirits feeding, and the squads sent after them |
+| `relics.js` | Ancient relics: when and where a piece surfaces, its guards, and spirits that swallow one |
 | `breach.js` | Going through walls indoors: holes, where they lead, and their repair |
 | `brutal.js` | A finisher for every weapon: shared choreography plus what each one adds |
 | `maxout.js` | Builds each technique's Maximum Output from its most direct attack |
