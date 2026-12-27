@@ -1,6 +1,9 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.8.2', name: 'Second Step', date: '27 December 2026', lead: 'Two stubborn bugs, found and closed.',
+    New: ['A safety net in the character creator: one bad part can no longer stop the preview.'],
+    Fixed: ['Walking out through an exit could drop you far away in the wilds. The last fix only covered leaving with the interact key; this one covers your feet.', 'Spirits given the tentacled head disappeared from the creator, and stayed gone in every tab after it.'] },
   { v: '0.8.1', name: 'Mind the Step', date: '27 December 2026', lead: 'Doors, manners and a few faces put right.',
     New: ['The last chapter\'s battleground now has a proper way in, deep under the station.'],
     Changed: ['Doors remember you. Walk out and you are standing on the step you walked in from.', 'Nothing tall grows in front of a doorway any more.', 'Bouts with teachers and classmates are practice: they can floor you, but they leave no injuries, scars, bleeding or torn sleeves.', 'Objective and healer markers find their way through several rooms instead of just one.'],
