@@ -19,7 +19,7 @@ export const ai = {
   merciless: e => !!(e.boss || e.mob?.human || e.kind === 'p' || e.kind === 'n' || e.id % 3 === 0),
   /** Starting grounds: nothing far above a newcomer may hunt them there. */
   sheltered(o, e) { if (o.kind !== 'p' || e.kind === 'p' || e.quest || e.exam || o.lvl > 9) return false; const R = this.zones[o.zone].regionAt(o.x, o.y); return !!R?.newbie && e.lvl > Math.max(R.level[1] + 1, o.lvl + 2); },
-  hunt(e, r) { let t = null, b = r; this.near(e.zone, e.x, e.y, r, o => { if (o.dead || o.kind === 'o' || !this.canHurt(e, o) || has(o, 'veil') || o.immortal || o.finBy || o.blackout || o.down && !this.merciless(e) || this.sheltered(o, e)) return; let d = dist(e, o); if (o.d?.M.stealth) d /= Math.max(.3, 1 - o.d.M.stealth); if (o.kind === 'c') d *= 1.6; if (e.threat?.[o.id]) d *= .5; if (d < b && (d < 60 || this.zones[e.zone].los(e, o))) { b = d; t = o; } }); return t; },
+  hunt(e, r) { if (!e.boss && e.kind !== 'p') r *= this.sightK(e); let t = null, b = r; this.near(e.zone, e.x, e.y, r, o => { if (o.dead || o.kind === 'o' || !this.canHurt(e, o) || has(o, 'veil') || o.immortal || o.finBy || o.blackout || o.down && !this.merciless(e) || this.sheltered(o, e)) return; let d = dist(e, o); if (o.d?.M.stealth) d /= Math.max(.3, 1 - o.d.M.stealth); if (o.kind === 'c') d *= 1.6; if (e.threat?.[o.id]) d *= .5; if (d < b && (d < 60 || this.zones[e.zone].los(e, o))) { b = d; t = o; } }); return t; },
   think(e) {
     if (e.kind === 'c') return this.thinkCiv(e); if (e.kind === 'n' && !e.duel && !e.ally && !(e.hostile?.size)) return this.thinkNpc(e);
     const T = this.tick; if (e.stagger > 0 || e.cmbBy || has(e, 'awe') || has(e, 'stun') || has(e, 'frozen')) { e.mx = e.my = 0; return; }

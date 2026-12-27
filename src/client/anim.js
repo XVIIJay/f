@@ -46,8 +46,18 @@ export const ANIMS = {
   phone: { fps: 1, f: [P({ R: [4, .5, -2.5], hd: [.8, 0, -.5] })] },
   down: { fps: 1, lie: 1, f: [P({ R: [1, -4, -4], L: [1, 4, -5], rf: [0, -1, 0], lf: [0, 1, 0] })] },
 };
+// In-between poses. Loops ease between keys; one-shot actions hold each key, then snap into the next one, so blows keep
+// their timing and only gain follow-through.
+const lerpPose = (a, b, k) => { const o = {}; for (const q in a) o[q] = Array.isArray(a[q]) ? a[q].map((v, i) => v + (b[q][i] - v) * k) : typeof a[q] === 'number' ? a[q] + (b[q] - a[q]) * k : a[q]; return o; };
+const REC = /^(p\d|slash\d|thrust|heavy|axe|sweep|cast2?|slam|clap)$/, home = P({ ...ST });
+for (const name in ANIMS) { const a = ANIMS[name], n = a.f.length; a.n = n; a.keys = a.f; if (a.fps) { const m = n < 2 || a.fps > 14 ? 1 : a.fps > 6 ? 2 : 4; if (m < 2) continue; const out = []; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const u = j / m; out.push(lerpPose(a.f[i], a.f[(i + 1) % n], u * u * (3 - 2 * u))); } a.f = out; a.fps *= m; a.m = m; } else { const out = [], rec = REC.test(name); for (let i = 0; i < n; i++) { const q = a.f[i + 1] || (rec ? home : a.f[i]); for (const u of i === n - 1 && rec ? [0, .12, .4, .72] : i === n - 1 ? [0] : [0, .1, .34, .68]) { out.push(lerpPose(a.f[i], q, u)); (a.at ||= []).push((i + (u ? [.1, .34, .68, .12, .4, .72].indexOf(u) % 3 * .22 + .34 : 0)) / n); } } a.f = out; } }
+/** The pose a frame number stands for, and one halfway between two of them. */
+export const poseOf = (name, frame) => { const a = ANIMS[name] || ANIMS.idle; return a.f[Math.min(frame, a.f.length - 1)]; };
+export const between = (n0, f0, n1, f1, k) => lerpPose(poseOf(n0, f0), poseOf(n1, f1), k);
+/** First frame of a key pose, for portraits and previews. */
+export const keyFrame = (name, i) => { const a = ANIMS[name] || ANIMS.idle; return a.at ? a.at.findIndex(v => v >= i / a.n - 1e-6) : i * (a.m || 1); };
 export function animFrame(name, t, prog) {
   const a = ANIMS[name] || ANIMS.idle, n = a.f.length;
   if (a.fps) return Math.floor(t * a.fps) % n;
-  return Math.min(n - 1, Math.floor((prog ?? 0) * n));
+  const p = prog ?? 0, at = a.at; let i = n - 1; while (i > 0 && at[i] > p + 1e-6) i--; return i;
 }

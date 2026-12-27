@@ -4,3 +4,4 @@ data/
 # Licensed-content layer: never commit without written authorisation. See docs/CONTENT_LICENSING.md
 licensed/
 pack.local.json
+.releases/

@@ -25,6 +25,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `social.js` | Dialogue, quests, reputation, shops, crafting, training, parties, trade |
 | `director.js` | Spawning, incidents, raids, nests, interactable objects |
 | `legacy.js` | Downed state, permanent death, blood, relics, vessels, takeovers, vessel vows, finishers |
+| `weather.js` | The sky as a pure function of world time, so server and clients agree; wind; what weather does to sight and afflictions |
 | `grapple.js` | Everything done while holding someone, chasing a launched target, recovering in the air, counters |
 | `body.js` | What each injury does. The simulation, HUD and character sheet all read this one table |
 | `moves.js` | Flash step, blitz, grabs, throws, barrages, impaling, bloodied faces, disarming |
@@ -41,6 +42,19 @@ The map is never sent over the network. Server and clients build it from the sam
 ## Characters
 
 `client/anim.js` stores poses as 3D joint targets. `client/character.js` projects them for the facing direction and paints body, clothes, hair, weapon and injuries as layers. Because everything is attached to the skeleton, any combination works in every animation, including lost limbs and cursed body types. Hair (`client/hair.js`) is a list of tapered locks rooted on the skull.
+
+Poses are eased into in-between frames when `anim.js` loads. Loose cloth (`client/cloth.js`) is not part of the sprite: each cape or scarf is a short simulated chain, filled as one sheet and drawn around the body.
+
+## Online
+
+| File | Does |
+| --- | --- |
+| `server/index.js` | Files, sockets, accounts, chat history, moderation, the restart countdown |
+| `server/gate.js` | The person check and per-address limits |
+| `server/chat.js` | Word masking, link removal, pacing |
+| `server/run.js` | Supervisor: follows a branch, tests a release, warns, swaps, rolls back |
+
+The client reconnects on its own and reloads when the server's build differs from its own.
 
 ## Adding content
 

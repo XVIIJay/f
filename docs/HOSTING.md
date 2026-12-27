@@ -1,0 +1,49 @@
+# Hosting the public build
+
+One Node process serves the page, runs the world and carries the chat. Players open the address, choose **Play online**, match three seals once, and are in.
+
+## Quickest: Render
+
+1. Open `https://render.com/deploy?repo=https://github.com/XVIIJay/f/tree/claude/dazzling-goodall-wu2orz` and sign in. `render.yaml` fills in everything.
+2. Approve the service. It asks for a paid instance and a 1 GB disk because the free tier has no disk: characters would be erased whenever it slept or restarted.
+3. Share the `onrender.com` address it gives you.
+4. Copy `ADMIN_KEY` from the service's Environment page and keep it private.
+
+## Anywhere else
+
+```
+docker build -t game . && docker run -d --restart unless-stopped -p 80:8080 -v game-saves:/data \
+  -e UPDATE_REPO=XVIIJay/f -e UPDATE_BRANCH=claude/dazzling-goodall-wu2orz -e ADMIN_KEY=<long random text> game
+```
+
+Without Docker: `npm ci --omit=dev`, then `npm run public` with the same variables. Put HTTPS in front of it and set `TRUST_PROXY=1` when you do.
+
+## Updates
+
+`server/run.js` checks the branch every 30 seconds. After a push it:
+
+1. downloads the release and starts it privately; if it cannot run, it is skipped and the live server is untouched
+2. ignores it if only documentation or tests changed
+3. shows everyone a five-minute countdown, with chat reminders at one minute and ten seconds
+4. saves, swaps, and lets every open page reconnect, reload and put its player back where they stood
+5. goes back to the previous release if the new one keeps crashing at start
+
+Pushing again during a countdown keeps the same deadline and ships the newer release.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `UPDATE_REPO`, `UPDATE_BRANCH` | What to follow. Unset means no automatic updates | none, `main` |
+| `UPDATE_DELAY` | Seconds of warning | 300 |
+| `DATA_DIR` | Where characters and the world are saved. Must survive restarts | `data` |
+| `ADMIN_KEY` | At least 12 characters. Enables the admin commands | off |
+| `MAX_PLAYERS` | Players online at once | 100 |
+| `TRUST_PROXY` | `1` behind a proxy or host, so limits apply to real addresses | off |
+| `VERIFY` | `off` removes the person check | on |
+
+## Running the community
+
+In chat: `/admin <key>` once per visit, then `/announce text`, `/kick name`, `/ban name`, `/unban name`, `/restart`. Reports, with the person's recent messages, are written to `reports.log` in the data directory. Players can mute anyone by clicking their name.
+
+## Which world is served
+
+The public repository contains only the original pack, so that is what a public server runs. A franchise pack stays private and the server refuses to expose one without `LICENSE_CONFIRMED=yes`; see [CONTENT_LICENSING.md](CONTENT_LICENSING.md). Holders of written permission can keep `licensed/<id>` in a private repository and set `PACK_REPO`, `PACK_TOKEN`, `LICENSE_CONFIRMED=yes` and `PACK=licensed/<id>/index.js`.

@@ -17,6 +17,8 @@
 - Holds that branch by direction into head smashes, face drags, suplexes, knees and wall rushes; chases after a launch; counters for every weapon type and playable technique
 - Births decided entirely by spawn rates, with techniques that awaken later; physical moves and technique skills that need practice as well as points
 - Injuries with real consequences and one shared display; stacking afflictions that react to each other
+- Weather, seasons and wind, with simulated capes and scarves
+- A public server: person check, chat channels, mute and report, admin commands, automatic updates with a warning and rollback, automatic reconnection
 - Latent potential: birth ceilings, aptitudes and breakthroughs, separate from technique
 - Second life for vessels: possession or a berserk body in place of a wipe, and a server-judged struggle to take it back
 - Close-range forms for most techniques, permanent scars, presence and fear
@@ -35,8 +37,9 @@
 
 ## Not built
 
-- Account recovery, moderation and reporting tools, chat filtering
+- Email accounts. A copied sign-in key is the only way to move devices, and a lost key is a lost account
+- A moderation dashboard: reports go to a log file, and admins act through chat commands
 - Protection against software that reads the screen: training resists recorded and repeated input, not a bot that sees
 - Horizontal scaling: one process holds one world
-- Client prediction for attacks. Movement is predicted; attacks wait for the server, which will be felt on slow connections
+- Prediction of hits. Your own swing starts instantly, but damage waits for the server
 - Localisation

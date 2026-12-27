@@ -8,7 +8,7 @@ const F1 = MOVES.fist, re = (m, anim, o = {}) => ({ ...m, anim, ...o }), kick = 
 const ONE = { left: { light: [re(F1.light[0], 'p2'), re(F1.light[1], 'p2'), kick], heavy: { n: re(F1.heavy.f, 'p2', { step: 70, dmg: 2.1 }), b: F1.heavy.b } }, right: { light: [re(F1.light[0], 'p1'), re(F1.light[1], 'p1'), kick], heavy: { n: F1.heavy.n, b: F1.heavy.b } }, none: { light: [kick, re(F1.heavy.b, 'sweep', { dmg: 1.1, w: 5 })], heavy: { n: re(F1.heavy.c3, 'p3', { dmg: 2.2 }), b: F1.heavy.b } } };
 export const combat = {
   // ---- statuses ------------------------------------------------------
-  addStatus(e, id, sec, src) {
+  addStatus(e, id, sec, src) { sec *= this.clingK(e, id);
     if (!STATUS[id] || e.dead || e.kind === 'o') return; const bad = STATUS[id].bad;
     if (bad) { if (e.overwhelm && STATUS[id].lock) sec *= .15; else if (e.boss && STATUS[id].lock) sec *= .4; if (has(e, 'armor') && STATUS[id].lock) return; if (e.d?.M.statusRes) sec *= 1 - e.d.M.statusRes; if (STATUS[id].lock) { const im = e.lockIm || 0; if (im > this.tick) return; e.lockIm = this.tick + sec * TICK + 45; e.act = null; e.guard = false; } }
     // elements answer each other

@@ -1,0 +1,18 @@
+# One-click public server. See docs/HOSTING.md.
+services:
+  - type: web
+    name: game-server
+    runtime: node
+    plan: starter
+    branch: claude/dazzling-goodall-wu2orz
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/run.js
+    healthCheckPath: /status
+    autoDeployTrigger: off # server/run.js follows the branch itself, so players get their five-minute warning
+    disk: { name: saves, mountPath: /var/saves, sizeGB: 1 }
+    envVars:
+      - { key: DATA_DIR, value: /var/saves }
+      - { key: UPDATE_REPO, value: XVIIJay/f }
+      - { key: UPDATE_BRANCH, value: claude/dazzling-goodall-wu2orz }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: ADMIN_KEY, generateValue: true }

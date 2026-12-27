@@ -39,12 +39,17 @@ node tools/playtest.js life    # bot plays each level bracket; also: boss, story
 | Techniques, domain | 1 to 6, G |
 | Reinforce, heal, circle, shroud | R, T, V, B |
 | Interact, finish a weakened enemy, revive | E |
-| Vessel and relics | Tab |
+| Vessel, once you share a body | Tab |
+| Chat | Enter, then Tab to change channel |
 | Quick items | 7, 8, 9 |
 
 Touch controls appear on phones and tablets. Gamepads work. `F1` in game explains the combat system.
 
 Moves marked * are learned in the skill tree.
+
+## Put it online
+
+[Host it for other people](docs/HOSTING.md): one service serves the page, the game and the chat, follows this repository, and updates itself with a five-minute warning.
 
 ## Death
 

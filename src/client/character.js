@@ -1,7 +1,7 @@
 // Composes a character sprite from an appearance + pose. No sprite sheets: every outfit, hairstyle,
 // weapon, injury and body type therefore works in every animation automatically.
 import { Buf, ramp, col } from './pixel.js';
-import { ANIMS, animFrame } from './anim.js';
+import { ANIMS, animFrame, between } from './anim.js';
 import { locks, CAPS } from './hair.js';
 import { MARKSETS, TOPS, JACKETS, PANTS, SHOES, GLOVES, BELTS, FORMS, EYES } from '../engine/appearance.js';
 import { rnd2 } from '../engine/util.js'; import { headSpec, paintHead } from './heads.js';
@@ -40,7 +40,7 @@ const LY = new Layer();
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
 export function drawCharacter(a, animName, frame, dir, opt = {}) {
-  const buf = new Buf(FW, FH), an = ANIMS[animName] || ANIMS.idle, p = an.f[Math.min(frame, an.f.length - 1)];
+  const buf = new Buf(FW, FH), an = ANIMS[animName] || ANIMS.idle, p = opt.from ? between(opt.from[0], opt.from[1], animName, frame, .5) : an.f[Math.min(frame, an.f.length - 1)]; const sway = opt.sway || 0, ph = frame / (an.m || 1);
   const F = a.curse ? FORMS[a.form] : FORMS[0], side = dir === 2, up = dir === 1, lost = opt.lost || {};
   const jk = JACKETS[a.jk], top = TOPS[a.top], pt = PANTS[a.pt], sh = SHOES[a.sh], gl = GLOVES[a.gl], bl = BELTS[a.bl];
   const bulk = a.b + (F.hulk ? 3 : 0) - (F.thin ? 1 : 0), tall = a.h + (F.tall || 0) + (F.hulk ? 2 : 0);
@@ -108,13 +108,13 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
     });
   };
   if (!F.noLegs && !F.blob) { leg(-1, p.rf, 'legR'); leg(1, p.lf, 'legL'); }
-  else if (F.noLegs) part(-2, () => { const sway = Math.sin(frame * 1.7) * 1.5; for (let i = 0; i <= 14; i++) { const t = i / 14, q = F.noLegs === 'snake' ? pr([pel[0] - t * 7 + Math.sin(t * 5 + frame) * 1, Math.sin(t * 6 + frame) * 3 * t, Math.max(0, pel[2] * (1 - t * 1.6))]) : pr([pel[0] - t * 3 * (1 + p.lean * .3), Math.sin(t * 4 + frame) * 1.5 * t + sway * t * .3, pel[2] * (1 - t) + 1]); LY.brush(q[0], q[1], Math.max(1, Math.round((6 + bulk) * (1 - t * .85))), F.noLegs === 'snake' && i % 4 === 0 ? a.patC : a.pt && F.noLegs === 'wisp' ? a.ptC : sk); } LY.flush(buf); });
+  else if (F.noLegs) part(-2, () => { const sway = Math.sin(ph * 1.7) * 1.5; for (let i = 0; i <= 14; i++) { const t = i / 14, q = F.noLegs === 'snake' ? pr([pel[0] - t * 7 + Math.sin(t * 5 + ph) * 1, Math.sin(t * 6 + ph) * 3 * t, Math.max(0, pel[2] * (1 - t * 1.6))]) : pr([pel[0] - t * 3 * (1 + p.lean * .3), Math.sin(t * 4 + ph) * 1.5 * t + sway * t * .3, pel[2] * (1 - t) + 1]); LY.brush(q[0], q[1], Math.max(1, Math.round((6 + bulk) * (1 - t * .85))), F.noLegs === 'snake' && i % 4 === 0 ? a.patC : a.pt && F.noLegs === 'wisp' ? a.ptC : sk); } LY.flush(buf); });
 
   // --- tail & spikes & back items
   const away = side ? -1 : up ? 1 : -1; // is the back visible?
-  if (a.curse && a.tl) part(up ? 4 : -5, () => { for (const s of a.tl === 4 ? [-1, 1] : [0]) for (let i = 0; i <= 12; i++) { const t = i / 12, q = pr(add(pel, [-1 - t * 10, s * t * 6 + Math.sin(t * 5 + frame) * 2 * t, -1 - Math.sin(t * 2.6) * 4 + t * t * 9])); LY.brush(q[0], q[1], a.tl === 3 && t > .8 ? 4 : Math.max(1, 3 - t * 2.4 | 0), a.tl === 5 ? '#5c7a3a' : a.tl === 2 && i % 3 === 0 ? a.patC : sk); if (a.tl === 2 && i % 3 === 0) LY.put(q[0], q[1] - 2, a.patC, 3); } LY.flush(buf); });
+  if (a.curse && a.tl) part(up ? 4 : -5, () => { for (const s of a.tl === 4 ? [-1, 1] : [0]) for (let i = 0; i <= 12; i++) { const t = i / 12, q = pr(add(pel, [-1 - t * 10, s * t * 6 + Math.sin(t * 5 + ph) * 2 * t, -1 - Math.sin(t * 2.6) * 4 + t * t * 9])); LY.brush(q[0], q[1], a.tl === 3 && t > .8 ? 4 : Math.max(1, 3 - t * 2.4 | 0), a.tl === 5 ? '#5c7a3a' : a.tl === 2 && i % 3 === 0 ? a.patC : sk); if (a.tl === 2 && i % 3 === 0) LY.put(q[0], q[1] - 2, a.patC, 3); } LY.flush(buf); });
   if (a.curse && a.sp) part(up ? 5 : -4.6, () => { const c = a.sp === 4 ? '#6f8f4a' : a.sp === 5 ? '#64c4f0' : a.patC; const n = a.sp === 3 ? 9 : 5; for (let i = 0; i < n; i++) { const k = i / (n - 1), base = a.sp === 2 ? add(ch, [-.5, (k - .5) * sw * 2.6, 0]) : add(pel, [(ch[0] - pel[0]) * k - 1.5, (i % 2 - .5) * (a.sp === 1 ? 1 : 5), T * k]); const tip = a.sp === 2 ? add(base, [-1, (k - .5) * 5, 5]) : add(base, [-5 - (a.sp === 3 ? 2 : 0), (i % 2 - .5) * 4, 3]); const A = pr(base), B = pr(tip); LY.tri([A[0] - 1.4, A[1]], [A[0] + 1.4, A[1]], B, (x, y) => LY.put(x, y, c)); if (a.sp === 4) LY.brush(B[0], B[1], 2, i % 2 ? '#e79ab4' : '#7da84a'); } LY.flush(buf); });
-  if (a.bk) part(up ? 5.5 : -5.5, () => drawBack(a, pr, ch, pel, T, sw, frame, p, side, up, buf));
+  if (a.bk && !(opt.cloth && (a.bk === 1 || a.bk === 2 || a.bk === 8))) part(up ? 5.5 : -5.5, () => drawBack(a, pr, ch, pel, T, sw, ph, p, side, up, buf));
 
   // --- torso
   part(0, () => {
@@ -162,20 +162,29 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
     }
     if (a.curse && a.cmo === 6 && !up) { const q = pr([(ch[0] + pel[0]) / 2, 0, (ch[2] + pel[2]) / 2]); for (let x = -3; x <= 3; x++) { buf.set(q[0] + x + (side ? 1 : 0), q[1], col('#5c1f2c')); if (x % 2) buf.set(q[0] + x + (side ? 1 : 0), q[1] - 1, col('#f1f1ee')); } }
   });
+  if (a.bk >= 3 && a.bk <= 7 && a.bk !== 6 && !up && !F.beast && !F.blob) part(.5, () => { const q = pr(ch), m = pr(pel), n = m[1] - q[1], cc = a.bk === 3 ? shadeName(a.bkC) : '#6b4a35'; for (let i = 0; i < n - 1; i++) { if (a.bk === 3) { for (const s of side ? [0] : [-1, 1]) LY.put(q[0] + s * 3, q[1] + i + 1, cc); } else LY.put(side ? q[0] - 1 + i * .3 : q[0] + 3.4 - i * 7 / n, q[1] + i + 1, cc); } LY.flush(buf, true, false); });
   // skirts and coat tails hang over the legs
   const tail = Math.max(jk.len || 0, 0), skirt = pt.skirt || 0;
   if ((tail > 1 || skirt) && !F.noLegs && !F.beast && !F.blob) part(1, () => {
-    const c = pr(pel), sway = (p.rf[0] - p.lf[0]) * .1, spread = Math.min(3, (Math.abs(p.rf[0]) + Math.abs(p.lf[0])) * (side ? .3 : .12));
-    if (skirt) { for (let v = -1; v < skirt; v++) { const h = (side ? 2.6 : 3.3) + bulk * .4 + (v + 1) * .35 + spread * v / skirt; LY.row(c[0] - h, c[0] + h, c[1] + v, (x) => pt.pleat && (x & 1) && v > 0 ? shadeName(a.ptC) : a.ptC); } LY.flush(buf); }
-    if (tail > 1) { const n = Math.min(tail, legL + p.z - 1); for (let v = -1; v < n; v++) { const h = (side ? 2.9 : 3.6) + bulk * .4 + (jk.wide ? .6 : 0) + v * .22 + spread * v / n; for (let x = Math.round(c[0] - h); x <= Math.round(c[0] + h); x++) { const u = x - c[0]; if (!up && !side && Math.abs(u) < (jk.open ? 1.5 : jk.cross ? 0 : .4 + v * .16)) continue; if (side && u > h - .8 - v * .3 && jk.open) continue; if (jk.torn && v > n - 3 && rnd2(x, v, 3) > .5) continue; LY.put(x - sway * v * .3, c[1] + v, v === n - 1 && jk.hem ? a.jkC2 : a.jkC); } } LY.flush(buf); }
+    const c = pr(pel), blow = (side ? -Math.abs(p.rf[0] - p.lf[0]) * .12 : (p.rf[0] - p.lf[0]) * .1) + sway * .55, spread = Math.min(3, (Math.abs(p.rf[0]) + Math.abs(p.lf[0])) * (side ? .3 : .12));
+    if (skirt) { for (let v = -1; v < skirt; v++) { const h = (side ? 2.6 : 3.3) + bulk * .4 + (v + 1) * .35 + spread * v / skirt; LY.row(c[0] - h + blow * v * .22, c[0] + h + blow * v * .22, c[1] + v, (x) => pt.pleat && (x & 1) && v > 0 ? shadeName(a.ptC) : a.ptC); } LY.flush(buf); }
+    if (tail > 1) { const n = Math.min(tail, legL + p.z - 1); for (let v = -1; v < n; v++) { const h = (side ? 2.9 : 3.6) + bulk * .4 + (jk.wide ? .6 : 0) + v * .22 + spread * v / n; for (let x = Math.round(c[0] - h); x <= Math.round(c[0] + h); x++) { const u = x - c[0]; if (!up && !side && Math.abs(u) < (jk.open ? 1.5 : jk.cross ? 0 : .4 + v * .16)) continue; if (side && u > h - .8 - v * .3 && jk.open) continue; if (jk.torn && v > n - 3 && rnd2(x, v, 3) > .5) continue; LY.put(x + blow * v * .3 + (sway && v > n - 4 ? Math.sin(x * .9 + ph) * .5 : 0), c[1] + v - (Math.abs(sway) > 1 && v > n - 3 && (x + (ph | 0)) % 3 === 0 ? 1 : 0), v === n - 1 && jk.hem ? a.jkC2 : a.jkC); } } LY.flush(buf); }
   });
 
   // --- head
   { const q = headSpec(a); if (q && !up) part(-4.8, () => { const c = pr(headC); paintHead(side ? q.s : q.f, '<', LY, buf, a, Math.round(c[0]), Math.round(c[1]) - 5); }); }
-  part(side ? 3 : up ? 3 : 3.5, () => drawHead(a, pr(headC), side, up, buf, opt, frame));
+  part(side ? 3 : up ? 3 : 3.5, () => drawHead(a, pr(headC), side, up, buf, opt, ph));
   // --- neckwear
-  if (a.nk) part(3.2, () => { const q = pr(ch), c = a.nkC; q[1] -= 0; const w = side ? 3 : 4; if (a.nk <= 2) { LY.row(q[0] - w, q[0] + w, q[1] - 1, c); LY.row(q[0] - w, q[0] + w, q[1], c); const n = a.nk === 2 ? 11 : 4; for (let i = 0; i < n; i++) { const bx = side ? q[0] - 3 - i * .8 : q[0] + (up ? 1 : -2), by = q[1] + (side ? i * .5 + Math.sin(i + frame) * .8 : i); LY.brush(bx, by, 2, c); } } else if (a.nk === 3) LY.row(q[0] - 2, q[0] + 2, q[1] - 1, c); else if (a.nk === 4) for (let i = -4; i <= 4; i++) LY.put(q[0] + i * .9, q[1] + 3 - Math.abs(i) * .7, i % 2 ? c : '#f1f1ee'); else if (a.nk === 5) for (let i = -3; i <= 3; i++) LY.put(q[0] + i, q[1] + 2.5 - Math.abs(i) * .8, i % 2 ? '#e8d44a' : '#a9aeba'); else if (a.nk === 6 && !up) for (let i = 0; i < 6; i++) LY.put(q[0] + (side ? 2 : i % 2 * .6), q[1] + i, c); else if (a.nk === 7) { LY.row(q[0] - 2, q[0] + 2, q[1] - 1, '#f1f1ee'); LY.row(q[0] - 2, q[0] + 2, q[1], '#d8cbb0'); } LY.flush(buf); });
+  if (a.nk) part(up ? 2.8 : 3.8, () => { // sits on the collar, over the chin's shadow, the same height from every side
+    const q = pr(ch), c = a.nkC, w = side ? 3 : up ? 3.6 : 4, x = q[0] + (side ? .5 : 0), y = Math.round(q[1]);
+    if (a.nk <= 2) { LY.row(x - w, x + w, y, c); LY.row(x - w - .4, x + w + .4, y + 1, c); LY.row(x - w + 1, x + w - 1, y + 2, shadeName(c)); if (!opt.cloth) { const n = a.nk === 2 ? 12 : 6; for (let i = 0; i < n; i++) LY.brush(side ? x - 3 - i * .55 : x + (up ? 1 : -2), y + 2 + (side ? i * .85 : i), 2, i > n - 2 ? shadeName(c) : c); } }
+    else if (a.nk === 3) { LY.row(x - w + 1, x + w - 1, y + 1, c); if (!up) LY.put(x + (side ? 2 : 0), y + 2, '#e8d44a', 3); }
+    else if (a.nk === 4) for (let i = -5; i <= 5; i++) LY.put(x + i * (side ? .55 : .85), y + (up ? 1 : 5 - Math.abs(i) * .75), i & 1 ? c : '#f1f1ee');
+    else if (a.nk === 5) { for (let i = -4; i <= 4; i++) LY.put(x + i * (side ? .7 : .9), y + (up ? 1 : 4 - Math.abs(i) * .7), i & 1 ? '#e8d44a' : '#a9aeba', 3); if (!up) LY.put(x + (side ? 2 : 0), y + 5, '#e8d44a', 3); }
+    else if (a.nk === 6) { LY.row(x - w + 1, x + w - 1, y + 1, shadeName(c)); if (!up) for (let i = 0; i < 8; i++) { const X = x + (side ? 2.4 : .3 + Math.sin(ph + i * .5) * .3 + sway * i * .08); LY.put(X, y + 2 + i, c); if (i > 1 && i < 7 && !side) LY.put(X + 1, y + 2 + i, c); } }
+    else { LY.row(x - w + 1, x + w - 1, y, '#f1f1ee'); LY.row(x - w + .6, x + w - .6, y + 1, '#d8cbb0'); LY.row(x - w + 1.4, x + w - 1.4, y + 2, '#f1f1ee'); } LY.flush(buf); });
 
+  { const n = pr(add(ch, [side ? -2 : 0, 0, 0])), hd = pr(headC); buf.j = [n[0], n[1], hd[0], hd[1] - 1.5]; }
   parts.sort((x, y) => x[0] - y[0] || x[2] - y[2]); for (const q of parts) q[1]();
   if (a.hole && !F.blob && !F.beast) { const q = pr([(ch[0] + pel[0]) / 2, side ? 0 : -.6, pel[2] + (ch[2] - pel[2]) * .56]), hx = Math.round(q[0]), hy = Math.round(q[1]), rd = a.curse ? ['#2a1038', '#6a3a9a', '#a46ad0'] : ['#3a0610', '#8a1224', '#d03a48']; for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) { const d = x * x + y * y; if (d > 10) continue; if (!buf.get(hx + x, hy + y)) continue; if (d <= 3) buf.d[(hy + y) * FW + hx + x] = 0x01000000; /* see-through, but still counts as filled for the outline */ else buf.set(hx + x, hy + y, col(rd[d > 7 ? 1 : d > 4 ? 0 : 2])); } for (let i = 4; i < 13; i++) { if (buf.get(hx - 1, hy + i)) buf.set(hx - 1, hy + i, col(rd[1])); if (i < 9 && buf.get(hx + 1, hy + i)) buf.set(hx + 1, hy + i, col(rd[i & 1 ? 1 : 0])); if (i > 6 && buf.get(hx, hy + i)) buf.set(hx, hy + i, col(rd[1])); } }
   if (a.sc && !F.blob) { const hq = pr(headC), tq = pr(ch), sk4 = ramp(sk); for (const w of a.sc.split(';')) { const [x, y, d, f] = w.split(' ').map(Number), face = y < 0, X = Math.round(face ? hq[0] + x + (side ? 1.5 : 0) : tq[0] + x * (side ? .6 : 1)), Y = Math.round(face ? hq[1] - 5 - y + 1 : tq[1] + y), [dx, dy] = [[1, 1], [1, -1], [1, 0], [.5, 1]][d], l = face ? 2 : 3; if (face && up) continue; for (let i = -l; i <= l; i++) { const px = Math.round(X + dx * i), py = Math.round(Y + dy * i), o = buf.get(px, py); if (!o) continue; if (f) { buf.set(px, py, col(a.curse ? (Math.abs(i) < l ? '#a46ad0' : '#4a2070') : Math.abs(i) < l ? '#d8203a' : '#6a0c1a')); if (i === 0 && buf.get(px, py + 1)) buf.set(px, py + 1, col(a.curse ? '#4a2070' : '#8a1224')); } else buf.set(px, py, Math.abs(i) < l ? sk4[4] : sk4[1]); } } }
@@ -190,7 +199,7 @@ function shadeName(h) { let s = shades.get(h); if (!s) { const n = parseInt(h.sl
 function patternAt(a, x, y, m) { x |= 0; y |= 0; switch (a.pat) { case 1: return (y + (x >> 2)) % 4 === 0 ? a.patC : m; case 2: return rnd2(x >> 2, y >> 2, 7) > .62 ? a.patC : m; case 3: return x % 7 === 3 || (y % 6 === 3 && x % 2) ? a.patC : m; case 4: return (x + (y & 1)) % 2 === 0 && y % 2 === 0 ? a.patC : m; case 5: return Math.abs(Math.sin(x * .9 + y * .7) + Math.sin(y * 1.3)) < .25 ? a.patC : m; case 6: return rnd2(x >> 1, y >> 1, 11) > .82 ? a.patC : m; case 7: return x > CX ? a.patC : m; case 9: return (x * 3 + y * 5) % 11 < 3 ? a.patC : m; } return m; }
 
 const FW2 = [[4, 5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5, 4, 2.6], [4, 5, 5.4, 5.4, 5.4, 5.4, 5.4, 5, 4.4, 3.4, 2.2], [4, 5, 5.6, 5.6, 5.6, 5.6, 5.6, 5.6, 5.4, 4.8, 3.6], [4, 5, 5.4, 5.4, 5.4, 5.4, 5.2, 4.8, 3.8, 2.6, 1.2], [4.4, 5.6, 6, 6, 6, 6, 6, 6, 5.4, 4.4, 3], [3.6, 4.6, 5, 5, 5, 5, 5, 4.8, 4.2, 3.4, 2]];
-function drawHead(a, c, side, up, buf, opt, frame) {
+function drawHead(a, c, side, up, buf, opt, ph) { const frame = ph, sway = opt.sway || 0;
   const cx = Math.round(c[0]), cy = Math.round(c[1]), y0 = cy - 5, sk = a.skin, C = a.curse, ch = C ? a.ch : 0, rows = FW2[a.face], L = LY, ex = opt.expr ?? a.expr;
   const eyeRow = y0 + 5; // first eye row
   // back-facing hair first
@@ -203,8 +212,8 @@ function drawHead(a, c, side, up, buf, opt, frame) {
     if (l[0] === 'ball') { const az = l[1] * D, el = l[2] * D; base = [Math.cos(el) * Math.cos(az) * l[3], Math.cos(el) * Math.sin(az) * l[3], Math.sin(el) * l[3]]; return { o, idx, d: dp(base), f: () => { const q = dirv(base), r = l[5] * vol; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r) { const k = (x + y) / r; L.put(q[0] + x, q[1] + y, hairAt(.3 + (y / r + 1) * .3, 0, idx, x), k > .75 ? 1 : k < -.7 ? 3 : 2); } } }; }
     if (l[0] === 'bead') { const az = l[1] * D; base = [Math.cos(az) * 5.3, Math.sin(az) * 5.6, -l[2]]; return { o, idx, d: dp(base), f: () => { const q = dirv(base), r = l[3]; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + .4) L.put(q[0] + x, q[1] + y, hairAt(l[2] / 16, 0, idx, x), y > r - 1.2 ? 1 : y < -r + 1 ? 3 : 2); } }; }
     const [az, el, len, out, upw, sd, w] = l, ca = Math.cos(az * D), sa = Math.sin(az * D), ce = Math.cos(el * D), se = Math.sin(el * D), n = [ce * ca, ce * sa, se];
-    base = [n[0] * 4.9, n[1] * 5.3, n[2] * 5.2]; const wob = opt.wind ? Math.sin(frame * 1.3 + idx) * .5 : 0, ll = o.g === 'f' ? (len > 9 && w > 3 ? len : len * .62) * (1 + a.hv * .06) : len * vol;
-    tip = [base[0] + (n[0] * out) * ll - (o.g !== 'f' ? opt.drag || 0 : 0), base[1] + (n[1] * out + sd * .8) * ll + wob, base[2] + (n[2] * out * .4 + upw * .85) * ll];
+    base = [n[0] * 4.9, n[1] * 5.3, n[2] * 5.2]; const wob = sway && len > 5 && o.g !== 'f' ? sway * Math.min(1.6, len * .11) * (.8 + .4 * Math.sin(ph + idx)) : 0, wy = side ? 0 : wob, ll = o.g === 'f' ? (len > 9 && w > 3 ? len : len * .62) * (1 + a.hv * .06) : len * vol;
+    tip = [base[0] + (n[0] * out) * ll - (o.g !== 'f' ? opt.drag || 0 : 0) + (side ? wob : 0), base[1] + (n[1] * out + sd * .8) * ll + wy, base[2] + (n[2] * out * .4 + upw * .85) * ll];
     return { o, idx, d: dp(add(base, [(tip[0] - base[0]) * .4, (tip[1] - base[1]) * .4, 0])), f: () => {
       const A = dirv(base), B = dirv(tip), dx = B[0] - A[0], dy = B[1] - A[1], m = Math.hypot(dx, dy) || 1, nx = -dy / m * w / 2 * Math.min(1.25, vol), ny = dx / m * w / 2 * Math.min(1.25, vol);
       const A2 = [A[0] - dx / m * 1.2, A[1] - dy / m * 1.2]; const flip = nx + ny > 0 ? 1 : -1;
@@ -246,8 +255,8 @@ function drawHead(a, c, side, up, buf, opt, frame) {
   if (!HD && showHair) run(front);
   if (a.hx === 5 || a.hx === 6 || a.hx === 8) { const c2 = a.hatC; if (a.hx === 5) { const q = side ? [cx - 5, y0 + 1] : [cx + (up ? 0 : 5), y0]; L.brush(q[0] - 1, q[1], 2, c2); L.brush(q[0] + 2, q[1], 2, c2); } else if (a.hx === 8) { L.put(cx + 3, y0 + 2, '#e8d44a', 3); L.put(cx + 4, y0 + 3, '#e8d44a', 3); } else for (const i of [0, 1, 2]) L.put(cx + 5, y0 + 5 + i * 2, i % 2 ? '#f1f1ee' : c2, 2); L.flush(buf); }
   if (C) curseExtras(a, cx, cy, y0, side, up, buf, frame);
-  headgear(a, cx, y0, side, up, buf);
-  if (!up && a.fw) facewear(a, cx, y0, side, buf); else if (a.fw && up && [4, 5, 9, 11].includes(a.fw)) { for (let x = -5; x <= 5; x++) buf.set(cx + x, y0 + 5, ramp(a.fw === 9 ? '#d8cbb0' : a.fwC)[a.fw === 4 ? 2 : 1]); }
+  headgear(a, cx, y0, side, up, buf, opt);
+  if (!up && a.fw) facewear(a, cx, y0, side, buf); else if (a.fw && up && [4, 5, 6, 7, 8, 9, 11].includes(a.fw)) { const yy = a.fw >= 6 && a.fw <= 8 ? 8 : 5; for (let x = -5; x <= 5; x++) for (let j = 0; j < ([4, 9, 11].includes(a.fw) ? 2 : 1); j++) if (buf.get(cx + x, y0 + yy + j)) buf.set(cx + x, y0 + yy + j, ramp(a.fw === 9 ? '#d8cbb0' : a.fwC)[a.fw === 4 ? 2 : 1]); }
 }
 function earring(a, buf, x, y) { const g = col('#e8d44a'); if (a.er === 1) buf.set(x, y - 1, g); else if (a.er === 2) { buf.set(x, y, g); buf.set(x, y + 1, g); } else if (a.er === 3) { buf.set(x, y, col(a.hatC)); buf.set(x, y + 1, col(a.hatC)); buf.set(x, y + 2, g); } else buf.set(x, y, col('#1c1e2b')); }
 function drawFace(a, cx, y0, side, buf, ex, ch, opt) {
@@ -300,7 +309,7 @@ function drawCurseHead(a, k, cx, cy, y0, side, up, frame) {
   else if (k === 3) { for (let i = -1; i < 11; i++) L.row(cx - 6, cx + 6, y0 + i, s); if (!up) for (let i = 3; i < 10; i++) for (let x = -4 + f; x <= 4 + f * 2; x++) L.put(cx + x, y0 + i, (i === 3 || i === 9) && x & 1 ? '#f1f1ee' : i === 6 && Math.abs(x) < 3 ? '#b03a34' : '#5c1f2c', 2); }
   else if (k === 4) { for (let i = -3; i < 11; i++) { const w = i < 3 ? 3 + (i + 3) * .5 : 6 - Math.max(0, i - 7) * .8; L.row(cx - w, cx + w, y0 + i, i < -1 ? '#3e3438' : s); } const g = frame & 1; for (let i = 0; i < 3; i++) L.put(cx - 1 + i, y0 - 4 - (i === 1 ? 1 + g : 0), i & 1 ? '#e8d44a' : '#e8763a', 3); }
   else if (k === 7) { for (let i = 0; i < 10; i++) L.row(cx - 5, cx + 4, y0 + i, s); if (side) for (let i = 5; i < 10; i++) L.row(cx + 4, cx + 11 - (i - 5) * .6, y0 + i, i === 8 ? '#f1f1ee' : s); else if (!up) for (let i = 5; i < 14; i++) L.row(cx - 3 + (i > 10 ? 1 : 0), cx + 3 - (i > 10 ? 1 : 0), y0 + i, i === 11 ? '#f1f1ee' : s); if (!up) for (const x of side ? [2] : [-3, 3]) L.put(cx + x, y0 + 4, a.eyeC, 4); }
-  else if (k === 8) { for (let i = -3; i < 9; i++) { const w = Math.sqrt(Math.max(0, 1 - ((i - 2) / 7) ** 2)) * 6.5; L.row(cx - w, cx + w, y0 + i, s); } if (!up) { for (const x of side ? [2] : [-3, 3]) { L.put(cx + x, y0 + 4, a.eyeC, 4); L.put(cx + x, y0 + 5, a.eyeC, 3); } } for (let t = -2; t <= 2; t++) for (let j = 0; j < 7; j++) L.put(cx + t * 2.2 + Math.sin(j * .8 + frame + t) * .8, y0 + 8 + j, j % 3 === 2 ? a.patC : s); }
+  else if (k === 8) { for (let i = -3; i < 9; i++) { const w = Math.sqrt(Math.max(0, 1 - ((i - 2) / 7) ** 2)) * 6.5; L.row(cx - w, cx + w, y0 + i, s); } if (!up) { for (const x of side ? [2] : [-3, 3]) { L.put(cx + x, y0 + 4, a.eyeC, 4); L.put(cx + x, y0 + 5, a.eyeC, 3); } } for (let t = -2; t <= 2; t++) for (let j = 0; j < 7; j++) L.put(cx + t * 2.2 + Math.sin(j * .8 + ph + t) * .8, y0 + 8 + j, j % 3 === 2 ? a.patC : s); }
 }
 function curseExtras(a, cx, cy, y0, side, up, buf, frame) {
   const L = LY, bone = '#d8cbb0', H = (x0, y, x1, y1, w, c) => { const dx = x1 - x0, dy = y1 - y, m = Math.hypot(dx, dy) || 1; L.tri([x0 - dy / m * w, y + dx / m * w], [x0 + dy / m * w, y - dx / m * w], [x1, y1], (X, Y) => L.put(X, Y, c)); };
@@ -309,24 +318,24 @@ function curseExtras(a, cx, cy, y0, side, up, buf, frame) {
   L.flush(buf);
   if (a.cm && !up) { const c = ['', '#d8cbb0', '#f1f1ee', '#f8e9cf', '#686d7c', '#d6d9e6', '#e8e2c8'][a.cm], hx = side ? 1 : -5; for (let i = a.cm === 4 ? 6 : 1; i < (a.cm === 6 ? 13 : 11); i++) { const w = i > 8 ? 3 : 5, x0 = side ? 0 : a.cm === 1 ? 0 : a.cm === 6 ? -2 : -w, x1 = side ? 5 : a.cm === 6 ? 2 : w; L.row(cx + x0, cx + x1, y0 + i, c); } L.flush(buf); const k = col('#1b1620'), g = ramp(a.eyeC)[3]; if (a.cm !== 4 && a.cm !== 6) for (const x of side ? [3] : a.cm === 1 ? [3] : [-3, 3]) { buf.set(cx + x, y0 + 6, a.cm === 3 ? k : g); buf.set(cx + x - 1, y0 + 6, k); buf.set(cx + x + 1, y0 + 6, k); } if (a.cm === 3) for (let x = -2; x <= 2; x++) buf.set(cx + x, y0 + 9, col('#b03a34')); if (a.cm === 5) for (const [x, y] of [[0, 2], [1, 3], [1, 4], [0, 5], [-1, 8]]) buf.set(cx + x, y0 + y, k); if (a.cm === 4) for (let x = -3; x <= 3; x += 2) buf.set(cx + x, y0 + 8, k); if (a.cm === 6) for (let j = 3; j < 11; j += 2) { buf.set(cx, y0 + j, col('#b03a34')); buf.set(cx + (j % 4 ? 1 : -1), y0 + j + 1, col('#b03a34')); } }
 }
-function headgear(a, cx, y0, side, up, buf) {
-  if (!a.hat) return; const L = LY, c = a.hatC, f = side ? 1 : 0, R = (w, y, m = c) => L.row(cx - w, cx + w, y0 + y, m);
+function headgear(a, cx, y0, side, up, buf, opt = {}) {
+  if (!a.hat) return; let top = y0 - 2; if ([8, 9, 11, 13, 14, 15].includes(a.hat)) { for (let y = y0 - 12; y < y0; y++) { let n = 0; for (let x = -4; x <= 4; x++) if (buf.get(cx + x, y)) n++; if (n >= 6) { top = y; break; } } top = Math.min(y0 - 1, top); } const L = LY, c = a.hatC, f = side ? 1 : 0, R = (w, y, m = c) => L.row(cx - w, cx + w, y0 + y, m);
   switch (a.hat) {
-    case 1: R(5.6, 3); R(5.6, 4); if (up || side) { const x = side ? cx - 6 : cx; for (let i = 0; i < 5; i++) L.put(x - (side ? i * .7 : -1), y0 + 4 + i, c); } break;
+    case 1: R(5.6, 3); R(5.6, 4); if (!up) L.row(cx - 1, cx + 1, y0 + 3, shadeName(c)); if ((up || side) && !opt.cloth) { const x = side ? cx - 6 : cx; for (let i = 0; i < 5; i++) L.put(x - (side ? i * .7 : -1), y0 + 4 + i, c); } break;
     case 2: for (let i = -4; i < 3; i++) R(i < -2 ? 3 + i + 4 : 6, i); R(6.4, 3, shadeName(c)); R(6.4, 2, shadeName(c)); break;
     case 3: for (let i = -3; i < 3; i++) R(i < -1 ? 4 + i + 3 : 6, i); if (side) L.row(cx + 3, cx + 9, y0 + 3, shadeName(c)); else if (!up) { R(5, 3, shadeName(c)); R(4.5, 4, shadeName(c)); } break;
     case 4: for (let i = -4; i < 1; i++) R(3 + (i + 4) * .5, i, '#d9b96a'); R(5, 0, c); R(10, 1, '#d9b96a'); R(11, 2, '#d9b96a'); R(9.5, 3, '#c7a040'); break;
     case 5: for (let i = -11; i < 1; i++) L.row(cx - (i + 11) * .45 - (i < -7 ? 1.5 : 0) + (side ? -(i < -6 ? 2 : 0) : 0), cx + (i + 11) * .45 - (i < -7 ? 1.5 : 0) * 0, y0 + i, c); R(5, 0, '#c7a040'); R(9.5, 1); R(10.5, 2); break;
     case 6: { const h = a.jk ? a.jkC : c; for (let i = -2; i < 10; i++) { const w = i < 0 ? 4 + i + 2 : 6.6; if (up) R(w, i, h); else if (side) L.row(cx - w, cx + (i < 2 ? w - 1 : 0), y0 + i, h); else if (i < 1) R(w, i, h); else { L.row(cx - w, cx - w + 1, y0 + i, h); L.row(cx + w - 1, cx + w, y0 + i, h); } } break; }
     case 7: for (let i = -1; i < 7; i++) L.row(cx + (side ? -5 : 3), cx + (side ? 0 : 7) - (i > 4 ? 1 : 0), y0 + i, '#f1f1ee'); L.put(cx + (side ? -4 : 4), y0 + 2, '#b03a34'); L.put(cx + (side ? -1 : 6), y0 + 2, '#b03a34'); L.put(cx + (side ? -3 : 5), y0 + 5, '#17161d'); break;
-    case 8: R(5.6, 1, '#3a2c28'); if (!up) for (const x of side ? [3] : [-3, 3]) for (let j = 0; j < 3; j++) for (let i = -1; i <= 1; i++) L.put(cx + x + i, y0 + j, j === 1 && i === 0 ? '#e6f6ff' : c); break;
-    case 9: for (let i = -5; i <= 5; i++) L.put(cx + i, y0 - 2 + Math.abs(i) * .35, c); for (const x of side ? [-1] : [-6, 6]) for (let j = 3; j < 8; j++) { L.put(cx + x, y0 + j, c); L.put(cx + x + (x > 0 ? 1 : -1), y0 + j, c); } break;
-    case 10: { const x = cx + (side ? -1 : 5), y = y0 + 1; L.put(x, y, '#e8d44a', 3); for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) L.put(x + i, y + j, c, 3); break; }
-    case 11: R(5, 1); for (const s of side ? [2] : [-3, 3]) for (let i = 0; i < 4; i++) L.put(cx + s + (i > 2 ? Math.sign(s) : 0), y0 - i, '#d8cbb0'); break;
+    case 8: { const y = top + 1, w = 6; R(w, y - y0, '#3a2c28'); R(w, y - y0 + 1, '#241a18'); if (!up) for (const x of side ? [3] : [-3, 3]) { L.brush(cx + x, y, 4, c); L.put(cx + x, y, '#e6f6ff', 3); L.put(cx + x + 1, y, '#9ad4f0', 2); } break; }
+    case 9: { const w = side ? 4 : 6.4; for (let i = -w; i <= w; i += .5) L.put(cx + i, top - 1 + (Math.abs(i) / w) ** 3 * 4, c); for (const x of side ? [0] : [-6.6, 6.6]) { for (let j = top - y0 + 2; j < 4; j++) L.put(cx + x, y0 + j, c); L.brush(cx + x, y0 + 5, 4, shadeName(c)); L.brush(cx + x, y0 + 6, side ? 3 : 2, c); L.put(cx + x, y0 + 5, '#c9d2e4', 3); } break; }
+    case 10: { const x = cx + (side ? 0 : up ? -5 : 5), y = y0 + 1; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [2, 0], [0, 2]]) L.put(x + i, y + j, i + j > 1 ? shadeName(c) : c, 3); L.put(x, y, '#e8d44a', 3); L.put(x - 2, y + 2, '#5c7a3a'); L.put(x - 3, y + 2, '#5c7a3a'); break; }
+    case 11: { R(5.6, 1); R(5.6, 2, shadeName(c)); for (const s of side ? [2] : [-3.4, 3.4]) for (let i = 0; i < 6; i++) L.brush(cx + s + (i > 2 ? Math.sign(s) * (i - 2) * .6 : 0), top + 1 - i, i > 3 ? 1 : 2, i > 3 ? '#f1f1ee' : '#d8cbb0'); break; }
     case 12: for (let i = -1; i < 3; i++) R(i < 0 ? 4 : 5.8, i, (x, y) => (x + y * 3) % 5 ? c : '#f1f1ee'); break;
-    case 13: for (let i = 0; i < 16; i++) { const t = i / 16 * 6.28; L.put(cx + Math.cos(t) * 5, y0 - 6 + Math.sin(t) * 1.6, '#f0d890', 3); } break;
-    case 14: for (const s of side ? [-2, 2] : [-4, 4]) for (let i = 0; i < 4; i++) L.row(cx + s - (3 - i) / 2, cx + s + (3 - i) / 2, y0 + 0 - i, i < 2 && !up ? '#e79ab4' : a.hairC); break;
-    case 15: R(4.5, 0, '#e8d44a'); R(4.5, -1, '#e8d44a'); for (const x of [-4, -2, 0, 2, 4]) L.put(cx + x, y0 - 2, '#e8d44a', 3); L.put(cx, y0 - 1, c); break;
+    case 13: for (let i = 0; i < 26; i++) { const t = i / 26 * 6.283; L.put(cx + Math.cos(t) * 5.6, top - 4 + Math.sin(t) * 1.7, '#f0d890', Math.sin(t) > 0 ? 3 : 2); } break;
+    case 14: for (const s of side ? [-2.4, 2] : [-4, 4]) for (let i = 0; i < 6; i++) { const w = (5 - i) * .55; L.row(cx + s - w, cx + s + w, top + 2 - i, a.hairC); if (!up && i > 0 && i < 4) L.row(cx + s - w * .4, cx + s + w * .4, top + 2 - i, '#e79ab4'); } break;
+    case 15: { const y = top - y0 + 1; R(5, y, '#c7a040'); R(5, y - 1, '#e8d44a'); for (const x of side ? [-4, -1, 2, 4] : [-5, -2.5, 0, 2.5, 5]) { L.put(cx + x, y0 + y - 2, '#e8d44a', 3); if (x % 2 === 0) L.put(cx + x, y0 + y - 3, '#f0d890', 3); } L.put(cx + (side ? 2 : 0), y0 + y - 1, c, 3); break; }
   } L.flush(buf);
 }
 function facewear(a, cx, y0, side, buf) {
@@ -345,13 +354,15 @@ function facewear(a, cx, y0, side, buf) {
     case 11: for (let j = 2; j < 11; j++) for (let x = -5; x <= 5; x++) if (!(j > 4 && j < 8 && (side ? x > 1 : Math.abs(x) > 1 && Math.abs(x) < 5))) S(x, j, c[(j + (x >> 1)) % 3 === 0 ? 1 : 2]); break;
   }
 }
-function drawBack(a, pr, ch, pel, T, sw, frame, p, side, up, buf) {
+function drawBack(a, pr, ch, pel, T, sw, ph, p, side, up, buf) {
   const L = LY, c = a.bkC, k = a.bk; const back = pr(add(ch, [-2.5, 0, 0]));
-  if (k === 1 || k === 2 || k === 8) { const n = k === 2 ? 8 : T + 7, drag = p.lean > 1.5 ? .7 : .12; for (let v = 0; v < n; v++) { const t = v / n, w = (side ? 2 : sw) + t * (k === 2 ? 1.5 : 2.5), x = back[0] - (side ? v * drag + 1 : 0) + Math.sin(v * .5 + frame) * t; for (let i = -Math.round(w); i <= Math.round(w); i++) { if (k === 8 && v > n - 5 && rnd2(i, v, 5) > .5) continue; L.put(x + i, back[1] + v, i % 3 === 0 && v > 3 ? shadeName(c) : c); } } }
-  else if (k === 3) { for (let v = 1; v < 9; v++) L.row(back[0] - (side ? 4 : 3.6), back[0] + (side ? 0 : 3.6), back[1] + v, v === 4 ? shadeName(c) : c); }
-  else if (k === 4 || k === 5) { for (let i = -9; i <= 9; i++) L.brush(back[0] + (side ? -1 - i * .15 : i * .75), back[1] + 4 + i * (side ? 1 : -.75), k === 5 ? 4 : 3, k === 4 ? (i % 3 ? '#d8cbb0' : '#f1f1ee') : Math.abs(i) > 7 ? '#6b4a35' : c); }
-  else if (k === 6) { for (const s of side ? [-1] : [-1, 1]) for (let i = 0; i < 9; i++) { const f = Math.sin(frame * 1.5) * 1.5; L.row(back[0] + s * (3 + i * .9), back[0] + s * (6 + i), back[1] - 3 + i * .9 - f * (i / 9), i % 3 ? '#f4f0e6' : c); } }
-  else if (k === 7) { for (let v = 0; v < 9; v++) L.brush(back[0] + (side ? -2 : 3) - v * (side ? .1 : .5), back[1] + v - 1, 3, c); for (let i = 0; i < 3; i++) L.put(back[0] + (side ? -3 : 3) + i, back[1] - 3, '#f1f1ee'); }
+  if (k === 1 || k === 2 || k === 8) { const n = k === 2 ? 8 : T + 7, drag = p.lean > 1.5 ? .7 : .12; for (let v = 0; v < n; v++) { const t = v / n, w = (side ? 2 : sw) + t * (k === 2 ? 1.5 : 2.5), x = back[0] - (side ? v * drag + 1 : 0) + Math.sin(v * .5 + ph) * t; for (let i = -Math.round(w); i <= Math.round(w); i++) { if (k === 8 && v > n - 5 && rnd2(i, v, 5) > .5) continue; L.put(x + i, back[1] + v, i % 3 === 0 && v > 3 ? shadeName(c) : c); } } }
+  else if (k === 3) { // backpack: a real volume from the side, straps from the front
+    const x = back[0] - (side ? 3.4 : 0), w = side ? 2.6 : 4; for (let v = 0; v < 10; v++) L.row(x - w + (v === 0 || v === 9 ? 1 : 0), x + w - (v === 0 || v === 9 ? 1 : 0), back[1] + v, v === 4 ? shadeName(c) : c); L.row(x - w + 1, x + w - 1, back[1] + 6, shadeName(c)); if (!side) L.row(x - 1, x + 1, back[1] - 1, shadeName(c)); }
+  else if (k === 4 || k === 5) { // slung across the back; the end shows over the shoulder from the front
+    for (let i = -10; i <= 10; i++) L.brush(back[0] + (side ? -2.6 - i * .32 : i * .75), back[1] + 4 + i * (side ? .85 : -.78), k === 5 ? 4 : 3, k === 4 ? (i % 3 ? '#d8cbb0' : '#f1f1ee') : Math.abs(i) > 7 ? '#6b4a35' : i === 0 ? shadeName(c) : c); }
+  else if (k === 6) { const beat = Math.sin(ph * .75) * 2; for (const s of side ? [-1] : [-1, 1]) for (let i = 0; i < 11; i++) { const x0 = back[0] + s * (side ? 1 + i * .8 : 3 + i * .9), wd = 4.4 - i * .22, y = back[1] - 5 + i * 1.05 - beat * (1 - i / 14); L.row(Math.min(x0, x0 + s * wd), Math.max(x0, x0 + s * wd), y, i % 3 === 2 ? shadeName(c) : i % 3 ? '#f4f0e6' : c); } }
+  else if (k === 7) { const x = back[0] + (side ? -2.6 : 3.4); for (let v = 0; v < 11; v++) L.brush(x - v * (side ? -.12 : .55), back[1] + v - 2, 3, v === 2 || v === 8 ? shadeName(c) : c); for (let i = 0; i < 3; i++) { L.put(x + i - .5, back[1] - 4 - (i & 1), '#f1f1ee'); L.put(x + i - .5, back[1] - 3, '#6b4a35'); } }
   L.flush(buf);
 }
 /** Weapons are defined by silhouette in content; this maps shape -> drawing. */
@@ -378,12 +389,14 @@ const sprites = new Map(); let hits = 0;
 const keyOf = new WeakMap();
 export function appKey(a) { let k = keyOf.get(a); if (!k) { k = JSON.stringify(a); keyOf.set(a, k); } return k; }
 /** Cached canvas for a frame. dir: 0 down 1 up 2 left 3 right. */
+/** Does anything on this outfit move with the air? Decides whether wind needs its own frames. */
+const swy = new WeakMap(); function swayable(a) { let v = swy.get(a); if (v === undefined) swy.set(a, v = (JACKETS[a.jk]?.len || 0) > 3 || !!PANTS[a.pt]?.skirt || a.nk === 6 || !a.curse && locks(a).some(o => o.g !== 'f' && typeof o.l[0] === 'number' && o.l[2] > 6)); return v; }
 export function spriteFor(a, anim, frame, dir, opt = {}) {
-  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.limp ? opt.limp.join('') : '') + (opt.weapon ? opt.weapon.id : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.drag | 0);
+  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.limp ? opt.limp.join('') : '') + (opt.weapon ? opt.weapon.id : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.drag | 0) + (opt.cloth ? 'c' : '') + (opt.sway && swayable(a) ? 'w' + opt.sway : '') + (opt.from ? '<' + opt.from[0] + opt.from[1] : '');
   let c = sprites.get(k); if (c) return c;
   if (sprites.size > 6000) { let n = 2000; for (const q of sprites.keys()) { sprites.delete(q); if (!--n) break; } }
   const b = drawCharacter(a, anim, frame, d, opt);
   if (flip) { for (let y = 0; y < FH; y++) for (let x = 0; x < FW / 2; x++) { const i = y * FW + x, j = y * FW + FW - 1 - x, t = b.d[i]; b.d[i] = b.d[j]; b.d[j] = t; } }
-  c = b.canvas(); sprites.set(k, c); return c;
+  c = b.canvas(); const j = b.j || [CX, 40, CX, 34]; c.j = flip ? [FW - 1 - j[0], j[1], FW - 1 - j[2], j[3]] : j; sprites.set(k, c); return c;
 }
 export { animFrame };

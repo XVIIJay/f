@@ -1,0 +1,8 @@
+node_modules
+dist
+data
+.releases
+.git
+licensed
+pack.local.json
+undiscord-master
