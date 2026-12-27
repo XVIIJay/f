@@ -1,6 +1,8 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.7.2', name: 'Forwarding Address', date: '27 December 2026', lead: 'A small one, so nobody loses a character on moving day.',
+    New: ['"I have a key" on the entry screen signs you in with a key copied from another device or address.'] },
   { v: '0.7.1', name: 'Bedside Manner', date: '27 December 2026', lead: 'Hurt is hurt until a second pair of hands says otherwise.',
     New: ['Every starting ground has someone who can treat you, spirits included. Speak to them and choose "Ask for treatment".', 'A pink marker leads to the nearest healer while you are carrying an injury.', 'Allies who have learned to heal others can now set bones as well.'],
     Changed: ['Injuries of any size no longer fade with rest. Light bruising still does.', 'Splints, surgery kits and self-healing brace a break so you can keep going, but leave it injured.', 'Being knocked out no longer clears what put you there.'] },
