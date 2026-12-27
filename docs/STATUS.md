@@ -1,0 +1,29 @@
+# Status
+
+## Working
+
+- Continuous overworld with cities, campuses, forests, mountains, coast, contested land, interiors, dungeons and a multi-floor station
+- Character creator for people and spirits, outfits, presets, randomiser
+- Three paths with separate stories, ranks and promotion or evolution
+- Real-time combat: chains with branching finishers, directional heavies, perfect guard, perfect dodge, counters, flash strikes, reinforcement
+- Eight weapon movesets; regional injuries, limb loss, prosthetics, regrowth
+- Techniques with their own skills and domains, domain clashes, simplified domains, amplification, reversal, vows, birth traits
+- Skill tree of 90 shared nodes plus one branch per technique, capped at 78 points
+- Scheduled NPCs with trust, gifts, instruction, sparring and companionship
+- Branching quests, work boards, incidents, raids, nests, arena waves, rhythm training, gathering, crafting, shops
+- Shared-world server with accounts, parties, duels, contested PvP, trading and organisations
+
+## Thin
+
+- **Balance.** Checked with simulated fights at several levels, not with real players. Group and endgame tuning needs playtesting.
+- **Endgame.** Raids, arena, territories and rank exams exist; there is no seasonal or guild-war structure on top.
+- **Organisations.** Membership, bank and influence only. No ranks or shared halls.
+- **Animation.** Two to six drawn poses per action, four facings. More in-between poses would smooth heavy attacks.
+- **Music.** Generative and mood-based, not composed.
+
+## Not built
+
+- Account recovery, moderation and reporting tools, chat filtering
+- Horizontal scaling: one process holds one world
+- Client prediction for attacks. Movement is predicted; attacks wait for the server, which will be felt on slow connections
+- Localisation

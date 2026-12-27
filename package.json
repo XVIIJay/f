@@ -1,0 +1,15 @@
+{
+  "name": "cursebound-online",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "2D pixel-art supernatural MMORPG engine with swappable content packs",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test tests/",
+    "build": "node tools/build.js",
+    "check:release": "node tools/build.js --pack original --release"
+  },
+  "dependencies": { "ws": "^8.18.0" },
+  "engines": { "node": ">=20" }
+}
