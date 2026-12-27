@@ -13,12 +13,15 @@
 - Branching quests, work boards, incidents, raids, nests, arena waves, rhythm training, gathering, crafting, shops
 - Permanent death with a downed state, blood loss, and limb loss that cripples until treated
 - Relics and vessels: sealed players live inside their host, sleep when offline, take over by consent or by force, and die with them
+- Flash steps, speed blitzes, grabs, throws, barrages, charged heavies, impaling, bleeding faces and disarming, all scaled by relative strength and speed
+- Latent potential: birth ceilings, aptitudes and breakthroughs, separate from technique
+- Second life for vessels: possession or a berserk body in place of a wipe, and a server-judged struggle to take it back
 - Finishers for every weapon type and technique; protected starting grounds for each path
 - Shared-world server with accounts, parties, duels, contested PvP, trading and organisations
 
 ## Thin
 
-- **Balance.** Checked with a bot (`tools/playtest.js`) across level brackets, every boss, and every story fight at its intended level. Player-versus-player and full groups have not been measured. Above level 30 the open world is the deadliest part of the game.
+- **Balance.** Checked with a bot (`tools/playtest.js`) across level brackets, every boss, and every story fight at its intended level. Player-versus-player, blitz chains between players, and full groups have not been measured. The late solo boss on the rogue path is the hardest story fight: the bot wins about half. Above level 30 the open world is the deadliest part of the game.
 - **Endgame.** Raids, arena, territories and rank exams exist; there is no seasonal or guild-war structure on top.
 - **Organisations.** Membership, bank and influence only. No ranks or shared halls.
 - **Animation.** Two to six drawn poses per action, four facings. More in-between poses would smooth heavy attacks.

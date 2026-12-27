@@ -1,5 +1,5 @@
 // Setting-agnostic game rules. Anything with a proper noun belongs in a content pack.
-import { clamp } from './util.js';
+import { clamp } from './util.js'; import { ceilLvl, soft, shown } from './potential.js';
 export const TICK = 30, LEVEL_CAP = 60;
 export const ATTRS = ['might', 'vigor', 'agility', 'control', 'output', 'reserve'];
 export const PATHS = ['guardian', 'rogue', 'spirit']; // pack supplies display names
@@ -8,7 +8,7 @@ export const xpFor = l => Math.round(60 * l ** 1.55 + 40);
 
 // ---- statuses: tick every 15 frames where `dot` is set (fraction of max hp per second)
 export const STATUS = {
-  hemorrhage: { dot: .011, name: 'Heavy bleeding', bad: 1, stRegen: .5 },  bleed: { dot: .013, name: 'Bleeding', bad: 1 }, poison: { dot: .010, name: 'Poisoned', bad: 1, regen: 0 }, burn: { dot: .02, name: 'Burning', bad: 1 }, paralyze: { name: 'Paralyzed', bad: 1, root: 1 },
+  pierced: { dot: .02, name: 'Run through', bad: 1, stRegen: .4 }, facebleed: { name: 'Bloodied face', bad: 1 }, hemorrhage: { dot: .011, name: 'Heavy bleeding', bad: 1, stRegen: .5 },  bleed: { dot: .013, name: 'Bleeding', bad: 1 }, poison: { dot: .010, name: 'Poisoned', bad: 1, regen: 0 }, burn: { dot: .02, name: 'Burning', bad: 1 }, paralyze: { name: 'Paralyzed', bad: 1, root: 1 },
   stun: { name: 'Stunned', bad: 1, lock: 1 }, slow: { name: 'Slowed', bad: 1, speed: .55 }, frozen: { name: 'Frozen', bad: 1, lock: 1 }, silence: { name: 'Technique sealed', bad: 1, seal: 1 }, burnout: { name: 'Technique burnout', bad: 1, seal: 1 }, exhaust: { name: 'Exhausted', bad: 1, speed: .8, stRegen: .4 },
   weak: { name: 'Weakened', bad: 1, dmg: .75 }, expose: { name: 'Exposed', bad: 1, taken: 1.25 }, mark: { name: 'Marked', bad: 1 }, fear: { name: 'Overawed', bad: 1, dmg: .85, speed: .85 }, throat: { name: 'Torn throat', bad: 1 },
   haste: { name: 'Hastened', speed: 1.3 }, might: { name: 'Empowered', dmg: 1.25 }, ward: { name: 'Warded', taken: .7 }, regen: { name: 'Regenerating', hot: .02 }, zone: { name: 'In the zone', dmg: 1.15, ceRegen: 2 }, armor: { name: 'Unflinching', poise: 1, taken: .85 }, veil: { name: 'Concealed', hidden: 1 }, reflect: { name: 'Counter stance' }, untouch: { name: 'Untouchable' }, jackpot: { name: 'Overflowing', ceRegen: 8, dmg: 1.1 },
@@ -72,10 +72,10 @@ export function gather(ch, items) {
   return { M, U };
 }
 export function derive(ch, items) {
-  const { M, U } = gather(ch, items), a = ch.attr, l = ch.lvl, g = k => 1 + (M[k] || 0), noCe = TRAITS[ch.trait]?.noCe;
-  return { M, U, hp: Math.round((110 + a.vigor * 11 + l * 9) * g('hp')), ce: noCe ? 0 : Math.round((60 + a.reserve * 7 + l * 4) * g('ce')), st: Math.round((90 + a.agility * 1.6) * g('st')), phys: (5 + a.might * .95 + l * .55) * g('physDmg'), tech: (5 + a.output * 1.0 + l * .55) * g('techDmg'), def: (a.vigor * .8 + l * .9) * g('def'), speed: (76 + a.agility * .32) * g('speed'), cost: clamp((1 - (M.cost || 0)) * (1 - a.control * .003), .15, 2), ceRegen: (1.6 + a.control * .05) * g('ceRegen'), stRegen: 26 * g('stRegen'), refine: a.control * .6 + a.output * .3 + (M.refine || 0) };
+  const { M, U } = gather(ch, items), P = ch.pot, top = ceilLvl(P), l = soft(ch.lvl, top), ac = 16 + top * .95, a = {}, A = k => shown(P, k, ch.lvl); for (const k in ch.attr) a[k] = soft(ch.attr[k], ac, .4); const g = k => 1 + (M[k] || 0), noCe = TRAITS[ch.trait]?.noCe;
+  return { M, U, hp: Math.round((110 + a.vigor * 11 + l * 9) * g('hp') * A('tou')), ce: noCe ? 0 : Math.round((60 + a.reserve * 7 + l * 4) * g('ce') * A('res')), st: Math.round((90 + a.agility * 1.6) * g('st')), phys: (5 + a.might * .95 + l * .55) * g('physDmg') * A('str'), tech: (5 + a.output * 1.0 + l * .55) * g('techDmg') * A('out'), def: (a.vigor * .8 + l * .9) * g('def'), speed: (76 + a.agility * .32) * g('speed') * (1 + (A('spd') - 1) * .55), cost: clamp((1 - (M.cost || 0)) * (1 - a.control * .003) / (1 + (A('ctl') - 1) * .8), .15, 2), ceRegen: (1.6 + a.control * .05) * g('ceRegen'), stRegen: 26 * g('stRegen'), refine: a.control * .6 + a.output * .3 + (M.refine || 0) };
 }
 export const RANKS = { guardian: 7, rogue: 7, spirit: 6 };
 /** Power tier drives the soft wall between ordinary fighters and overwhelming ones. */
-export const tierOf = ch => clamp(1 + (ch.rank || 0) * .72 + (ch.lvl - 1) / 22, 1, 7.5);
+export const tierOf = ch => clamp(1 + (ch.rank || 0) * .72 + (soft(ch.lvl, ceilLvl(ch.pot)) - 1) / 22, 1, 7.5);
 export function tierFactor(att, def) { const d = def - att; return d <= .8 ? 1 : Math.max(.02, .5 ** ((d - .8) * 1.25)); }

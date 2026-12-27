@@ -26,13 +26,23 @@ node tools/playtest.js life    # bot plays each level bracket; also: boss, story
 | Move, sprint | WASD, Shift |
 | Light, heavy | Left and right mouse, or J and K |
 | Dodge, guard | Space, F |
+| Flash step, then attack for a speed blitz | Q |
+| Grab, then beat, slam or throw | C, then light, heavy or C |
+| Barrage | Hold X |
+| Run through | Z |
+| Charge a heavy | Hold the heavy button |
+| Swap with your passenger | H |
 | Techniques, domain | 1 to 6, G |
 | Reinforce, heal, circle, shroud | R, T, V, B |
 | Interact, finish a weakened enemy, revive | E |
 | Vessel and relics | Tab |
-| Quick items | Z, X, Q |
+| Quick items | 7, 8, 9 |
 
 Touch controls appear on phones and tablets. Gamepads work. `F1` in game explains the combat system.
+
+## Potential
+
+Everyone is born with a ceiling, from the bottom ranks to the very top, and six aptitudes: strength, speed, output, reserves, control and toughness. Technique has no say in it. Near the ceiling, flash strikes, stronger opponents and near-deaths count toward a breakthrough, which raises it. That can happen twice.
 
 ## Death
 
