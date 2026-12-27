@@ -1,0 +1,14 @@
+{
+  "name": "saltgrave",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Saltgrave: an original 2D pixel-art multiplayer action RPG",
+  "scripts": {
+    "start": "node server/index.js",
+    "build": "node scripts/build.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": { "ws": "^8.18.0" },
+  "devDependencies": { "esbuild": "^0.24.0", "@fontsource/jersey-10": "^5.0.0" }
+}

@@ -1,0 +1,18 @@
+// Fairness check: a scripted fighter with human-like reaction limits takes on every boss at its intended level.
+import { mkWorld, hero, input, D, TICK } from '../test/helpers.js';
+const SPOT = { verger: [101, 24], marrow: [90, 112], thorne: [30, 104], matriarch: [131, 77], ninth: [139, 104] }, N = +process.argv[2] || 20, ONLY = process.argv[3];
+const BUILD = { warden: ['wardenblade', 'scalecoat'], wrecker: ['saltknife', 'scalecoat'], tideling: ['eelspear', 'scalecoat'] };
+function fight(type, path, lv, seed, skill) {
+  const w = mkWorld(seed); for (const e of w.ents.values()) if (e.kind === 'e' && e.type !== type) w.ents.delete(e.id); w.respawns = [];
+  const p = hero(w, { answers: [seed % 3, seed % 2] }, s => { s.path = path; s.level = lv; const pt = lv * 3; for (const [k, f] of [['might', .32], ['durability', .32], ['stamina', .2], ['output', .16]]) s.stats[k] += pt * f | 0; Object.assign(s.nodes, { f1: 1, f2: 1, b1: 1, b2: 1, g1: 1, m1: 1 }); if (lv > 8) Object.assign(s.nodes, { b3: 1, b4: 1, g2: 1, g3: 1, c1: 1, r1: 1, r2: 1 }); if (path === 'tideling') Object.assign(s.nodes, { t1: 1, t2: 1 }); s.inv = { broth: 6, bandage: 5 }; const [a, b] = lv > 8 ? BUILD[path] : ['cutlass', 'oilskin']; s.eq.weapon = a; s.eq.coat = b; s.inv[a] = s.inv[b] = 1; }); p.x = SPOT[type][0] * 16 + 8; p.y = SPOT[type][1] * 16 + 8;
+  const r = w.rand; let t = 0, seen = null, plan = null, until = 0, side = 1; if (p.d.reinf) p.reinf = true;
+  for (; t < 300; t += TICK) {
+    const e = [...w.ents.values()].find(e => e.type === type); if (!e) return { win: 1, t, hp: p.hp / p.d.maxhp }; if (p.dead) return { win: 0, t, left: e.hp / e.maxhp };
+    const a = Math.atan2(e.y - p.y, e.x - p.x), d = Math.hypot(e.x - p.x, e.y - p.y), k = e.act; if (k && k !== seen) { seen = k; plan = r() < skill ? (['arc', 'dash'].includes(k.A.sh) && r() < .7 ? 'block' : 'dodge') : null; until = k.w - .06 - r() * .12; } if (!k) { seen = plan = null; }
+    let b = 0, mx = 0, my = 0; const threat = k && plan; if (threat && plan === 'block' && k.t > until - .1 && k.t < k.w + k.A.a + .05) b |= 1; if (threat && plan === 'dodge' && k.t > until) { w.handle(p.id, { t: 'act', a: 'dodge', aim: a, dir: a + Math.PI + side * .9 }); plan = null; side = -side; }
+    if (d > (p.weapon === 'spear' ? 40 : 28)) { mx = Math.cos(a); my = Math.sin(a); if (d > 80) b |= 2; } if (p.hp < p.d.maxhp * .5 && !k) w.handle(p.id, { t: 'use', k: p.prof.inv.broth ? 'broth' : 'bandage' }); if (p.status.bleed?.n > 2) w.handle(p.id, { t: 'use', k: 'bandage' });
+    input(w, p, { mx, my, a, b }); if (!b && d < 46 && !threat && p.st > p.d.maxst * .25 && Math.random() < .35) w.handle(p.id, { t: 'act', a: r() < .22 ? 'heavy' : 'light', aim: a }); if (d < 120 && r() < .02) w.handle(p.id, { t: 'act', a: 'abil', i: 0, aim: a, x: e.x, y: e.y }); w.step(TICK); w.endTick();
+  } return { win: 0, t, left: 1, timeout: 1 };
+}
+const rows = []; for (const [type, path, lv] of [['verger', 'warden', 8], ['verger', 'tideling', 8], ['marrow', 'warden', 13], ['thorne', 'wrecker', 13], ['thorne', 'tideling', 13], ['matriarch', 'warden', 16], ['ninth', 'warden', 19], ['ninth', 'wrecker', 19], ['ninth', 'tideling', 19]].filter(x => !ONLY || x[0] === ONLY)) for (const [n, sk] of [['good', .9], ['average', .6], ['careless', .15]]) { const f = Array.from({ length: N }, (_, i) => fight(type, path, lv, i + 1, sk)), W = f.filter(x => x.win), avg = (l, k) => l.length ? l.reduce((a, x) => a + (x[k] || 0), 0) / l.length : 0; rows.push({ boss: type, path, level: lv, play: n, wins: `${Math.round(W.length / N * 100)}%`, seconds: Math.round(avg(W, 't')), bossLeft: Math.round(avg(f.filter(x => !x.win), 'left') * 100) + '%', timeouts: f.filter(x => x.timeout).length }); }
+console.table(rows);
