@@ -3,7 +3,7 @@
 import { Buf, ramp, col } from './pixel.js';
 import { ANIMS, animFrame } from './anim.js';
 import { locks, CAPS } from './hair.js';
-import { TOPS, JACKETS, PANTS, SHOES, GLOVES, BELTS, FORMS, EYES } from '../engine/appearance.js';
+import { MARKSETS, TOPS, JACKETS, PANTS, SHOES, GLOVES, BELTS, FORMS, EYES } from '../engine/appearance.js';
 import { rnd2 } from '../engine/util.js';
 export const FW = 72, FH = 72, CX = 36, GY = 60;
 const D = Math.PI / 180;
@@ -57,6 +57,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   const pat = (x, y, m) => a.curse && m === sk && a.pat ? patternAt(a, x, y, m) : m;
 
   // --- arms
+  const VM = a.vm ? MARKSETS[a.vm] : null, VMA = VM ? armBands(a.vm) : [];
   const outer = a.jk ? jk : top.sleeve !== undefined ? top : null, sleeveC = a.jk ? a.jkC : a.topC, sl = a.jk ? jk.sleeve : (top.sleeve || 0), innerSl = a.jk && sl < .5 && top.sleeve > sl ? top.sleeve : 0;
   const armW = Math.max(2, Math.round(2.6 + bulk * .4)), sW = armW + (jk.wide ? 1 : 0);
   const arm = (s, rest, isL, lostK, extra) => {
@@ -72,6 +73,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
         if (t < sl && !extra) return (jk.stripeSleeve && t > .1 && t < .9 && !((t * 12 | 0) % 6)) ? a.jkC2 : t > sl - .08 && (jk.hem || top.hem) ? (a.jk ? a.jkC2 : a.topC2) : sleeveC;
         if (g && t > gl.l && !(gl.open && t > .93)) return gl.wrap && Math.floor(t * 20) % 3 === 0 ? '#d8cbb0' : gl.wrap ? '#f1f1ee' : a.glC;
         if (innerSl && t < innerSl) return a.topC;
+        if (VM && VMA.some(([p, q]) => t >= p && t < q)) return a.vmC;
         if (a.bmark) { const k = a.bmark; if ((k === 1 && (t > .6 && t < .7 || t > .8 && t < .86)) || (k === 2 && ((t * 17 | 0) % 2)) || (k === 4 && ((t * 11 | 0) % 3 === 0)) || (k === 7 && ((t * 8 | 0) % 2))) return a.markC; if (k === 5) return (t * 16 | 0) % 4 ? '#f1f1ee' : '#d8cbb0'; if (k === 6 && (t * 13 | 0) % 5 === 0) return '#c98d8c'; }
         return a.curse && a.pat && rnd2(t * 10 | 0, isL ? 1 : 0, a.pat) > .6 ? a.patC : sk;
       });
@@ -155,7 +157,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
       }
       // belt
       if (a.bl) { const w = bl.w || 1, y = Math.round(c1[1] - 2); for (let j = 0; j < w; j++) for (let x = Math.round(c1[0] - hwB - .3); x <= Math.round(c1[0] + hwB + .3); x++) LY.put(x, y - j, bl.rope && (x + j) % 2 ? '#d8cbb0' : a.blC, 2); if (bl.buckle && !up) LY.put(c1[0] + (side ? 2 : 0), y, '#e8d44a', 3); if (bl.pouch) LY.brush(c1[0] - 3, y, 2, a.blC); if (bl.tail && !up) for (let j = 0; j < 4; j++) LY.put(c1[0] + 1.5 + (j > 2 ? .6 : 0), y + j, a.blC, 2); }
-      LY.flush(buf);
+      LY.flush(buf); if (VM && !up && VM.c) chestMark(VM.c, c0, c1, side, a, buf);
       if (F.hulk || (a.top === 0 && !a.jk && bulk > 0 && !up)) { /* pecs */ const y = c0[1] + 3; for (let x = -2; x <= 2; x++) if (x) buf.set(c0[0] + x, y, ramp(sk)[1]); }
     }
     if (a.curse && a.cmo === 6 && !up) { const q = pr([(ch[0] + pel[0]) / 2, 0, (ch[2] + pel[2]) / 2]); for (let x = -3; x <= 3; x++) { buf.set(q[0] + x + (side ? 1 : 0), q[1], col('#5c1f2c')); if (x % 2) buf.set(q[0] + x + (side ? 1 : 0), q[1] - 1, col('#f1f1ee')); } }
@@ -224,7 +226,7 @@ function drawHead(a, c, side, up, buf, opt, frame) {
     if (!side) { for (const s of [-1, 1]) { const x = cx + s * Math.round(rows[5] + .4); L.put(x, y0 + 5, sk, s > 0 ? 1 : 2); L.put(x, y0 + 6, sk, 1); L.flush(buf, false, false); if (a.er) earring(a, buf, x, y0 + 7); } }
     else { buf.set(cx - 1, y0 + 5, ramp(sk)[1]); buf.set(cx - 1, y0 + 6, ramp(sk)[1]); buf.set(cx, y0 + 5, ramp(sk)[1]); if (a.er) earring(a, buf, cx - 1, y0 + 7); }
   }
-  if (!up) drawFace(a, cx, y0, side, buf, ex, ch, opt);
+  if (!up) { drawFace(a, cx, y0, side, buf, ex, ch, opt); if (a.vm) vesselFace(a, cx, y0, side, buf); }
   // cap + front hair
   const cap = CAPS[a.hb];
   if (showHair && cap !== 'none') {
@@ -247,6 +249,9 @@ function earring(a, buf, x, y) { const g = col('#e8d44a'); if (a.er === 1) buf.s
 function drawFace(a, cx, y0, side, buf, ex, ch, opt) {
   const sk = ramp(a.skin), S = (x, y, c) => buf.set(x, y, c), ink = col('#1b1620'), W = col('#f4f4fb'), W2 = col('#c9cee0'), c1 = ramp(a.eyeC), c2 = a.eyeC2 ? ramp(a.eyeC2) : c1;
   const hollow = ch === 6; const ce = a.curse ? a.ce : 0;
+  if (a.six) { // Six Eyes: lit from inside, pale lashes, a hard white catchlight
+    const ice = ['#1a6ad8', '#3fb4ff', '#8fe6ff', '#e6fbff'].map(col), L = side ? [[2, 0]] : [[-4, 0], [2, 0]]; for (const [ox] of L) { for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { if (j === 0 && i === (ox < 0 ? 0 : 2)) continue; S(cx + ox + i, y0 + 5 + j, j === 0 ? col('#c8dcf0') : i === 1 ? ice[j === 1 ? 3 : 2] : ice[j === 1 ? 1 : 0]); } S(cx + ox + 1, y0 + 8, ice[1]); }
+    if (!side && a.mouth !== undefined) { S(cx, y0 + 8, sk[1]); S(cx - 1, y0 + 9, sk[0]); S(cx, y0 + 9, sk[0]); S(cx + 1, y0 + 9, a.mouth === 1 || a.mouth === 7 || a.mouth === 5 ? sk[0] : sk[1]); } if (a.mark || a.mark2) for (const m of new Set([a.mark, a.mark2])) if (m) mark(m, a, cx, y0, side, S); return; }
   if (a.mark || a.mark2) for (const m of new Set([a.mark, a.mark2])) if (m) mark(m, a, cx, y0, side, S);
   if (!hollow && ce !== 8 && !(ch === 1 || ch === 3 || ch === 7 || ch === 8)) {
     if (ce === 0 || ce === 3 || ce === 6) {
@@ -271,6 +276,12 @@ function drawFace(a, cx, y0, side, buf, ex, ch, opt) {
     else switch (m) { case 0: S(cx, my, dk); S(cx - 1, my, dk); S(cx + 1, my, sk[1]); break; case 1: S(cx - 2, my - 1 + 1, sk[1]); S(cx - 1, my, mc); S(cx, my, mc); S(cx + 1, my, mc); S(cx + 2, my - 1, sk[1]); break; case 2: S(cx - 1, my + 0, dk); S(cx, my - 0, dk); S(cx + 1, my, dk); S(cx - 2, my + 1, sk[0]); S(cx + 2, my + 1, sk[0]); break; case 3: S(cx - 1, my, mc); S(cx, my, mc); S(cx + 1, my, mc); S(cx, my + 1, mc); break; case 4: S(cx - 1, my, dk); S(cx, my, dk); S(cx + 1, my, W); break; case 5: for (let x = -2; x <= 2; x++) S(cx + x, my, W); S(cx - 3, my - 1, dk); S(cx + 3, my - 1, dk); break; case 6: S(cx, my, dk); break; case 7: S(cx - 1, my, dk); S(cx, my, dk); S(cx + 1, my, dk); S(cx + 2, my - 1, dk); }
   }
 }
+const bandCache = {}; function armBands(i) { return bandCache[i] ||= MARKSETS[i].a.split(' ').filter(Boolean).map(s => s.split('-').map(v => +('0.' + v))); }
+function vesselFace(a, cx, y0, side, buf) {
+  const M = MARKSETS[a.vm], c = ramp(a.vmC)[2]; for (const s of M.f.split(' ')) { if (!s) continue; const x = +s[0], y = parseInt(s[1], 16); if (side) { const X = 5 - Math.abs(3 - x) * .9; if (x > 0) buf.set(cx + Math.round(x > 3 ? 3 - (x - 3) * 1.4 : X - 1), y0 + y, c); else buf.set(cx + 4, y0 + y, c); } else { buf.set(cx + x, y0 + y, c); if (x) buf.set(cx - x, y0 + y, c); } }
+  if (M.e && a.vfull) for (const x of side ? [3] : [-3, 3]) { buf.set(cx + x, y0 + 8, col('#f4f4fb')); buf.set(cx + x + (x > 0 ? -1 : 1), y0 + 8, ramp(a.eyeC)[2]); }
+}
+function chestMark(k, c0, c1, side, a, buf) { if (a.jk || a.top) { if (k === 1 || k === 4) { buf.set(c0[0], c0[1], ramp(a.vmC)[2]); } return; } const c = ramp(a.vmC)[2], S = (x, y) => buf.set(c0[0] + x + (side ? 1 : 0), c0[1] + y, c); const P = { 1: () => { for (let i = 0; i < 4; i++) { S(i - 3, 1 + i); S(3 - i, 1 + i); } }, 2: () => { for (let i = -2; i <= 2; i++) { S(i, 4 + i); S(-i, 4 + i); } }, 3: () => { for (const [x, y] of [[-2, 3], [-1, 2], [0, 2], [1, 2], [2, 3], [1, 4], [0, 4], [-1, 4]]) S(x, y); }, 4: () => { for (let y = 1; y < 8; y++) S(0, y); S(-1, 3); S(1, 3); }, 5: () => { for (const y of [2, 4, 6]) { S(-3, y); S(-2, y); S(2, y); S(3, y); } } }; P[k]?.(); }
 function mark(m, a, cx, y0, side, S) {
   const c = ramp(a.markC), sc = ramp('#c9807a'), f = side ? 2 : 0;
   const L = { 1: () => { for (let j = 3; j < 10; j++) S(cx + (side ? 3 : 3), y0 + j, sc[1]); }, 2: () => { for (let i = -2; i <= 2; i++) { S(cx + i + f, y0 + 6 + i, sc[1]); S(cx - i + f, y0 + 6 + i, sc[1]); } }, 3: () => { for (let i = 0; i < 3; i++) S(cx - 4 + i + f * 2, y0 + 8 + (i >> 1), sc[1]); }, 4: () => { for (let i = -2; i <= 2; i++) S(cx + i + f, y0 + 7, sc[1]); }, 5: () => { S(cx + 2, y0 + 8, sc[1]); S(cx + 2, y0 + 9, sc[1]); S(cx + 2, y0 + 10, sc[1]); }, 6: () => { for (let j = 1; j < 11; j++) { S(cx - 2 + f + (j >> 2), y0 + j, c[1]); if (j & 1) S(cx - 1 + f + (j >> 2), y0 + j, c[1]); } }, 7: () => { for (const x of [-4, -2, 2, 4]) S(cx + x, y0 + 8, ramp(a.skin)[1]); }, 8: () => S(cx + 3, y0 + 9, c[0]), 9: () => { for (const [x, y] of [[-4, 6], [-3, 6], [-4, 7], [-5, 6], [-4, 5]]) S(cx + x + f * 3, y0 + y, ramp(a.skin)[1]); }, 10: () => { for (const s of side ? [1] : [-1, 1]) { S(cx + s * 4, y0 + 8, c[2]); S(cx + s * 3, y0 + 9, c[2]); S(cx + s * 4, y0 + 9, c[1]); } }, 11: () => { for (const s of side ? [1] : [-1, 1]) for (let i = 2; i < 5; i++) S(cx + s * i, y0 + 8, c[1]); }, 12: () => { S(cx + f, y0 + 2, c[2]); S(cx + f, y0 + 3, c[2]); S(cx - 1 + f, y0 + 3, c[2]); S(cx + 1 + f, y0 + 3, c[2]); }, 13: () => { for (let i = -3; i <= 3; i += 2) S(cx + i + f, y0 + 10, c[1]); }, 14: () => { for (let i = -5; i <= 4; i++) { S(cx + i, y0 + 7, c[2]); if (i & 1) S(cx + i, y0 + 8, c[1]); } }, 15: () => { S(cx + f, y0 + 3, c[3]); S(cx - 1 + f, y0 + 3, c[0]); S(cx + 1 + f, y0 + 3, c[0]); S(cx + f, y0 + 2, c[0]); }, 16: () => { for (let j = 8; j < 11; j++) S(cx + (side ? 3 : -3), y0 + j, c[3]); }, 17: () => { for (const [x, y] of [[2, 2], [3, 3], [3, 4], [4, 5], [3, 8], [2, 9]]) S(cx + x, y0 + y, c[0]); }, 18: () => { for (let j = 2; j < 9; j++) for (let i = 2; i < 5; i++) if (rnd2(i, j, 4) > .35) S(cx + i, y0 + j, sc[2]); } };

@@ -13,6 +13,8 @@ npm install
 npm start          # shared world at http://localhost:8080
 npm test           # engine, content, story, economy and server tests
 npm run build      # static solo build in dist/original (host it anywhere)
+
+node tools/playtest.js life    # bot plays each level bracket; also: boss, story
 ```
 
 `PORT`, `HOST` and `DATA_DIR` configure the server. Characters are saved every 30 seconds and on shutdown. Put a TLS proxy in front of it before opening it to the internet.
@@ -26,10 +28,15 @@ npm run build      # static solo build in dist/original (host it anywhere)
 | Dodge, guard | Space, F |
 | Techniques, domain | 1 to 6, G |
 | Reinforce, heal, circle, shroud | R, T, V, B |
-| Interact | E |
+| Interact, finish a weakened enemy, revive | E |
+| Vessel and relics | Tab |
 | Quick items | Z, X, Q |
 
 Touch controls appear on phones and tablets. Gamepads work. `F1` in game explains the combat system.
+
+## Death
+
+Death is permanent from level 5. A character who has lived long enough and grown strong enough leaves a relic instead, and can live on inside whoever swallows it. See [Mortality and vessels](docs/MORTALITY.md).
 
 ## Documentation
 

@@ -17,7 +17,7 @@ export const combat = {
   heal(e, n, quiet) { if (e.dead) return; if (has(e, 'poison') && !quiet) n *= .5; const b = e.hp; e.hp = Math.min(e.maxHp, e.hp + n); if (!quiet && e.hp - b > 1) this.fx(e, { e: 'num', x: e.x, y: e.y - 40, v: Math.round(e.hp - b), c: 'heal' }); },
   // ---- melee ---------------------------------------------------------
   moveset(e) { const cat = e.wcat || 'fist'; return { cat, set: MOVES[cat] || MOVES.fist }; },
-  canAct(e) { return !e.dead && !e.act && !e.dodge && !e.stagger && !has(e, 'stun') && !has(e, 'frozen') && !e.channel; },
+  canAct(e) { return !e.dead && !e.down && !e.fin && !e.finBy && !e.act && !e.dodge && !e.stagger && !has(e, 'stun') && !has(e, 'frozen') && !e.channel; },
   attack(e, kind, ang, dirKey) {
     if (e.act && e.act.kind !== 'S' && e.act.t >= e.act.cancel && !e.act.queued) { e.act.queued = { kind, ang, dirKey }; return true; } if (!this.canAct(e)) { if (e.act) e.act.want = { kind, ang, dirKey, t: this.tick }; return false; }
     const { cat, set } = this.moveset(e), armR = e.lost?.armR && e.lost.armR !== 2, armL = e.lost?.armL && e.lost.armL !== 2; let use = set, c = cat; if (armR || ((cat === 'great' || cat === 'polearm') && armL)) { use = MOVES.fist; c = 'fist'; }
@@ -30,7 +30,7 @@ export const combat = {
   },
   setDir(e, a) { const c = Math.cos(a), s = Math.sin(a); e.dir = Math.abs(c) > Math.abs(s) * .9 ? (c > 0 ? 3 : 2) : s > 0 ? 0 : 1; },
   tickAct(e) {
-    const a = e.act; if (!a) return; a.t++;
+    const a = e.act; if (!a) return; a.t++; if (a.kind === 'X' || a.kind === 'F') { a.p = (a.p || 0) + 1; if (a.t >= a.end) e.act = null; return; }
     if (a.kind === 'S') { // technique cast
       if (a.hold && !a.fired) { if (!e.holdSkill || a.t > 75) { a.fired = true; this.runSkill(e, a); a.end = a.t + 10; } return; }
       if (a.t === a.w) { this.runSkill(e, a); } if (a.t >= a.end) e.act = null; return;
@@ -46,13 +46,13 @@ export const combat = {
   },
   // ---- the hit pipeline ----------------------------------------------
   hit(att, def, h) {
-    if (def.dead || def.kind === 'o') return this.hitObject(att, def, h); const M = att?.d?.M || {}, U = att?.d?.U, D = def.d?.M || {}, A = h.ang ?? (att ? Math.atan2(def.y - (h.oy ?? att.y), def.x - (h.ox ?? att.x)) : 0);
+    if (def.dead || def.kind === 'o') return this.hitObject(att, def, h); if (def.finBy || def.immortal) return 0; if (def.down) { this.hitDowned(def, att, h); return 1; } if (att?.kind === 'p' && !h.phys) att.lastTech = this.tick; const M = att?.d?.M || {}, U = att?.d?.U, D = def.d?.M || {}, A = h.ang ?? (att ? Math.atan2(def.y - (h.oy ?? att.y), def.x - (h.ox ?? att.x)) : 0);
     if (def.ifr > 0 && !h.sure) { if (def.dodge && def.dodge.t <= 5 + (D.pdWin || 0) && !def.dodge.pd) { def.dodge.pd = true; this.fx(def, { e: 'pd', id: def.id }); if (def.d?.U.has('pdodge')) { def.ce = Math.min(def.maxCe, def.ce + def.maxCe * .06); if (att) this.addStatus(att, 'slow', 1.2); } def.stm = Math.min(def.maxSt || 100, (def.stm || 0) + 12); this.count(def, 'pdodge'); } return 0; }
     // technique-born invulnerability: an infinite gap that only amplification, domains or special techniques cross
     if (def.untouch && !h.bypass && !h.sure && !(att?.amp) && !(h.phys && att?.d?.U.has('noSureHit') && has(att, 'zone'))) { const cost = Math.max(1.5, h.dmg * 2.2) * (def.d?.cost ?? .25); if (def.ce > cost || !def.maxCe) { def.ce -= def.maxCe ? cost : 0; this.fx(def, { e: 'inf', x: def.x, y: def.y - 18, a: A + Math.PI }); return 0; } def.untouch = false; }
     if (!h.phys && def.amp && !h.sure) h = { ...h, dmg: h.dmg * .3, st: null, sever: 0 };
     let base = h.flat ?? (h.phys ? att?.phys ?? 8 : att?.tech ?? att?.phys ?? 8) * h.dmg; const tf = tierFactor(att?.tier ?? 1, def.tier ?? 1); base *= tf * (att ? this.stat(att, 'dmg') : 1); if (tf < .3 && att?.kind === 'p' && !att.warned?.[def.id]) { (att.warned ||= {})[def.id] = 1; this.toast(att, 'This opponent is on an entirely different level. Run.', 'bad'); }
-    if (att?.reinf && h.phys) base *= 1.22 + (M.reinf || 0); if (att?.kind === 'p') { const U2 = att.d.U; if (U2.has('vow:overtime')) base *= this.isNight() ? 1.35 : .85; if (U2.has('vow:noflee') && att.hp < att.maxHp / 2) base *= 1.2; if (h.phys && att.d.U.has('ambush') && this.tick - (att.ambushT ?? -999) < 20) base *= 2; }
+    base *= this.bloodMul(att || {}); if (att?.lost && !h.phys && (att.lost.armL === 1 || att.lost.armR === 1)) base *= .75; if (att?.reinf && h.phys) base *= 1.22 + (M.reinf || 0); if (att?.kind === 'p') { const U2 = att.d.U; if (U2.has('vow:overtime')) base *= this.isNight() ? 1.35 : .85; if (U2.has('vow:noflee') && att.hp < att.maxHp / 2) base *= 1.2; if (h.phys && att.d.U.has('ambush') && this.tick - (att.ambushT ?? -999) < 20) base *= 2; }
     if (att?.counterT > this.tick && h.melee) { base *= 1.5 + (M.counter || 0); att.counterT = 0; this.fx(def, { e: 'txt', x: def.x, y: def.y - 46, s: 'COUNTER', c: '#ffd35e' }); } if (h.pct) base += Math.min(def.maxHp * h.pct, base * 2.5) * tf;
     // guard
     const facing = Math.abs(angDiff(def.face ?? 0, A + Math.PI)) < 1.35;
@@ -67,6 +67,7 @@ export const combat = {
     if (h.drain) { const g = def.maxCe ? Math.min(def.ce, dmg * h.drain) : dmg * h.drain * .4; def.ce = Math.max(0, (def.ce || 0) - g); if (att?.maxCe) att.ce = Math.min(att.maxCe, att.ce + g); if (h.drain) this.heal(att, dmg * .12, true); }
     if (h.mark) { def.marks = Math.min(12, (def.marks || 0) + (h.mark === true ? 1 : h.mark)); def.markBy = att?.id; def.markT = this.tick + 900; }
     this.hurt(def, dmg, att, { ...h, ang: A }); if (def.dead) return dmg;
+    if (h.type === 'slash' && h.heavy && !def.body && def.kind === 'm' && !def.boss && !def.overwhelm && def.hp < def.maxHp * .5 && Math.random() < .14 + (h.sever || 0)) this.sever(def, ['armL', 'armR', 'armL', 'legL'][Math.random() * 4 | 0], A);
     if (h.st) for (const [s, t] of h.st) this.addStatus(def, s, t, att); if (def.body && dmg > 0) this.injure(def, dmg, h, A);
     // stagger / knockback
     const poise = (def.poise || 0) + (D.poise || 0) + (has(def, 'armor') ? 9 : 0) + (def.act?.kind === 'H' ? .35 : 0) + (def.boss ? 1.2 : 0), force = (h.dmg || 1) * (h.heavy ? 1.6 : 1) * (1 + (M.stagger || 0)); if (force > poise * 1.4 || h.launch) { def.stagger = Math.max(def.stagger || 0, h.down ? 26 : h.launch ? 20 : h.heavy ? 13 : 8); def.act = def.boss && def.act?.kind === 'S' ? def.act : null; def.hurtT = 8; if (def.channel) this.stopChannel(def); if (h.down) def.downT = 26; }
@@ -84,16 +85,17 @@ export const combat = {
   },
   blackFlash(e, t, dmg) { this.fx(t, { e: 'flash', x: t.x, y: t.y - 18, a: Math.atan2(t.y - e.y, t.x - e.x), n: e.name }); this.addStatus(e, 'zone', 10); this.hit(e, t, { dmg: dmg * 2.5 ** 1.15 * (1 + (e.d?.M.bfDmg || 0)), phys: 1, knock: 260, bypass: 0, heavy: 1 }); if (e.kind === 'p') { e.ce = Math.min(e.maxCe, e.ce + e.maxCe * .12); this.count(e, 'flash'); this.trainAttr(e, 'control', 25); this.questEvent(e, 'flash'); this.gainXp(e, 20 + e.lvl * 8); } },
   hurt(e, n, src, h = {}) {
-    if (e.dead || e.kind === 'o' || e.immortal) return; n = Math.max(0, n); if (e.kind === 'n' && !e.mortal && e.hp - n < e.maxHp * .05) { e.hp = Math.max(1, e.maxHp * .05); if (e.duel) this.endSpar(e.duel, src); return; } if (e.duel && e.hp - n <= e.maxHp * .08) { e.hp = Math.max(1, e.maxHp * .08); this.endSpar(e.duel, e); return; }
+    if (e.dead || e.kind === 'o' || e.immortal || e.down) return; n = Math.max(0, n); if (e.kind === 'n' && !e.mortal && e.hp - n < e.maxHp * .05) { e.hp = Math.max(1, e.maxHp * .05); if (e.duel) this.endSpar(e.duel, src); return; } if (e.duel && e.hp - n <= e.maxHp * .08) { e.hp = Math.max(1, e.maxHp * .08); this.endSpar(e.duel, e); return; }
     if (e.kind === 'p' && e.hp - n <= 0 && e.d.U.has('grit') && !(e.gritT > this.tick)) { e.gritT = this.tick + 2700; e.hp = 1; this.addStatus(e, 'armor', 2); this.fx(e, { e: 'txt', x: e.x, y: e.y - 46, s: 'REFUSED', c: '#ffd35e' }); return; }
+    if (e.kind === 'p' && src && src.kind !== 'p' && !h.refl) n *= e.lvl < 10 ? .8 : .7; if (e.escape && e.hp - n < e.maxHp * e.escape) { e.escape = 0; const p = this.players.get(e.bossOf); this.fx(e, { e: 'poof', x: e.x, y: e.y }); this.fx(e, { e: 'phase', x: e.x, y: e.y - 16, c: e.techDef?.c || '#8a56c4' }, 700); e.immortal = 1; e.gone = 1; for (const d of this.domains) if (d.own === e.id) this.breakDomain(d); if (p) { this.count(p, 'boss'); this.gainXp(p, 200 + e.lvl * 40); this.questEvent(p, 'boss', e); } return; }
     e.hp -= n; e.combatT = this.tick; if (src) { src.combatT = this.tick; e.lastBy = src.id; if (e.threat && src.kind !== 'o') e.threat[src.id] = (e.threat[src.id] || 0) + n; }
     if (n >= .5) this.fx(e, { e: 'hit', x: e.x, y: e.y - 18, v: Math.round(n), h: h.heavy ? 1 : 0, d: h.dot || (h.phys ? 0 : 1), a: h.ang, k: e.kind === 'p' ? 1 : 0, c: h.c });
     if (e.kind === 'p' && src) this.trainAttr(e, 'vigor', Math.min(4, n / e.maxHp * 30)); if (src?.kind === 'p' && e.kind !== 'c') this.trainAttr(src, h.phys ? 'might' : 'output', h.dot ? 0 : 1.1); if (e.hp <= 0) this.die(e, src);
   },
   injure(e, dmg, h, A) {
     const f = dmg / e.maxHp; if (f < .025 && !h.sever && !h.soul) return; let k = h.region; if (!k) { const r = Math.random(); k = h.down || h.anim === 'sweep' ? (r < .5 ? 'legL' : 'legR') : r < .12 ? 'head' : r < .46 ? 'torso' : r < .6 ? 'armL' : r < .74 ? 'armR' : r < .87 ? 'legL' : 'legR'; } if (e.guard && Math.random() < .6) k = Math.random() < .5 ? 'armL' : 'armR';
-    if (e.lost[k]) return; const was = injury(e.body, e.lost, k); e.body[k] = Math.max(0, e.body[k] - f * 105 * (h.soul ? 2 : 1) * (1 - (e.d?.M.inj || 0)) * (h.type === 'blunt' ? 1.15 : 1)); const now = injury(e.body, e.lost, k);
-    if (h.sever && /arm|leg/.test(k) && f > .05 && Math.random() < h.sever * (now === 2 ? 2.2 : now === 1 ? .8 : .25)) { e.lost[k] = 1; e.body[k] = 0; this.addStatus(e, 'bleed', 14); this.fx(e, { e: 'sever', x: e.x, y: e.y - 20, a: A }); this.toast(e, `Your ${{ armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' }[k]} is gone.`, 'bad'); this.refresh(e); return; }
+    if (e.lost[k]) return; const was = injury(e.body, e.lost, k); e.body[k] = Math.max(0, e.body[k] - f * 170 * (h.soul ? 2 : 1) * (1 - (e.d?.M.inj || 0)) * (h.type === 'blunt' ? 1.15 : 1)); const now = injury(e.body, e.lost, k);
+    const cut = (h.sever || 0) * (now === 2 ? 2.2 : now === 1 ? .8 : .25) + (now === 2 && (h.type === 'slash' || h.soul || h.tech) && (h.heavy || f > .09) ? .26 : 0) + (e.body[k] <= 0 && (h.heavy || f > .09) ? .2 : 0); if (cut && e.lvl >= 5 && /arm|leg/.test(k) && f > .05 && Math.random() < cut) return this.sever(e, k, A); if (h.heavy && f > .12 && Math.random() < .3) this.addStatus(e, 'bleed', 6);
     if (now > was) { this.toast(e, `${{ head: 'Head', torso: 'Torso', armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' }[k]} ${now === 2 ? (h.type === 'slash' ? 'badly cut' : 'fractured') : 'injured'}.`, 'bad'); if (now === 2 && k === 'head') this.addStatus(e, 'stun', .7); this.sheetDirty(e); }
   },
   // ---- techniques ----------------------------------------------------
@@ -101,7 +103,7 @@ export const combat = {
     if (!sk || !this.canAct(e) || has(e, 'silence') || has(e, 'burnout') && sk.tech || e.amp && sk.tech) return this.deny(e, e.amp ? 'Amplification blocks your own technique' : has(e, 'burnout') ? 'Technique burnout' : has(e, 'silence') ? 'Technique sealed' : null);
     if ((e.cds[sk.id] || 0) > this.tick) return this.deny(e, 'Not ready'); if (sk.cost && e.lost?.armR && e.lost?.armL && !/speak|sign/.test(sk.anim)) return this.deny(e, 'You cannot perform this without your arms');
     const cost = sk.cost * (e.d?.cost ?? .5) * (e.maxCe ? 1 : 0); if (e.maxCe && e.ce < cost) return this.deny(e, 'Not enough energy'); if (e.maxCe) e.ce -= cost; e.cds[sk.id] = this.tick + Math.round(sk.cd * TICK * (1 - (e.d?.M.cdr || 0))); e.face = ang; this.setDir(e, ang); const hold = sk.do[0]?.k === 'ratio' && e.kind === 'p';
-    const w = Math.max(1, Math.round(sk.cast * (e.telegraph || 1))); e.act = { kind: 'S', sk, t: 0, w, end: w + 8, ang, tx, ty, anim: sk.anim, hold }; e.ceWait = 20; this.fx(e, { e: 'cast', id: e.id, n: sk.name, c: sk.c || '#8ac4ff', w, s: sk.id }); if (e.kind === 'p') this.trainAttr(e, 'reserve', cost * .18); return true;
+    const maim = (e.lost?.armL === 1 ? 1 : 0) + (e.lost?.armR === 1 ? 1 : 0); const w = Math.max(1, Math.round(sk.cast * (e.telegraph || 1) * (/speak/.test(sk.anim) ? 1 : 1 + maim * .6))); e.act = { kind: 'S', sk, t: 0, w, end: w + 8, ang, tx, ty, anim: sk.anim, hold }; e.ceWait = 20; this.fx(e, { e: 'cast', id: e.id, n: sk.name, c: sk.c || '#8ac4ff', w, s: sk.id }); if (e.kind === 'p') this.trainAttr(e, 'reserve', cost * .18); return true;
   },
   deny(e, s) { if (e.kind === 'p' && s && !(e.denyT > this.tick)) { e.denyT = this.tick + 20; this.toast(e, s, 'bad'); } return false; },
   runSkill(e, a) { const sk = a.sk; if (e.kind === 'p') { e.ch.mastery[sk.id] = (e.ch.mastery[sk.id] || 0) + 1; if (e.ch.mastery[sk.id] === 200) { this.gain(e, { sp: 1 }); this.toast(e, `${sk.name} mastered: +1 skill point`, 'good'); } } for (const s of sk.do) { const go = () => { if (!e.dead) this.step(e, s, a, sk); }; s.d ? this.later(s.d, go) : go(); } },
@@ -155,7 +157,7 @@ export const combat = {
   ray(z, x, y, a, L) { const Z = this.zones[z]; for (let d = 10; d < L; d += 10) if (Z.shotBlocked(x + Math.cos(a) * d, y + Math.sin(a) * d)) return d; return L; },
   // ---- domains -------------------------------------------------------
   openDomain(e) {
-    const T = e.techDef, D = T?.domain; if (!D) return this.deny(e, 'You have no technique to expand'); if (e.kind === 'p') { if (!e.d.U.has('domain')) return this.deny(e, 'You cannot expand a domain yet'); if (e.d.U.has('vow:nodomain')) return this.deny(e, 'Your vow forbids it'); } if (!this.canAct(e) || has(e, 'burnout') || (e.cds.domain || 0) > this.tick) return this.deny(e, has(e, 'burnout') ? 'Technique burnout' : (e.cds.domain || 0) > this.tick ? 'You cannot expand again yet' : null);
+    const T = e.techDef, D = T?.domain; if (!D) return this.deny(e, 'You have no technique to expand'); if (e.kind === 'p') { if (!e.d.U.has('domain')) return this.deny(e, 'You cannot expand a domain yet'); if ((e.lost.armL === 1 || e.lost.armR === 1) && !e.d.U.has('oneHand')) return this.deny(e, 'You need both hands to make the sign'); if (e.d.U.has('vow:nodomain')) return this.deny(e, 'Your vow forbids it'); } if (!this.canAct(e) || has(e, 'burnout') || (e.cds.domain || 0) > this.tick) return this.deny(e, has(e, 'burnout') ? 'Technique burnout' : (e.cds.domain || 0) > this.tick ? 'You cannot expand again yet' : null);
     const cost = D.cost * (e.d ? (.45 + .55 * e.d.cost) * (1 - (e.d.M.domCost || 0)) : 0); if (e.maxCe && e.ce < cost) return this.deny(e, 'Not enough energy'); if (e.maxCe) e.ce -= cost; e.cds.domain = this.tick + 100 * TICK; const w = Math.round(D.cast * (1 - (e.d?.M.domCast || 0))); e.act = { kind: 'S', t: 0, w, end: w + 10, ang: e.face || 0, anim: 'sign', sk: { id: 'domain', name: D.name, do: [{ k: 'domain' }], c: T.c } }; this.fx(e, { e: 'domcast', id: e.id, n: D.name, c: T.c, w }, 900); const f = this.step; e.act.sk.do = []; this.later(w, () => { if (!e.dead && e.act?.sk?.id === 'domain') this.raiseDomain(e, D, T); }); return true;
   },
   raiseDomain(e, D, T) {
@@ -167,7 +169,7 @@ export const combat = {
   tickDomains() {
     for (const d of this.domains) { const o = this.ents.get(d.own); if (!o || o.dead || o.zone !== d.zone) { this.breakDomain(d); continue; } d.t++;
       if (!d.open) this.near(d.zone, d.x, d.y, d.r + 40, q => { const r = Math.hypot(q.x - d.x, q.y - d.y); if (q.kind === 'o' || q.domIn === undefined && r > d.r) return; if (r <= d.r) q.domIn = d.id; else if (q.domIn === d.id && q !== o) { q.x = d.x + (q.x - d.x) / r * (d.r - 4); q.y = d.y + (q.y - d.y) / r * (d.r - 4); } });
-      if (d.full && !d.clash && d.t % d.D.every === 0 && d.t > 8) for (const s of d.D.do) { if (s.k === 'burst') this.near(d.zone, d.x, d.y, d.r, q => { if (!this.canHurt(o, q) || Math.hypot(q.x - d.x, q.y - d.y) > d.r) return; if (q.simple || q.d?.U.has('noSureHit')) { if (q.simple) q.simpleT -= 5; return; } const amp = q.amp ? .35 : 1; this.hit(o, q, { dmg: s.dmg * amp, st: q.amp ? null : s.st, sure: 1, soul: s.soul, sever: s.sever, drain: s.drain, mark: s.mark, c: s.c, tech: d.tech, knock: s.knock }); }); else if (s.k === 'summon' || s.k === 'shuffle' || s.k === 'release') this.step(o, s, { ang: o.face || 0 }, { id: 'domain', name: d.name, tech: d.tech, c: d.c }); }
+      if (d.full && !d.clash && d.t % d.D.every === 0 && d.t > 8) for (const s of d.D.do) { if (s.k === 'burst') this.near(d.zone, d.x, d.y, d.r, q => { if (!this.canHurt(o, q) || Math.hypot(q.x - d.x, q.y - d.y) > d.r) return; if (q.simple || q.d?.U.has('noSureHit')) { if (q.simple) q.simpleT -= 5; return; } const amp = (q.amp ? .35 : 1) * (o.kind !== 'p' && q.kind === 'p' ? .42 : 1); this.hit(o, q, { dmg: s.dmg * amp, st: q.amp ? null : s.st, sure: 1, soul: s.soul, sever: s.sever, drain: s.drain, mark: s.mark, c: s.c, tech: d.tech, knock: s.knock }); }); else if (s.k === 'summon' || s.k === 'shuffle' || s.k === 'release') this.step(o, s, { ang: o.face || 0 }, { id: 'domain', name: d.name, tech: d.tech, c: d.c }); }
       if (d.t % 15 === 0 && this.isInside(o, d)) o.st.might = Math.max(o.st.might || 0, 16); if (d.t >= d.dur) this.breakDomain(d); }
     this.domains = this.domains.filter(d => !d.dead);
   },

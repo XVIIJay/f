@@ -46,7 +46,39 @@ export const CMOUTHS = ['None', 'Fangs', 'Wide grin', 'Vertical', 'Stitched', 'T
 export const TAILS = ['None', 'Whip', 'Spiked', 'Fishtail', 'Twin', 'Vine'];
 export const SPIKES = ['None', 'Dorsal', 'Shoulders', 'Quills', 'Plant growth', 'Crystal'];
 export const PATTERNS = ['Plain', 'Stripes', 'Patches', 'Stitch seams', 'Scales', 'Veins', 'Spots', 'Two-tone'];
-export const EXPR_TICKS = 4;
+// Vessel markings: face (half, mirrored; xy with hex y), arm bands (percent of limb), chest motif, e = second pair of eyes.
+export const MARKSETS = [
+  { n: 'None', f: '', a: '', c: 0 },
+  { n: 'Crowned Lines', f: '03 13 48 58 39 49 1a 2a', a: '5-58 66-7', c: 1 },
+  { n: 'Second Gaze', f: '28 38 48 02 12 59 49', a: '5-57 7-76', c: 1, e: 1 },
+  { n: 'Weeping Ink', f: '38 39 3a 48 49 28', a: '6-9', c: 0 },
+  { n: 'Split Mask', f: '00 01 02 03 04 08 09 0a', a: '45-5 55-6 65-7', c: 4 },
+  { n: 'Tiger', f: '44 54 57 47 59 49 3a', a: '4-46 54-6 68-74 82-88', c: 5 },
+  { n: 'Third Lid', f: '01 02 11 13 03', a: '75-85', c: 3 },
+  { n: 'Thorned Jaw', f: '59 4a 39 2a 1a 58', a: '6-63 7-73 8-83', c: 2 },
+  { n: 'Ladder', f: '38 39 3a 29 49', a: '5-53 58-61 66-69 74-77 82-85', c: 4 },
+  { n: 'Eclipse', f: '02 12 22 01 11 21 31', a: '8-95', c: 3 },
+  { n: 'Barbed Cheeks', f: '48 38 28 47 49 57 59', a: '55-6 75-8', c: 0 },
+  { n: 'Horn Roots', f: '40 41 31 42 50 51', a: '5-6', c: 1 },
+  { n: 'Shattered', f: '20 21 32 33 43 48 39 2a', a: '48-52 63-66 71-75', c: 2 },
+  { n: 'Serpent', f: '50 51 42 43 57 48 49 5a', a: '5-9', c: 5 },
+  { n: 'Blindfold Stain', f: '34 35 36 44 45 46 54 55 56 24 04 14', a: '', c: 0 },
+  { n: 'Quill', f: '31 42 53 58 49 3a', a: '62-65 72-75 82-85', c: 1 },
+  { n: 'Hanging Bells', f: '38 3a 48 4a 28 2a', a: '7-72 78-8 86-88', c: 3 },
+  { n: 'Butcher', f: '59 49 39 29 19 09 57', a: '5-62', c: 2 },
+  { n: 'Sutra', f: '41 42 43 48 49 4a 21 22 01 03', a: '5-52 55-57 6-62 65-67 7-72 75-77 8-82 85-87', c: 4 },
+  { n: 'Moth', f: '32 42 52 41 51 48 58 49', a: '6-66 8-86', c: 3 },
+  { n: 'Drowned', f: '50 51 52 53 54 55 56 57 58 59', a: '4-9', c: 0 },
+  { n: 'Broken Seal', f: '01 12 03 22 02', a: '7-74 8-84', c: 2, e: 1 },
+  { n: 'Fang Paint', f: '28 29 2a 18 39', a: '5-55 65-7', c: 1 },
+  { n: 'Vein', f: '30 31 42 43 54 58 47 39 3a', a: '5-54 57-6 64-68 73-77', c: 5 },
+  { n: 'Hollow Crown', f: '30 20 40 31 50 11 51', a: '8-9', c: 4 },
+  { n: 'Chain', f: '58 38 49 29 3a 1a', a: '5-54 6-64 7-74 8-84', c: 3 },
+  { n: 'Widow', f: '02 03 12 38 39 3a 48', a: '55-9', c: 0, e: 1 },
+  { n: 'Judge', f: '00 01 02 03 21 23 11 12 13', a: '62-68 78-84', c: 4 },
+  { n: 'Riven Eye', f: '31 32 33 38 39 3a', a: '6-7', c: 2 },
+  { n: 'Ashen', f: '57 58 59 48 49 47 39 5a 4a', a: '4-66', c: 5 },
+  { n: 'Sovereign', f: '01 02 13 23 38 48 58 49 39 1a 28', a: '45-5 54-58 64-7 8-88', c: 1, e: 1 }];
 const N = a => a.length;
 /** [path, count, kind] – kind 'c' = colour index list. Drives UI, randomiser and validation at once. */
 export const FIELDS = {

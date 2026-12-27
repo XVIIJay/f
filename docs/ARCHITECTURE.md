@@ -24,6 +24,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `ai.js` | Enemies, allies, scheduled NPCs, civilians, who may hurt whom |
 | `social.js` | Dialogue, quests, reputation, shops, crafting, training, parties, trade |
 | `director.js` | Spawning, incidents, raids, nests, interactable objects |
+| `legacy.js` | Downed state, permanent death, blood, relics, vessels, takeovers, vessel vows, finishers |
 | `appearance.js` | Catalogue of character parts, randomiser, sanitiser |
 
 The map is never sent over the network. Server and clients build it from the same pack.
@@ -43,4 +44,4 @@ A technique is data. Each skill lists steps the engine knows: `proj`, `beam`, `b
   do: [{ k: 'proj', n: 3, spread: .7, spd: 230, r: 6, rng: 270, home: 3, dmg: .8, st: [['burn', 2]] }] }
 ```
 
-Quest steps are `goto`, `kill`, `boss`, `talk`, `find`, `survive`, `spar`, `collect`, `flash`, `nest` and `choice`. A choice can set flags, change reputation or relationships, raise wanted level or grant a permanent perk. Mark a quest `fixed: 1` when its outcome cannot change, so the journal can say so.
+Quest steps are `goto`, `kill`, `boss`, `talk`, `find`, `survive`, `spar`, `collect`, `flash`, `nest`, `finish` and `choice`. A choice can set flags, change reputation or relationships, raise wanted level or grant a permanent perk. Mark a quest `fixed: 1` when its outcome cannot change, so the journal can say so.

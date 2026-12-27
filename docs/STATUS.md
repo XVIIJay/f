@@ -11,11 +11,14 @@
 - Skill tree of 90 shared nodes plus one branch per technique, capped at 78 points
 - Scheduled NPCs with trust, gifts, instruction, sparring and companionship
 - Branching quests, work boards, incidents, raids, nests, arena waves, rhythm training, gathering, crafting, shops
+- Permanent death with a downed state, blood loss, and limb loss that cripples until treated
+- Relics and vessels: sealed players live inside their host, sleep when offline, take over by consent or by force, and die with them
+- Finishers for every weapon type and technique; protected starting grounds for each path
 - Shared-world server with accounts, parties, duels, contested PvP, trading and organisations
 
 ## Thin
 
-- **Balance.** Checked with simulated fights at several levels, not with real players. Group and endgame tuning needs playtesting.
+- **Balance.** Checked with a bot (`tools/playtest.js`) across level brackets, every boss, and every story fight at its intended level. Player-versus-player and full groups have not been measured. Above level 30 the open world is the deadliest part of the game.
 - **Endgame.** Raids, arena, territories and rank exams exist; there is no seasonal or guild-war structure on top.
 - **Organisations.** Membership, bank and influence only. No ranks or shared halls.
 - **Animation.** Two to six drawn poses per action, four facings. More in-between poses would smooth heavy attacks.
