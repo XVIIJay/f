@@ -1,6 +1,8 @@
 // Setting-agnostic game rules. Anything with a proper noun belongs in a content pack.
 import { clamp } from './util.js'; import { ceilLvl, soft, shown } from './potential.js';
 export const TICK = 30, LEVEL_CAP = 60;
+/** One life at a time: a new one may begin when every living character has reached the cap. The sealed do not count as living. */
+export const mayBegin = L => L.filter(c => !c.sealed && !c.dead).every(c => c.lvl >= LEVEL_CAP);
 export const ATTRS = ['might', 'vigor', 'agility', 'control', 'output', 'reserve'];
 export const PATHS = ['guardian', 'rogue', 'spirit']; // pack supplies display names
 export const REGIONS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];

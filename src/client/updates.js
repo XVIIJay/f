@@ -1,6 +1,10 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.8.0', name: 'Dress Code', date: '27 December 2026', lead: 'You look the part now, and you will look like you fought for it.',
+    New: ['Finish your enrolment and the school issues a uniform: 45 cuts, eight trims and four cloths, all open to everybody. Skirts, dresses, suits, mantles, long coats, hoods. Hair, shoes and accessories stay yours.', 'Cloth takes damage. Sleeves, legs, coats and capes tear where you are struck, from a scuff to rags. Blades and fire ruin a jacket faster than fists, and harder hits tear more.', 'Enemies come apart at the seams too.', 'Sewing kits, sold wherever bandages are. A wardrobe does the job for free.', 'Passengers who are out living another life show as asleep to the person carrying them. When they return, they hear how long they were gone and how far their vessel has come.'],
+    Changed: ['One life at a time. The next character unlocks when the current one dies or reaches the level cap.', 'Your device carries a signed pass, so the seal check stays a one-time thing.', 'The server keeps hourly and daily copies of every character, and recovers by itself if a save is ever damaged.'],
+    Fixed: ['Changing your appearance briefly hid scars and markings.'] },
   { v: '0.7.3', name: 'Tougher Than You Look', date: '27 December 2026', lead: 'Fewer trips to the infirmary, more time outside it.',
     New: ['Bones have some give. Early on, ordinary enemies can bruise and injure you, but breaks are saved for bosses and other players.'],
     Changed: ['Injuries from regular enemies build more slowly at every level, and breaks from them stay uncommon even later on.'] },

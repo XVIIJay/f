@@ -25,6 +25,12 @@ Each body part is fine, injured, broken, lost or replaced. Bruises fade with res
 | Arm | Blows from that side 20% weaker | Hangs limp. You fight with the other hand and cannot use two-handed weapons |
 | Leg | 12% slower | No sprinting, no flash step, half a dodge |
 
+## One life at a time
+
+A new character can begin only when every living one has reached the level cap. Sealed characters do not count as living. Characters below the cap cannot be deleted, online or solo.
+
+A sealed player who plays another character is asleep in their vessel until they return.
+
 ## Afflictions
 
 Bleeding and poison stack to five, burning and rot to three. Dodging smothers flames. Being soaked puts fire out and makes shocks and freezing last longer. A heavy blow shatters somebody who is frozen.

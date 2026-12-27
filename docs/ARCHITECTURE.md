@@ -25,6 +25,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `social.js` | Dialogue, quests, reputation, shops, crafting, training, parties, trade |
 | `director.js` | Spawning, incidents, raids, nests, interactable objects |
 | `legacy.js` | Downed state, permanent death, blood, relics, vessels, takeovers, vessel vows, finishers |
+| `uniform.js` | Uniform cuts and who must wear them; tearing and mending clothes |
 | `weather.js` | The sky as a pure function of world time, so server and clients agree; wind; what weather does to sight and afflictions |
 | `grapple.js` | Everything done while holding someone, chasing a launched target, recovering in the air, counters |
 | `body.js` | What each injury does. The simulation, HUD and character sheet all read this one table |
@@ -51,6 +52,7 @@ Poses are eased into in-between frames when `anim.js` loads. Loose cloth (`clien
 | --- | --- |
 | `server/index.js` | Files, sockets, accounts, chat history, moderation, the restart countdown |
 | `server/gate.js` | The person check and per-address limits |
+| `server/save.js` | Atomic saves, backups, recovery, signed passes |
 | `server/chat.js` | Word masking, link removal, pacing |
 | `server/run.js` | Supervisor: follows a branch, tests a release, warns, swaps, rolls back |
 

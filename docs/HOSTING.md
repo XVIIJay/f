@@ -40,6 +40,12 @@ Pushing again during a countdown keeps the same deadline and ships the newer rel
 | `TRUST_PROXY` | `1` behind a proxy or host, so limits apply to real addresses | off |
 | `VERIFY` | `off` removes the person check | on |
 
+## Saves
+
+Everything lives in `DATA_DIR`: one file per content pack, `backups/` with the last 24 hourly and 30 daily copies, and `pass.key`, which signs the note that lets a checked device skip the person check. A damaged save is set aside and the newest good copy is used. To go back by hand, stop the service and copy a file from `backups/` over the main one.
+
+`/status` reports `"saves":"own disk"` when the data directory is on its own volume. If it says `"shared disk"` on a host that wipes files between restarts, attach a disk before inviting anyone.
+
 ## Running the community
 
 In chat: `/admin <key>` once per visit, then `/announce text`, `/kick name`, `/ban name`, `/unban name`, `/restart`. Reports, with the person's recent messages, are written to `reports.log` in the data directory. Players can mute anyone by clicking their name.

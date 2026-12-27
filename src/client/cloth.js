@@ -5,7 +5,7 @@ import { rnd2 } from '../engine/util.js';
 /** What an outfit has that can fly: [slot, colour, length, width, spread, torn] */
 export function pieces(a) {
   if (a.cloth !== undefined && a.clothN === a) return a.cloth; const L = [];
-  if (a.bk === 1 || a.bk === 8) L.push({ k: 'cape', c: a.bkC, len: 14 + Math.max(0, a.h || 0), w: 5.2 + (a.b || 0) * .5, sp: 3, torn: a.bk === 8 });
+  if (a.bk === 1 || a.bk === 8) L.push({ k: 'cape', c: a.bkC, len: 14 + Math.max(0, a.h || 0), w: 5.2 + (a.b || 0) * .5, sp: 3, torn: a.bk === 8 || +(a.rip || 0)[0] > 2 });
   else if (a.bk === 2) L.push({ k: 'cape', c: a.bkC, len: 9, w: 5 + (a.b || 0) * .5, sp: 1.6 });
   if (a.nk === 2) L.push({ k: 'scarf', c: a.nkC, len: 13, w: .7, sp: .5 }); else if (a.nk === 1) L.push({ k: 'scarf', c: a.nkC, len: 7, w: .7, sp: .2 });
   if (a.hat === 1) L.push({ k: 'band', c: a.hatC, len: 8, w: .4, sp: 0 });

@@ -2,7 +2,7 @@
 // bloodied faces and disarming. Everything here scales on how the two fighters compare.
 import { clamp, dist, angDiff } from './util.js';
 import { TICK, NODES } from './rules.js';
-import { has } from './combat.js'; import { hurtMods } from './body.js';
+import { has } from './combat.js'; import { ripKey } from './uniform.js'; import { hurtMods } from './body.js';
 const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 export const moves = {
   /** a compared to b: str = physical power, spd = speed, out = technique output. 1 = equal. */
@@ -51,7 +51,7 @@ export const moves = {
   /** Hard enough blows open the face up. How fast it drains depends on the gap in strength, level and defence. */
   faceBleed(att, def, dmg, k) { if (def.overwhelm || def.kind === 'c' || def.kind === 'n' || def.mob && def.app?.ch === 1) return; const r = this.ratio(att, def, 'str'), gap = clamp(1 + ((att.lvl || 1) - (def.lvl || 1)) * .035, .4, 2.6), force = dmg / def.maxHp * k * clamp(r, .5, 2.4) * (def.boss ? 1.6 : 1); const L = force > .17 ? 3 : force > .09 ? 2 : force > .04 ? 1 : 0; if (!L) return; const old = def.face0 || 0; def.face0 = Math.min(3, Math.max(old, L) + (L === old && old < 3 && Math.random() < .3 ? 1 : 0)); const dps = clamp(.0035 * def.face0 * clamp(r, .5, 3) * gap * 100 / (100 + (def.armor || 0) * .6), .001, .035) * (def.boss ? .25 : 1); def.faceDps = Math.max(has(def, 'facebleed') ? def.faceDps || 0 : 0, dps); def.dotBy = att.id; this.addStatus(def, 'facebleed', 5 + def.face0 * 3, att); if (def.face0 > old) { this.fx(def, { e: 'face', x: def.x, y: def.y - 24, a: AIM(att, def), n: def.face0, id: def.id }); if (def.kind === 'p') { this.toast(def, ['', 'Your nose is bleeding.', 'Your face is split open.', 'You can barely see through the blood.'][def.face0], 'bad'); this.refresh(def); } else this.gore(def); this.redescribe(def); } },
   washFace(p) { if (!p.face0) return; p.face0 = 0; p.faceDps = 0; delete p.st.facebleed; if (p.kind === 'p') this.refresh(p); else this.gore(p); this.redescribe(p); },
-  gore(e) { e.app0 ||= e.app; e.app = { ...e.app0, fb: e.face0 || 0, hole: e.hole ? 1 : 0, ...(e.cuts?.length ? { sc: this.cutKey(e.cuts) } : {}) }; },
+  gore(e) { e.app0 ||= e.app; { const rk = ripKey(e.rip); e.app = { ...e.app0, ...(+rk ? { rip: rk } : {}), fb: e.face0 || 0, hole: e.hole ? 1 : 0, ...(e.cuts?.length ? { sc: this.cutKey(e.cuts) } : {}) }; } },
   moveNodes: () => NODES.filter(n => n.mv),
   // ---- disarming -----------------------------------------------------
   disarm(t, by) { const w = t.weapon; if (!w || w.cat === 'fist' || t.overwhelm || t.boss && Math.random() < .5) return false; if (t.kind === 'p') { const c = t.ch; c.inv[w.id] = (c.inv[w.id] || 1) - 1; if (c.inv[w.id] <= 0) delete c.inv[w.id]; c.equip.weapon = null; this.refresh(t); this.toast(t, `${w.name} is knocked from your hands. Pick it up!`, 'bad'); } else { this.wield(t, null); if (t.kind === 'n') { t.rearm = this.tick + 300; t.lostW = w.id; } } const a = by ? AIM(by, t) + (Math.random() - .5) : Math.random() * 6, z = this.zones[t.zone], p = z.freeNear((t.x + Math.cos(a) * 44) / 16 | 0, (t.y + Math.sin(a) * 36) / 16 | 0, 3); if (t.kind !== 'n') this.spawnObj('drop', t.zone, p.x, p.y, { item: w.id, name: w.name, life: 2700, shape: w.shape, c: w.c || '#c9d2e4' }); this.fx(t, { e: 'disarm', x: t.x, y: t.y - 18, tx: p.x, ty: p.y, c: w.c || '#c9d2e4' }); if (by) { this.count(by, 'disarm'); this.feat(by, 3, 'disarmed'); } this.redescribe(t); return true; },
