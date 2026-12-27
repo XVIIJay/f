@@ -1,6 +1,9 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.7.3', name: 'Tougher Than You Look', date: '27 December 2026', lead: 'Fewer trips to the infirmary, more time outside it.',
+    New: ['Bones have some give. Early on, ordinary enemies can bruise and injure you, but breaks are saved for bosses and other players.'],
+    Changed: ['Injuries from regular enemies build more slowly at every level, and breaks from them stay uncommon even later on.'] },
   { v: '0.7.2', name: 'Forwarding Address', date: '27 December 2026', lead: 'A small one, so nobody loses a character on moving day.',
     New: ['"I have a key" on the entry screen signs you in with a key copied from another device or address.'] },
   { v: '0.7.1', name: 'Bedside Manner', date: '27 December 2026', lead: 'Hurt is hurt until a second pair of hands says otherwise.',

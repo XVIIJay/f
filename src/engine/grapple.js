@@ -8,7 +8,7 @@ const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 export const CHASE = 52;
 export const grapple = {
   /** A broken nose is luck, leaned on by strength and by how much is protecting them. */
-  nose(e, t, p) { const r = this.ratio(e, t, 'str'), c = clamp(p * r * 100 / (100 + (t.armor || 0) * .7), .04, .92); if (Math.random() > c) return false; this.faceBleed(e, t, t.maxHp * (.1 + .05 * r), 1.4); if (t.body) { t.body.head = Math.max(0, t.body.head - 12 * clamp(r, .6, 2)); t.dirty = 1; } this.fx(t, { e: 'txt', x: t.x, y: t.y - 50, s: 'NOSE BROKEN', c: '#ff5a6a' }); return true; },
+  nose(e, t, p) { const r = this.ratio(e, t, 'str'), c = clamp(p * r * 100 / (100 + (t.armor || 0) * .7), .04, .92); if (Math.random() > c) return false; this.faceBleed(e, t, t.maxHp * (.1 + .05 * r), 1.4); if (t.body) { this.wear(t, 'head', 12 * clamp(r, .6, 2)); t.dirty = 1; } this.fx(t, { e: 'txt', x: t.x, y: t.y - 50, s: 'NOSE BROKEN', c: '#ff5a6a' }); return true; },
   holdHit(e, kind, dir = '') {
     const H = e.hold, t = this.ents.get(H?.id); if (!t) return this.letGo(e); if ((H.cd || 0) > this.tick || H.drag) return true; const r = this.ratio(e, t, 'str');
     if (kind === 'L') { H.cd = this.tick + 7; H.n++; e.act = { kind: 'X', t: 0, w: 2, a: 2, end: 7, ang: e.face, anim: H.n & 1 ? 'p1' : 'p2', m: {} }; this.hit(e, t, { dmg: .8, phys: 1, melee: 1, type: 'blunt', region: 'head', face: 1.1, knock: 0, unseen: 1, held: 1 }); if (H.n >= 5) { this.letGo(e); this.launch(e, t, e.face, clamp(170 * r, 110, 420), .8); } return true; }
