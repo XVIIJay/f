@@ -9,6 +9,10 @@ const leg = { 1: 'You limp. 12% slower.', 2: 'No sprinting, no flash step, and y
 export const EFFECT = { head: { 1: 'Dizzy. Techniques cost 15% more.', 2: 'Concussed. Your vision swims, techniques cost 40% more, and a domain is out of the question.' }, torso: { 1: 'Every breath catches. Stamina returns 40% slower.', 2: 'Broken ribs. Far less stamina, heavy blows and dodges hurt you, and hits land 15% harder.' }, armL: arm('left'), armR: arm('right'), legL: leg, legR: leg };
 /** Everything wrong with someone, worst first. */
 export const injuries = (b, l) => PARTS.map(k => ({ k, n: partState(b, l, k), name: PART_NAME[k] })).filter(q => q.n).map(q => ({ ...q, state: STATE_NAME[q.n], text: EFFECT[q.k][q.n] || '' })).sort((x, y) => (y.n === 4 ? 0 : y.n) - (x.n === 4 ? 0 : x.n));
+/** The best an injury gets without somebody else's hands on it: usable, still injured. */
+export const HELD = 50;
+/** Mend one part. Bruises (above 55) fade on their own; anything worse is only held together unless someone treats it. */
+export const mend = (b, k, n, treated) => { b[k] = treated || b[k] > 55 ? Math.min(100, b[k] + n) : Math.max(b[k], Math.min(HELD, b[k] + n)); };
 const cache = new WeakMap();
 /** Combined consequences. */
 export function hurtMods(b, l) {

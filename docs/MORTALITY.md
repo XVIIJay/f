@@ -14,9 +14,9 @@ All of this lives in `src/engine/legacy.js`.
 
 Losing a limb causes heavy bleeding that lasts until bandaged, treated, or closed with reversal. Low blood weakens, slows and eventually knocks out. One missing arm rules out two-handed weapons and domains and slows techniques. One missing leg rules out sprinting. A prosthetic softens this; only reversal (or a vow) grows the limb back.
 
-## Broken bones
+## Injuries
 
-Each body part is fine, injured, broken, lost or replaced. Injuries mend slowly with rest. Broken bones do not: they need a splint, a surgery kit, a doctor or healing arts.
+Each body part is fine, injured, broken, lost or replaced. Bruises fade with rest. Injuries and breaks are permanent until somebody treats them: a healer in each path's starting ground, or an ally who can heal others. A splint, a surgery kit or your own healing arts turn a break into an injury and no better. Being knocked out does not reset them.
 
 | Part | Injured | Broken |
 | --- | --- | --- |
