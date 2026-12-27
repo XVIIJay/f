@@ -27,7 +27,12 @@ node tools/playtest.js life    # bot plays each level bracket; also: boss, story
 | Light, heavy | Left and right mouse, or J and K |
 | Dodge, guard | Space, F |
 | Flash step, then attack for a speed blitz * | Q |
-| Grab, then beat, slam or throw * | C, then light, heavy or C |
+| Grab * | C |
+| While holding: beat, smash, drag by the face, suplex | Light, heavy, toward + heavy, away + heavy |
+| While holding: knee, run into a wall, throw, technique | Space, Q, C, 1 to 6 |
+| Chase someone you launched: relay, spike, catch * | Light, heavy, C |
+| Land on your feet after being launched | Space |
+| Counter * | Z |
 | Barrage * | Hold X |
 | Charge a heavy * | Hold the heavy button |
 | Swap with your passenger | H |

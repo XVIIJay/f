@@ -14,6 +14,21 @@ All of this lives in `src/engine/legacy.js`.
 
 Losing a limb causes heavy bleeding that lasts until bandaged, treated, or closed with reversal. Low blood weakens, slows and eventually knocks out. One missing arm rules out two-handed weapons and domains and slows techniques. One missing leg rules out sprinting. A prosthetic softens this; only reversal (or a vow) grows the limb back.
 
+## Broken bones
+
+Each body part is fine, injured, broken, lost or replaced. Injuries mend slowly with rest. Broken bones do not: they need a splint, a surgery kit, a doctor or healing arts.
+
+| Part | Injured | Broken |
+| --- | --- | --- |
+| Head | Techniques cost 15% more | 40% more, blurred sight, no domain |
+| Ribs | Stamina returns 40% slower | 60% of stamina, heavy blows and dodges hurt you, 15% more damage taken |
+| Arm | Blows from that side 20% weaker | Hangs limp. You fight with the other hand and cannot use two-handed weapons |
+| Leg | 12% slower | No sprinting, no flash step, half a dodge |
+
+## Afflictions
+
+Bleeding and poison stack to five, burning and rot to three. Dodging smothers flames. Being soaked puts fire out and makes shocks and freezing last longer. A heavy blow shatters somebody who is frozen.
+
 ## Open wounds
 
 - **Bloodied face.** Hard blows to the head draw blood in three stages, shown on the character. Health loss depends on how far the attacker outclasses the defender in strength, level and defense. Bandages stop it; rest washes it off.

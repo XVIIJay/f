@@ -14,6 +14,9 @@
 - Permanent death with a downed state, blood loss, and limb loss that cripples until treated
 - Relics and vessels: sealed players live inside their host, sleep when offline, take over by consent or by force, and die with them
 - Flash steps, speed blitzes, grabs, throws, barrages, charged heavies, impaling, bleeding faces and disarming, all scaled by relative strength and speed
+- Holds that branch by direction into head smashes, face drags, suplexes, knees and wall rushes; chases after a launch; counters for every weapon type and playable technique
+- Births decided entirely by spawn rates, with techniques that awaken later; physical moves and technique skills that need practice as well as points
+- Injuries with real consequences and one shared display; stacking afflictions that react to each other
 - Latent potential: birth ceilings, aptitudes and breakthroughs, separate from technique
 - Second life for vessels: possession or a berserk body in place of a wipe, and a server-judged struggle to take it back
 - Close-range forms for most techniques, permanent scars, presence and fear

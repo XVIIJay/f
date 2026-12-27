@@ -60,7 +60,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   const VM = a.vm ? MARKSETS[a.vm] : null, VMA = VM ? armBands(a.vm) : [];
   const outer = a.jk ? jk : top.sleeve !== undefined ? top : null, sleeveC = a.jk ? a.jkC : a.topC, sl = a.jk ? jk.sleeve : (top.sleeve || 0), innerSl = a.jk && sl < .5 && top.sleeve > sl ? top.sleeve : 0;
   const armW = Math.max(2, Math.round(2.6 + bulk * .4)), sW = armW + (jk.wide ? 1 : 0);
-  const arm = (s, rest, isL, lostK, extra) => {
+  const LP = opt.limp || []; const arm = (s, rest, isL, lostK, extra) => { const dead = !extra && LP.includes(lostK); if (dead) rest = [-.4 - p.lean * .5, (isL ? 1.6 : -1.6), -8.2];
     if (lost[lostK] && !extra) { part(depth(s) + .4, () => { LY.limb([pr(s), pr(add(s, [0, 0, -3]))], armW, () => a.jk ? a.jkC : sl > 0 ? sleeveC : '#e8e2d4'); LY.flush(buf); }); if (lost[lostK] !== 2) return; }
     let h = F.beast && !extra ? [s[0] + (isL ? p.lf[0] : p.rf[0]) + 1, s[1] * .9, Math.max(0, isL ? p.lf[2] : p.rf[2])] : add(s, rest.map((v, i) => i === 2 ? v * armLen / 8.6 : v));
     const dd = Math.hypot(h[0] - s[0], h[1] - s[1], h[2] - s[2]), b = Math.sqrt(Math.max(0, (armLen / 2 + .4) ** 2 - (dd / 2) ** 2));
@@ -69,7 +69,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
     part((handD > depth(ch) + 1.2 ? 6 : depth(s) < -1 && side ? -6 : up && handD < -.5 ? -5 : 2.6) + handD * .05, () => {
       const g = a.gl && (!gl.left || isL) && !extra;
       LY.limb([pr(s), pr(el), pr(h)], t => t < sl ? (t > sl * .6 ? sW : armW) : armW - (t > .8 && armW > 2 ? 1 : 0), t => {
-        if (prosthetic && t > .3) return Math.floor(t * 9) % 3 ? '#8a90a4' : '#c7a040';
+        if (dead && t > .4 && t < .74) return (t * 40 | 0) & 1 ? '#e8e2d4' : '#a81c34'; if (prosthetic && t > .3) return Math.floor(t * 9) % 3 ? '#8a90a4' : '#c7a040';
         if (t < sl && !extra) return (jk.stripeSleeve && t > .1 && t < .9 && !((t * 12 | 0) % 6)) ? a.jkC2 : t > sl - .08 && (jk.hem || top.hem) ? (a.jk ? a.jkC2 : a.topC2) : sleeveC;
         if (g && t > gl.l && !(gl.open && t > .93)) return gl.wrap && Math.floor(t * 20) % 3 === 0 ? '#d8cbb0' : gl.wrap ? '#f1f1ee' : a.glC;
         if (innerSl && t < innerSl) return a.topC;
@@ -91,13 +91,13 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   // --- legs
   const legW = Math.max(2, Math.round(2.9 + bulk * .35)) , pw = legW + (pt.wide ? 1 : 0);
   const leg = (sgn, off, k) => {
-    const hip = add(pel, [0, sgn * (1.9 + bulk * .2), 0]); let ft = [pel[0] - p.f + p.f * 0 + off[0], sgn * (2 + bulk * .2) + off[1], Math.max(0, off[2])]; if (F.beast) ft[0] = pel[0] + off[0]; else if (p.z < -4) ft[0] += 0;
+    const bad = LP.includes(k), hip = add(pel, [0, sgn * (1.9 + bulk * .2), 0]); if (bad) off = [off[0] * .35 - .6, off[1] + sgn * .9, 0]; let ft = [pel[0] - p.f + p.f * 0 + off[0], sgn * (2 + bulk * .2) + off[1], Math.max(0, off[2])]; if (F.beast) ft[0] = pel[0] + off[0]; else if (p.z < -4) ft[0] += 0;
     if (lost[k]) { ft = add(hip, [0, 0, -legL * .45]); if (lost[k] === 2) ft = [ft[0], ft[1], 0]; }
     const dd = Math.hypot(ft[0] - hip[0], ft[1] - hip[1], ft[2] - hip[2]), b = Math.sqrt(Math.max(0, (legL / 2 + .3) ** 2 - (dd / 2) ** 2)), kn = [(hip[0] + ft[0]) / 2 + b * (F.bug ? -.8 : .9), (hip[1] + ft[1]) / 2 + sgn * b * .25, (hip[2] + ft[2]) / 2 + b * .3];
     part(-2 + depth(add(hip, [off[0] * .1, 0, 0])) * .1, () => {
       const A = pr(hip), B = pr(kn), C = pr(ft); C[1] -= .5; const L0 = pt.len || 0;
       LY.limb([A, B, C], t => t < L0 && a.pt !== undefined ? (pt.wide === 2 && t > .25 ? pw + 1 : pw) : legW - (t > .5 && legW > 2 ? 1 : 0), t => {
-        if (lost[k] === 2 && t > .5) return '#8a90a4';
+        if (lost[k] === 2 && t > .5) return '#8a90a4'; if (bad && t > .42 && t < .6) return (t * 40 | 0) & 1 ? '#d8cbb0' : '#a81c34';
         if (a.sh && 1 - t < (sh.h || 0)) return sh.wrap ? ((t * 20 | 0) % 3 ? '#f1f1ee' : '#d8cbb0') : a.shC;
         if (t < L0 && !(pt.torn && t > .55 && rnd2(t * 9 | 0, sgn, 3) > .5)) return pt.line && Math.abs(t - .5) < .4 && (t * 14 | 0) % 7 === 0 ? a.topC2 : pt.cuff && t > L0 - .12 ? (pt.wide === 2 ? '#d8cbb0' : a.ptC) : pt.over && t > .4 ? '#1c1e2b' : a.ptC;
         if (sh.sock && 1 - t < sh.sock) return '#f1f1ee';
@@ -379,7 +379,7 @@ const keyOf = new WeakMap();
 export function appKey(a) { let k = keyOf.get(a); if (!k) { k = JSON.stringify(a); keyOf.set(a, k); } return k; }
 /** Cached canvas for a frame. dir: 0 down 1 up 2 left 3 right. */
 export function spriteFor(a, anim, frame, dir, opt = {}) {
-  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.weapon ? opt.weapon.id : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.drag | 0);
+  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.limp ? opt.limp.join('') : '') + (opt.weapon ? opt.weapon.id : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.drag | 0);
   let c = sprites.get(k); if (c) return c;
   if (sprites.size > 6000) { let n = 2000; for (const q of sprites.keys()) { sprites.delete(q); if (!--n) break; } }
   const b = drawCharacter(a, anim, frame, d, opt);

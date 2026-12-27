@@ -38,15 +38,23 @@ export class Zone {
   }
 }
 const SIGNS = 12;
+/** One storey is taller than a person; every building is a whole number of them, so streets line up. */
+export const STOREY = 34, GROUND = 48, wallH = n => GROUND + STOREY * (n - 1);
+const FLOORS = { house: [2, 2], machiya: [2, 2], shop: [2, 3], office: [3, 4], tower: [6, 6], warehouse: [2, 2], temple: [1, 1], hall: [2, 2], school: [3, 3], hospital: [3, 3], station: [2, 2], ruin: [2, 3] };
+/** Tiles a thing stands on: [wide, deep]. Anything not listed is one tile. Zero means it lies flat and nobody bumps into it. */
+export const FOOT = { car: [5, 2], bench: [3, 1], vend: [2, 1], vendin: [2, 1], planter: [2, 1], rock: [2, 1], bush: [2, 1], stump: [2, 1], bike: [2, 1], board: [3, 1], altar: [3, 1], forge: [3, 1], statue: [2, 1], growth: [2, 1], bonepile: [2, 1], debris: [2, 1], bed: [2, 2], cart: [2, 1], desk: [2, 1], crystal: [2, 1], locker: [1, 1], rug: [0, 0], mat: [0, 0], futon: [0, 0] };
+export const footOf = k => FOOT[k] || [1, 1];
+/** Left tile of a footprint whose object stands at tile tx. */
+export const footX = (k, tx) => tx - ((footOf(k)[0] - 1) >> 1);
 function building(z, x, y, w, d, h, style, r, o = {}) { // x,y = top-left tile of footprint
-  z.fill(x, y, w, d, G.CONC, B.SOLID);
-  return z.obj('bld', x * TS, (y + d) * TS, { w: w * TS, d: d * TS, h, style, v: r.int(0, 9999), sign: o.sign, lit: r.next(), door: o.door ?? (w >> 1), ...(o.name ? { name: o.name } : {}) });
+  const F = FLOORS[style] || [2, 2]; h = wallH(o.floors || r.int(F[0], F[1])); z.fill(x, y, w, d, G.CONC, B.SOLID);
+  return z.obj('bld', x * TS, (y + d) * TS, { w: w * TS, d: d * TS, h, style, v: r.int(0, 23), sign: o.sign, lit: r.next(), door: o.door ?? (w >> 1), ...(o.name ? { name: o.name } : {}) });
 }
-const place = (z, k, tx, ty, solid = B.SOLID, o = {}) => { if (!z.in(tx, ty) || z.b(tx, ty)) return false; if (solid) z.set(tx, ty, null, solid); z.obj(k, tx * TS + 8, ty * TS + 14, o); return true; };
+const place = (z, k, tx, ty, solid = B.SOLID, o = {}) => { const [fw, fh] = footOf(k), x0 = footX(k, tx), n = Math.max(1, fw), m = Math.max(1, fh); if (!z.in(x0, ty - m + 1) || !z.in(x0 + n - 1, ty) || !z.free(x0, ty - m + 1, n, m)) return false; if (solid && fw) z.fill(x0, ty - m + 1, n, m, null, solid); z.obj(k, (x0 + n / 2) * TS, ty * TS + 14, o); return true; };
 
 const GEN = {
   city(z, R, r) {
-    const { x, y, w, h } = R, st = R.style || 'downtown', res = st === 'residential' || st === 'traditional', sw = R.street || (res ? 4 : 6), bw = R.block || (res ? 17 : 21), bh = res ? 9 : 8, base = res ? (st === 'traditional' ? G.GRAVEL : G.GRASS) : G.PLAZA;
+    const { x, y, w, h } = R, st = R.style || 'downtown', res = st === 'residential' || st === 'traditional', sw = R.street || (res ? 5 : 7), bw = R.block || (res ? 20 : 26), bh = res ? 11 : 13, base = res ? (st === 'traditional' ? G.GRAVEL : G.GRASS) : G.PLAZA;
     z.fill(x, y, w, h, base, 0); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (z.in(x + i, y + j)) z.deco[z.i(x + i, y + j)] = base === G.GRASS && r.chance(.05) ? DC.TUFT : 0;
     const road = st === 'traditional' ? G.STONE : G.ROAD, side = st === 'traditional' ? G.STONE : G.WALK;
     const sx = bw + sw, sy = bh + sw;
@@ -65,13 +73,12 @@ const GEN = {
     const st = R.style || 'downtown', res = st === 'residential' || st === 'traditional';
     for (const [bx, by, bw, bh] of R._cells || []) {
       if (!res && r.chance(.1)) { // pocket park
-        z.fill(bx, by, bw, bh, G.GRASS); for (let k = 0; k < 9; k++) { const tx = bx + r.int(1, bw - 2), ty = by + r.int(1, bh - 1); if (z.free(tx - 1, ty - 1, 3, 2)) place(z, r.pick(['cherry', 'oak', 'bush']), tx, ty); } place(z, 'bench', bx + 4, by + bh - 2, B.LOW); continue; }
-      let x = bx; while (x < bx + bw - 3) { let w = r.int(4, res ? 6 : 7); w = Math.min(w, bx + bw - x); if (bx + bw - x - w < 4 && bx + bw - x - w > 0) w = Math.min(bx + bw - x, 9); if (w < 4) break; const d = res ? r.int(3, 4) : r.int(3, 5), y = by + bh - d - (res ? 2 : 1);
-        if (z.free(x, y, w, d) && !(R.ruin && r.chance(.25))) { building(z, x, y, w - (res ? 1 : 0), d, res ? r.int(24, 32) : r.pick([38, 44, 52, 58]) + (st === 'downtown' ? r.int(0, 2) * 7 : 0), R.ruin ? 'ruin' : st === 'residential' ? 'house' : st === 'traditional' ? 'machiya' : st === 'industrial' ? 'warehouse' : r.chance(.45) ? 'shop' : 'office', r, { sign: r.int(0, SIGNS) });
-          if (res && r.chance(.6)) place(z, r.pick(['bush', 'pot', 'bike', 'mail']), x + w - 1, y + d - 1, B.LOW); if (res && r.chance(.35)) place(z, r.pick(['oak', 'cherry', 'pine']), x + 1, y - 1); }
-        x += w; }
+        z.fill(bx, by, bw, bh, G.GRASS); for (let k = 0; k < 9; k++) { const tx = bx + r.int(1, bw - 2), ty = by + r.int(1, bh - 1); if (z.free(tx - 2, ty - 2, 5, 4)) place(z, r.pick(['cherry', 'oak', 'bush']), tx, ty); } place(z, 'bench', bx + 4, by + bh - 2, B.LOW); continue; }
+      // one row of equal lots per block: same depth, same building line, neighbours within a storey of each other
+      const n = res ? 2 : r.pick([2, 2, 3]), lot = Math.floor(bw / n), d = res ? 4 : 5, y = by + bh - d - (res ? 2 : 1), kind = R.ruin ? 'ruin' : st === 'residential' ? 'house' : st === 'traditional' ? 'machiya' : st === 'industrial' ? 'warehouse' : r.chance(.45) ? 'shop' : 'office', f0 = r.int(...FLOORS[kind]);
+      for (let k = 0; k < n; k++) { const x = bx + k * lot, w = lot - (res ? 1 : 0) + (k === n - 1 && !res ? bw - n * lot : 0); if (R.ruin && r.chance(.2)) continue; const fl = Math.max(FLOORS[kind][0], Math.min(FLOORS[kind][1], f0 + r.int(-1, 1))), up = Math.ceil((wallH(fl) + 40) / TS); let hides = 0; for (const m in z.marks) { const q = z.marks[m]; if (q.x > x - 3 && q.x < x + w + 3 && q.y < y + 1 && q.y > y - up) hides = 1; } if (hides) { if (z.free(x + 2, y + 1, 5, 2)) place(z, r.pick(['bench', 'planter', 'bush']), x + 4, y + 2, B.LOW); continue; } if (z.free(x, y, w, d)) building(z, x, y, w, d, 0, kind, r, { sign: r.int(0, SIGNS), floors: fl }); if (res && r.chance(.7)) place(z, r.pick(['bush', 'pot', 'bike', 'mail']), x + w - 1, y + d, B.LOW); if (r.chance(res ? .7 : .35)) place(z, r.pick(['oak', 'cherry', 'pine']), x + 2, by + 1); }
     }
-    const { x, y, w, h } = R; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const tx = x + i, ty = y + j, g = z.g(tx, ty); if (g === G.WALK && !z.b(tx, ty)) { const up = z.g(tx, ty - 1), dn = z.g(tx, ty + 1), lf = z.g(tx - 1, ty), rt = z.g(tx + 1, ty); if (((tx + ty * 3) % 9 === 0) && (up === G.ROAD || dn === G.ROAD || lf === G.ROAD || rt === G.ROAD)) { const k = r.next(); place(z, k < .62 ? 'lamp' : k < .7 ? 'bin' : k < .8 ? 'vend' : k < .9 ? 'planter' : 'signpost', tx, ty, k < .62 || k > .9 ? B.LOW : B.SOLID); } } else if (g === G.ROAD && !z.b(tx, ty) && !z.deco[z.i(tx, ty)] && r.chance(R.ruin ? .008 : .0045) && z.free(tx, ty, 3, 2) && z.g(tx + 2, ty) === G.ROAD && z.g(tx + 2, ty + 1) === G.ROAD) { z.fill(tx, ty, 3, 1, null, B.LOW); z.obj('car', tx * TS + 24, ty * TS + 15, { v: r.int(0, 9), wreck: !!R.ruin }); } }
+    const { x, y, w, h } = R; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const tx = x + i, ty = y + j, g = z.g(tx, ty); if (g === G.WALK && !z.b(tx, ty)) { const up = z.g(tx, ty - 1), dn = z.g(tx, ty + 1), lf = z.g(tx - 1, ty), rt = z.g(tx + 1, ty); if (((tx + ty * 3) % 13 === 0) && (up === G.ROAD || dn === G.ROAD || lf === G.ROAD || rt === G.ROAD)) { const k = r.next(); place(z, k < .62 ? 'lamp' : k < .7 ? 'bin' : k < .8 ? 'vend' : k < .9 ? 'planter' : 'signpost', tx, ty, k < .62 || k > .9 ? B.LOW : B.SOLID); } } else if (g === G.ROAD && !z.b(tx, ty) && !z.deco[z.i(tx, ty)] && r.chance(R.ruin ? .007 : .004) && z.free(tx, ty - 1, 5, 3) && z.g(tx + 4, ty) === G.ROAD && z.g(tx + 4, ty + 1) === G.ROAD) place(z, 'car', tx + 2, ty + 1, B.LOW, { v: r.int(0, 9), wreck: !!R.ruin }); }
   },
   forest(z, R, r) { wild(z, R, r, { dens: R.density ?? .55, tree: R.trees || ['canopy'], floor: R.floor ?? G.FOREST }); },
   meadow(z, R, r) { wild(z, R, r, { dens: R.density ?? .12, tree: R.trees || ['oak', 'cherry'], floor: R.floor ?? G.GRASS }); },
@@ -79,13 +86,13 @@ const GEN = {
   coast(z, R, r) { wild(z, R, r, { dens: .03, tree: ['palm'], floor: G.SAND }); },
   campus(z, R, r) {
     const { x, y, w, h } = R; each(z, R, (tx, ty, i) => { z.ground[i] = G.GRASS; z.block[i] = 0; z.deco[i] = r.chance(.05) ? DC.TUFT : r.chance(.02) ? DC.FLOWER : 0; });
-    const cx = x + (w >> 1), cy = y + (h >> 1); z.fill(cx - 3, y + 6, 6, h - 6, G.STONE, 0); z.fill(x + 6, cy - 2, w - 12, 5, G.STONE, 0); z.fill(cx - 11, cy - 6, 22, 13, G.STONE, 0);
-    for (let i = 0; i < 4; i++) { z.obj('torii', cx * TS, (y + h - 4 - i * 7) * TS, { v: 0, s: 1 }); z.set(cx - 3, y + h - 5 - i * 7, null, B.LOW); z.set(cx + 2, y + h - 5 - i * 7, null, B.LOW); }
+    const cx = x + (w >> 1), cy = y + (h >> 1); z.fill(cx - 4, y + 6, 8, h - 6, G.STONE, 0); z.fill(x + 6, cy - 2, w - 12, 5, G.STONE, 0); z.fill(cx - 11, cy - 6, 22, 13, G.STONE, 0);
+    for (let i = 0; i < 4; i++) { z.obj('torii', cx * TS, (y + h - 4 - i * 8) * TS, { v: 0, s: 1 }); z.set(cx - 4, y + h - 5 - i * 8, null, B.LOW); z.set(cx + 3, y + h - 5 - i * 8, null, B.LOW); }
     R._ring = { x: cx, y: cy }; for (const [dx, dy] of [[-10, -6], [9, -6], [-10, 5], [9, 5]]) place(z, 'lantern', cx + dx, cy + dy, B.LOW);
     // training field
     const fx = x + w - 30, fy = y + h - 24; z.fill(fx, fy, 24, 16, G.DIRT, 0); for (let i = 0; i < 24; i++) { z.deco[z.i(fx + i, fy)] = DC.LINE; z.deco[z.i(fx + i, fy + 15)] = DC.LINE; } for (let i = 0; i < 4; i++) place(z, 'dummy', fx + 4 + i * 5, fy + 4, B.LOW); place(z, 'weights', fx + 3, fy + 12, B.LOW); place(z, 'weights', fx + 7, fy + 12, B.LOW); z.marks[R.id + ':field'] = { x: fx + 12, y: fy + 9 }; z.marks[R.id + ':yard'] = { x: cx, y: cy + 2 }; z.marks[R.id + ':gate'] = { x: cx, y: y + h - 3 };
   },
-  campusFill(z, R, r) { const { x, y, w, h } = R; for (let k = 0; k < w * h * .02; k++) { const tx = x + r.int(1, w - 3), ty = y + r.int(2, h - 2); if ([G.GRASS].includes(z.g(tx, ty)) && z.free(tx - 1, ty - 2, 4, 4) && z.g(tx, ty + 1) === G.GRASS) place(z, r.pick(R.trees || ['cherry', 'pine', 'maple', 'bush', 'rock']), tx, ty); } for (let j = y + 8; j < y + h - 6; j += 7) for (const s of [-4, 3]) place(z, 'lantern', x + (w >> 1) + s, j, B.LOW); },
+  campusFill(z, R, r) { const { x, y, w, h } = R; for (let k = 0; k < w * h * .02; k++) { const tx = x + r.int(1, w - 3), ty = y + r.int(2, h - 2); if ([G.GRASS].includes(z.g(tx, ty)) && z.free(tx - 1, ty - 2, 4, 4) && z.g(tx, ty + 1) === G.GRASS) place(z, r.pick(R.trees || ['cherry', 'pine', 'maple', 'bush', 'rock']), tx, ty); } for (let j = y + 8; j < y + h - 6; j += 7) for (const s of [-4, 3]) place(z, 'lantern', x + (w >> 1) + s * 1.4 | 0, j, B.LOW); },
   water(z, R) { each(z, R, (tx, ty, i, e) => { if (e > noise(tx / 5, ty / 5, 91) * 3) { z.ground[i] = G.WATER; z.block[i] = B.WATER; z.deco[i] = 0; } else if (e > -1.5) { z.ground[i] = G.SAND; z.block[i] = 0; } }); },
 };
 function each(z, R, f) { for (let j = 0; j < R.h; j++) for (let i = 0; i < R.w; i++) { const x = R.x + i, y = R.y + j; if (z.in(x, y)) f(x, y, z.i(x, y), Math.min(i, j, R.w - 1 - i, R.h - 1 - j)); } }
@@ -100,11 +107,11 @@ function wild(z, R, r, o) {
   R._wild = o;
 }
 function wildFill(z, R, r) {
-  const o = R._wild, s = R._n || 1; for (let y = R.y + 1; y < R.y + R.h; y += 2) for (let x = R.x + ((y >> 1) & 1); x < R.x + R.w - 1; x += 2) {
-    if (z.b(x, y) || z.b(x + 1, y) || z.b(x, y - 1) === B.CLIFF) continue; const g = z.g(x, y); if (g !== o.floor && g !== G.DIRT && g !== G.ROCK) continue; if (z.reg[z.i(x, y)] !== R._idx) continue;
-    const n = noise(x / 11, y / 11, s + 40) * .8 + rnd2(x, y, s) * .2; if (z._route[z.i(x, y)]) continue;
-    if (n < o.dens && n < .92 && o.dens > .25) { z.set(x, y, null, B.SOLID); z.set(x + 1, y, null, B.SOLID); z.obj(o.tree[Math.floor(rnd2(x, y, s + 1) * o.tree.length)], x * TS + 16, y * TS + 14, { v: rnd2(x, y, s + 2) * 4 | 0 }); }
-    else if (rnd2(x, y, s + 3) < (o.dens < .25 ? o.dens * .35 : .035)) { if (z.free(x - 1, y - 1, 3, 3)) place(z, r.pick([...o.tree, 'rock', 'bush', 'stump', 'rock']), x, y, B.SOLID, { v: r.int(0, 3) }); }
+  const o = R._wild, s = R._n || 1; for (let y = R.y + 2; y < R.y + R.h; y += 3) for (let x = R.x + 1 + (((y - R.y) / 3 | 0) & 1) * 2; x < R.x + R.w - 2; x += 4) {
+    const jx = x + (rnd2(x, y, s + 6) * 3 | 0) - 1, jy = y + (rnd2(x, y, s + 7) * 2 | 0); if (!z.in(jx, jy) || z.b(jx, jy) || z.b(jx, jy - 1) === B.CLIFF) continue; const g = z.g(jx, jy); if (g !== o.floor && g !== G.DIRT && g !== G.ROCK) continue; if (z.reg[z.i(jx, jy)] !== R._idx) continue;
+    let near = 0; for (let q = -2; q <= 2; q++) if (z._route[z.i(clamp(jx + q, 0, z.w - 1), jy)]) near = 1; if (near) continue; const n = noise(x / 11, y / 11, s + 40) * .8 + rnd2(x, y, s) * .2;
+    if (n < o.dens * 1.08 && n < .94 && o.dens > .25) place(z, o.tree[Math.floor(rnd2(x, y, s + 1) * o.tree.length)], jx, jy, B.SOLID, { v: rnd2(x, y, s + 2) * 4 | 0 });
+    else if (rnd2(x, y, s + 3) < (o.dens < .25 ? o.dens * .7 : .09)) { if (z.free(jx - 1, jy - 1, 4, 3)) place(z, r.pick([...o.tree, 'rock', 'bush', 'stump', 'rock']), jx, jy, B.SOLID, { v: r.int(0, 3) }); }
   }
 }
 export function buildOverworld(def) {
@@ -117,6 +124,7 @@ export function buildOverworld(def) {
   for (const p of def.rivers || []) carve(z, p.pts, p.w || 5, (i, x, y, e) => { const R = z.regions[z.reg[i]]; z.ground[i] = G.WATER; z.block[i] = B.WATER; z.deco[i] = 0; });
   for (const p of def.routes || []) carve(z, p.pts, p.w || 3, (i, x, y, e) => { z._route[i] = 1; const g = z.ground[i]; if (z.block[i] === B.WATER) { z.ground[i] = G.BRIDGE; z.block[i] = 0; z.deco[i] = 0; return; } if (z.block[i] === B.CLIFF) z.block[i] = 0; if (g === G.ROAD || g === G.WALK || g === G.PLAZA || g === G.STONE) return; z.ground[i] = p.g ?? G.DIRT; z.deco[i] = 0; z.block[i] = 0; }, p.wob ?? 2.2);
   for (const L of def.landmarks || []) landmark(z, L, r);
+  for (const m in def.marks || {}) z.marks[m] = def.marks[m];
   for (const R of list) { if (R._cells) GEN.cityFill(z, R, r); else if (R.gen === 'campus') GEN.campusFill(z, R, r); }
   for (const R of list) if (R._wild) wildFill(z, R, r);
   for (const m in def.marks || {}) z.marks[m] = def.marks[m];
@@ -129,12 +137,12 @@ function carve(z, pts, w, f, wob = 3) {
   for (let k = 0; k < pts.length - 1; k++) { const [x0, y0] = pts[k], [x1, y1] = pts[k + 1], n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.5), px = -(y1 - y0), py = x1 - x0, m = Math.hypot(px, py) || 1; for (let i = 0; i <= n; i++) { const t = i / n, s = Math.sin(t * Math.PI) * (noise(t * n / 26, k, 31) - .5) * wob * 5, cx = x0 + (x1 - x0) * t + px / m * s, cy = y0 + (y1 - y0) * t + py / m * s; for (let j = -w; j <= w; j++) for (let q = -w; q <= w; q++) if (q * q + j * j <= w * w / 4 + .6) { const x = Math.round(cx + q), y = Math.round(cy + j); if (z.in(x, y)) f(z.i(x, y), x, y); } } }
 }
 function landmark(z, L, r) {
-  const { x, y, w = 8, d = 5, h = 48, style = 'office' } = L; const pad = L.pad ?? 1;
+  let { x, y, w = 8, d = 5, h = 48, style = 'office' } = L; const door0 = x + (L.door ?? w >> 1); if (!L.kind && w < 14) { const e = w < 10 ? 2 : 1; x -= e; w += e * 2; } if (!L.kind) L = { ...L, door: door0 - x }; const pad = L.pad ?? 1;
   for (let j = -1; j < d + 3; j++) for (let i = -pad; i < w + pad; i++) { const t = z.i(x + i, y + j); if (!z.in(x + i, y + j)) continue; if (z.block[t] && z.block[t] !== B.WATER) z.block[t] = 0; if (j >= d && L.ground !== undefined) { z.ground[t] = L.ground; z.deco[t] = 0; z.block[t] = 0; } }
   if (L.kind === 'prop') { place(z, L.prop, x, y, L.solid ?? B.SOLID, L.o); z.marks[L.id] = { x, y: y + 2 }; return; }
-  if (L.kind === 'arch') { z.obj('torii', x * TS, y * TS, { v: 1, s: 1 }); z.set(x - 3, y - 1, null, B.LOW); z.set(x + 2, y - 1, null, B.LOW); z.marks[L.id] = { x, y: y + 1 }; return; }
+  if (L.kind === 'arch') { z.obj('torii', x * TS, y * TS, { v: 1, s: 1 }); z.set(x - 4, y - 1, null, B.LOW); z.set(x + 3, y - 1, null, B.LOW); z.marks[L.id] = { x, y: y + 1 }; return; }
   if (L.kind === 'cave') { z.fill(x, y, w, d, G.ROCK, B.CLIFF); const cx = x + (w >> 1); z.obj('cave', cx * TS + 8, (y + d) * TS, { v: L.v || 0 }); z.marks[L.id] = { x: cx, y: y + d + 1 }; for (let j = 0; j < 3; j++) for (let i = -1; i <= 1; i++) z.set(cx + i, y + d + j, G.DIRT, 0); if (L.to) z.portals.push({ x: cx, y: y + d - 1, to: L.to, name: L.name, req: L.req }); return; }
-  building(z, x, y, w, d, h, style, r, { sign: L.sign, name: L.name, door: L.door ?? w >> 1 }); const dx = x + (L.door ?? w >> 1); z.marks[L.id] = { x: dx, y: y + d + 1 };
+  building(z, x, y, w, d, h, style, r, { sign: L.sign, name: L.name, door: L.door ?? w >> 1, floors: L.floors }); const dx = x + (L.door ?? w >> 1); z.marks[L.id] = { x: dx, y: y + d + 1 };
   for (let j = 0; j < 2; j++) z.set(dx, y + d + j, null, 0); if (L.to) z.portals.push({ x: dx, y: y + d - 1, to: L.to, name: L.name, req: L.req });
 }
 function finish(z) { // object lookup by chunk for the renderer
@@ -142,7 +150,7 @@ function finish(z) { // object lookup by chunk for the renderer
 }
 // ---------------------------------------------------------------- interiors
 const IN = {
-  room(z, d, r) { const { w, h } = z; z.fill(0, 0, w, h, G.VOID, B.WALL); z.fill(1, 3, w - 2, h - 4, d.floor ?? G.WOOD, 0); const ex = w >> 1; z.set(ex, h - 1, d.floor ?? G.WOOD, 0); z.exit = { x: ex, y: h - 1 }; z.start = { x: ex, y: h - 3 }; for (const f of d.furn || []) { const [k, fx, fy, fw = 1] = f; for (let i = 0; i < fw; i++) z.set(fx + i, fy, null, k === 'rug' ? 0 : B.LOW); z.obj(k, fx * TS + 8 * fw, fy * TS + 14, { v: f[4] || 0, w: fw }); } },
+  room(z, d, r) { const { w, h } = z; z.fill(0, 0, w, h, G.VOID, B.WALL); z.fill(1, 3, w - 2, h - 4, d.floor ?? G.WOOD, 0); const ex = w >> 1; z.set(ex, h - 1, d.floor ?? G.WOOD, 0); z.exit = { x: ex, y: h - 1 }; z.start = { x: ex, y: h - 3 }; for (const f of d.furn || []) { const [k, fx, fy, fw = 1] = f; const [a, b] = footOf(k), n = a ? Math.max(fw, a) : fw; if (a) z.fill(fx, fy - Math.max(1, b) + 1, n, Math.max(1, b), null, B.LOW); z.obj(k, fx * TS + 8 * n, fy * TS + 14, { v: f[4] || 0, w: n, ...(a ? {} : { flat: 1 }) }); } },
   // rooms + corridors dungeon, flavoured by theme
   dungeon(z, d, r) {
     const { w, h } = z; z.fill(0, 0, w, h, G.VOID, B.WALL); const rooms = [], fl = d.floor ?? G.CONC, n = d.rooms || 9; const carveR = (x, y, a, b) => z.fill(x, y, a, b, fl, 0);
@@ -151,7 +159,7 @@ const IN = {
     for (const q of ord) carveR(q.x, q.y, q.w, q.h); const cor = (a, b) => { let x = a.cx, y = a.cy; while (x !== b.cx) { z.fill(x - 1, y - 1, 3, 3, fl, 0); x += Math.sign(b.cx - x); } while (y !== b.cy) { z.fill(x - 1, y - 1, 3, 3, fl, 0); y += Math.sign(b.cy - y); } }; for (let i = 1; i < ord.length; i++) cor(ord[i - 1], ord[i]); if (ord.length > 5) cor(ord[1], ord[4]);
     const q = ord[0]; z.exit = { x: q.cx, y: q.y + q.h }; z.set(q.cx, q.y + q.h, fl, 0); z.start = { x: q.cx, y: q.y + q.h - 2 }; z.rooms = ord; const last = ord[ord.length - 1]; z.marks.boss = { x: last.cx, y: last.cy }; z.marks.mid = { x: ord[ord.length >> 1].cx, y: ord[ord.length >> 1].cy };
     const P = { hospital: ['bed', 'locker', 'cart', 'debris'], sewer: ['pipe', 'debris', 'barrel'], station: ['pillar', 'bench', 'vendin', 'bin', 'debris'], shrine: ['lantern', 'statue', 'candle'], organic: ['growth', 'bonepile', 'growth'], cave: ['crystal', 'rock', 'stalag'], lab: ['locker', 'crate', 'pipe', 'cart'], school: ['desk', 'locker', 'debris'] }[d.theme || 'sewer'];
-    ord.forEach((q, i) => { if (!i) return; for (let k = 0; k < q.w * q.h * .035; k++) { const tx = q.x + r.int(0, q.w - 1), ty = q.y + r.int(1, q.h - 1); if ((tx === q.cx || ty === q.cy) || !z.free(tx - 1, ty - 1, 3, 3)) continue; place(z, r.pick(P), tx, ty, B.SOLID, { v: r.int(0, 3) }); } });
+    ord.forEach((q, i) => { if (!i) return; for (let k = 0; k < q.w * q.h * .035; k++) { const tx = q.x + r.int(0, q.w - 1), ty = q.y + r.int(1, q.h - 1); if (Math.abs(tx - q.cx) < 2 || Math.abs(ty - q.cy) < 2 || !z.free(tx - 1, ty - 2, 4, 4)) continue; place(z, r.pick(P), tx, ty, B.SOLID, { v: r.int(0, 3) }); } });
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!z.b(x, y)) { const v = r.next(); z.deco[z.i(x, y)] = v < .02 ? DC.CRACK : v < .028 && d.theme !== 'station' ? DC.BLOOD : v < .04 && d.theme === 'cave' ? DC.PEBBLE : 0; }
   },
   // long underground platforms joined by concourses

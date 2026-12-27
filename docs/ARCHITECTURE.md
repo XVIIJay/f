@@ -25,6 +25,8 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `social.js` | Dialogue, quests, reputation, shops, crafting, training, parties, trade |
 | `director.js` | Spawning, incidents, raids, nests, interactable objects |
 | `legacy.js` | Downed state, permanent death, blood, relics, vessels, takeovers, vessel vows, finishers |
+| `grapple.js` | Everything done while holding someone, chasing a launched target, recovering in the air, counters |
+| `body.js` | What each injury does. The simulation, HUD and character sheet all read this one table |
 | `moves.js` | Flash step, blitz, grabs, throws, barrages, impaling, bloodied faces, disarming |
 | `potential.js` | Birth ceilings, aptitudes, breakthroughs. Never sent to the client |
 | `close.js` | Close-range forms of techniques, height, cuts and scars |
