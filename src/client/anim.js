@@ -1,5 +1,5 @@
 // Animation library. Poses are 3D joint targets [forward, side(+left), up] so every direction is derived from one pose.
-import { arm } from './arms.js';
+import { arm, armClean } from './arms.js';
 const REST = { z: 0, f: 0, lean: 0, ls: 0, tw: 0, hd: [0, 0, 0], R: [.5, -1.2, -8], L: [.5, 1.2, -8], rf: [0, 0, 0], lf: [0, 0, 0], w: [.5, 0, -1] };
 const P = o => ({ ...REST, ...o });
 const wk = (s, l, z, run) => P({ z, lean: run ? 2.2 : .5, R: [-s * l * .9 + .5, -1, run ? -5.5 : -7.6], L: [s * l * .9 + .5, 1, run ? -5.5 : -7.6], rf: [s * l, 0, s > 0 ? 0 : (run ? 2.5 : 1) * (s ? 1 : 0)], lf: [-s * l, 0, s < 0 ? 0 : (run ? 2.5 : 1) * (s ? 1 : 0)], tw: s * (run ? 1 : .5), w: [run ? -.8 : .3, -.2, run ? -.3 : -1] });
@@ -53,9 +53,9 @@ export const ANIMS = {
   phone: { fps: 1, f: [P({ R: [4, .5, -2.5], hd: [.8, 0, -.5] })] },
   down: { fps: 1, lie: 1, f: [P({ R: [1, -4, -4], L: [1, 4, -5], rf: [0, -1, 0], lf: [0, 1, 0] })] },
 };
-arm(ANIMS, P);
+arm(ANIMS, P); armClean(ANIMS, P);
 /** The version of a move for whatever is in their hands. */
-export const held = (name, cat) => cat && ANIMS[cat + ':' + name] ? cat + ':' + name : name;
+export const held = (name, cat, id) => id && ANIMS[id + ':' + name] ? id + ':' + name : cat && ANIMS[cat + ':' + name] ? cat + ':' + name : name === 'clean' ? 'shake' : name;
 // In-between poses. Loops ease between keys; one-shot actions hold each key, then snap into the next one, so blows keep
 // their timing and only gain follow-through.
 const lerpPose = (a, b, k) => { const o = {}; for (const q in a) o[q] = Array.isArray(a[q]) ? a[q].map((v, i) => v + (b[q][i] - v) * k) : typeof a[q] === 'number' ? a[q] + (b[q] - a[q]) * k : a[q]; return o; };

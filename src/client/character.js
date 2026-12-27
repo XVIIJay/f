@@ -383,21 +383,23 @@ function drawBack(a, pr, ch, pel, T, sw, ph, p, side, up, buf) {
 /** Weapons are defined by silhouette in content; this maps shape -> drawing. */
 function drawWeapon(w, h, t, h2, buf) {
   const L = LY, dx = t[0] - h[0], dy = t[1] - h[1], m = Math.hypot(dx, dy) || 1, ux = dx / m, uy = dy / m, len = w.len || 14, c = w.c || '#c9d2e4', g = w.g || '#3a2c28', fore = Math.max(.35, Math.min(1, m)), P = i => [h[0] + ux * i * fore, h[1] + uy * i * fore];
-  const line = (a, b, wd, cc, tn = -1) => { for (let i = a; i <= b; i += .6) { const q = P(i); L.brush(q[0], q[1], wd, typeof cc === 'function' ? cc(i) : cc, tn); } };
+  // blood gathers at the business end and works back toward the grip
+  const BL = w.bl | 0, wet = (i, cc) => { if (!BL || i < 2) return cc; const t = i / (len + 3); if (t < [1, .68, .42, .16][BL] || rnd2(i * 2 | 0, 5, 77) > .5 + BL * .14) return cc; const k = rnd2(i * 2 | 0, 9, 31) < .4; return w.bv ? k ? '#4a1f6a' : '#8a4ac0' : k ? '#7a1220' : '#c0203a'; };
+  const line = (a, b, wd, cc, tn = -1) => { for (let i = a; i <= b; i += .6) { const q = P(i); L.brush(q[0], q[1], wd, wet(i, typeof cc === 'function' ? cc(i) : cc), tn); } };
   switch (w.shape) {
-    case 'katana': line(-3, 1, 1, g, 2); line(1.5, 2, 2, '#c7a040', 2); line(2, len, 1, c, 3); { for (let i = 2; i < len; i += .6) { const q = P(i); L.put(q[0] - uy * .9, q[1] + ux * .9, c, 1); } } break;
+    case 'katana': line(-3, 1, 1, g, 2); line(1.5, 2, 2, '#c7a040', 2); line(2, len, 1, c, 3); { for (let i = 2; i < len; i += .6) { const q = P(i); L.put(q[0] - uy * .9, q[1] + ux * .9, wet(i, c), 1); } } break;
     case 'greatsword': line(-3, 1, 2, g); line(1, len + 4, 4, c); break;
     case 'cleaver': line(-2, 1, 2, g); line(1, len - 2, 4, i => i % 4 < 1 ? '#e8e2d4' : c); break;
     case 'dagger': line(-1, 1, 1, g, 2); line(1.5, 8, 1, c, 3); break;
     case 'staff': line(-9, len, 2, i => Math.abs(i) % 7 < 1 ? '#c7a040' : c); break;
     case 'spear': line(-9, len, 1, g, 2); line(len, len + 5, 2, c); break;
     case 'nunchaku': for (const s of [0, 1, 2]) line(s * 6, s * 6 + 4.5, 2, c); break;
-    case 'hammer': line(-1, 7, 1, g, 2); { const q = P(8); for (let i = -2; i <= 2; i += .7) L.brush(q[0] - uy * i, q[1] + ux * i, 2, c); } break;
-    case 'axe': line(-4, len, 1, g, 2); { for (let i = len - 5; i < len; i += .6) { const q = P(i), r = 4 - Math.abs(i - len + 2.5); for (let k = 0; k < r; k += .7) L.put(q[0] - uy * k, q[1] + ux * k, c); } } break;
-    case 'bow': for (let i = -9; i <= 9; i++) { const b = 4 - (i * i) / 20; L.put(h[0] + ux * b - uy * i, h[1] + uy * b + ux * i, c); L.put(h[0] - uy * i - ux * .5, h[1] + ux * i, '#e8e2d4', 3); } break;
-    case 'fist': L.brush(h[0], h[1], 3, c); if (h2) L.brush(h2[0], h2[1], 3, c); break;
+    case 'hammer': line(-1, 7, 1, g, 2); { const q = P(8); for (let i = -2; i <= 2; i += .7) L.brush(q[0] - uy * i, q[1] + ux * i, 2, wet(len + 1 + i, c)); } break;
+    case 'axe': line(-4, len, 1, g, 2); { for (let i = len - 5; i < len; i += .6) { const q = P(i), r = 4 - Math.abs(i - len + 2.5); for (let k = 0; k < r; k += .7) L.put(q[0] - uy * k, q[1] + ux * k, wet(i + k, c)); } } break;
+    case 'bow': for (let i = -9; i <= 9; i++) { const b = 4 - (i * i) / 20; L.put(h[0] + ux * b - uy * i, h[1] + uy * b + ux * i, wet(len * .4 + Math.abs(i), c)); L.put(h[0] - uy * i - ux * .5, h[1] + ux * i, '#e8e2d4', 3); } break;
+    case 'fist': L.brush(h[0], h[1], 3, wet(len, c)); if (h2) L.brush(h2[0], h2[1], 3, wet(len + 1, c)); break;
     case 'broom': line(-9, len - 4, 1, g, 2); line(len - 4, len + 2, 4, '#d9b96a'); break;
-    case 'chain': for (let i = 0; i < len; i++) { const q = P(i); L.put(q[0], q[1] + Math.sin(i) * 1.2, i & 1 ? c : '#686d7c', 3); } { const q = P(len); L.brush(q[0], q[1], 3, c); } break;
+    case 'chain': for (let i = 0; i < len; i++) { const q = P(i); L.put(q[0], q[1] + Math.sin(i) * 1.2, wet(i, i & 1 ? c : '#686d7c'), 3); } { const q = P(len); L.brush(q[0], q[1], 3, wet(len + 2, c)); } break;
   } L.flush(buf);
 }
 const sprites = new Map(); let hits = 0;
@@ -407,7 +409,7 @@ export function appKey(a) { let k = keyOf.get(a); if (!k) { k = JSON.stringify(a
 /** Does anything on this outfit move with the air? Decides whether wind needs its own frames. */
 const swy = new WeakMap(); function swayable(a) { let v = swy.get(a); if (v === undefined) swy.set(a, v = (JACKETS[a.jk]?.len || 0) > 3 || !!PANTS[a.pt]?.skirt || a.nk === 6 || !a.curse && locks(a).some(o => o.g !== 'f' && typeof o.l[0] === 'number' && o.l[2] > 6)); return v; }
 export function spriteFor(a, anim, frame, dir, opt = {}) {
-  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.limp ? opt.limp.join('') : '') + (opt.weapon ? opt.weapon.id : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.drag | 0) + (opt.cloth ? 'c' : '') + (opt.sway && swayable(a) ? 'w' + opt.sway : '') + (opt.from ? '<' + opt.from[0] + opt.from[1] : '');
+  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.limp ? opt.limp.join('') : '') + (opt.weapon ? opt.weapon.id + (opt.weapon.bl | 0) + (opt.weapon.bv | 0) : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.drag | 0) + (opt.cloth ? 'c' : '') + (opt.sway && swayable(a) ? 'w' + opt.sway : '') + (opt.from ? '<' + opt.from[0] + opt.from[1] : '');
   let c = sprites.get(k); if (c) return c;
   if (sprites.size > 6000) { let n = 2000; for (const q of sprites.keys()) { sprites.delete(q); if (!--n) break; } }
   const b = drawCharacter(a, anim, frame, d, opt);

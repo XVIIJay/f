@@ -1,6 +1,6 @@
 // Keeping what people have made. Every write goes to a second file first; copies are kept by the hour and by the day; and a
 // damaged file is set aside and replaced by the newest good copy, never by an empty world.
-import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
+import zlib from 'node:zlib'; import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 const read = f => { const d = JSON.parse(fs.readFileSync(f, 'utf8')); if (!d || typeof d.accounts !== 'object') throw new Error('not a save'); return d; };
 export class Store {
   constructor(dir, id) { this.dir = dir; this.id = id; this.file = path.join(dir, id + '.json'); this.bak = path.join(dir, 'backups'); fs.mkdirSync(this.bak, { recursive: true }); }
@@ -13,4 +13,7 @@ export class Store {
   lasting() { try { return fs.statSync(this.dir).dev !== fs.statSync('/').dev; } catch { return false; } }
 }
 /** A signed note saying "this device has already been checked", good even if the account list is lost. */
-export function passes(dir, secret) { const f = path.join(dir, 'pass.key'); let k = secret; if (!k) { try { k = fs.readFileSync(f, 'utf8'); } catch { k = crypto.randomBytes(32).toString('hex'); fs.writeFileSync(f, k, { mode: 0o600 }); } } const sign = tk => crypto.createHmac('sha256', 'pass:' + k).update(tk).digest('base64url'); return { give: sign, ok: (tk, s) => { if (typeof s !== 'string' || typeof tk !== 'string') return false; const a = Buffer.from(sign(tk)), b = Buffer.from(s); return a.length === b.length && crypto.timingSafeEqual(a, b); } }; }
+export function passes(dir, secret) { const f = path.join(dir, 'pass.key'); let k = secret; if (!k) { try { k = fs.readFileSync(f, 'utf8'); } catch { k = crypto.randomBytes(32).toString('hex'); fs.writeFileSync(f, k, { mode: 0o600 }); } } const sign = tk => crypto.createHmac('sha256', 'pass:' + k).update(tk).digest('base64url'); const seal = s => crypto.createHmac('sha256', 'copy:' + k).update(s).digest('base64url'), same = (a, b) => { a = Buffer.from(String(a)); b = Buffer.from(String(b)); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+  return { copy: o => { const d = zlib.deflateRawSync(JSON.stringify(o)).toString('base64url'); return d + '.' + seal(d); }, open: s => { try { const [d, g] = String(s).split('.'); if (!g || !same(seal(d), g)) return null; return JSON.parse(zlib.inflateRawSync(Buffer.from(d, 'base64url'), { maxOutputLength: 1 << 20 }).toString()); } catch { return null; } }, give: sign, ok: (tk, s) => { if (typeof s !== 'string' || typeof tk !== 'string') return false; const a = Buffer.from(sign(tk)), b = Buffer.from(s); return a.length === b.length && crypto.timingSafeEqual(a, b); } }; }
+/** Every character belongs to exactly one key. Stamped when made, checked whenever it is used; anything ambiguous goes to whoever had it first. */
+export function claim(accounts) { const seen = new Map(), out = []; const L = Object.entries(accounts); for (const [k, a] of L) for (const c of a.chars) if (c.owner === k) seen.set(c.id, k); for (const [k, a] of L) a.chars = a.chars.filter(c => { const o = seen.get(c.id); if (o && o !== k) { out.push(c.name); return false; } if (c.owner && c.owner !== k && accounts[c.owner]) { out.push(c.name); return false; } seen.set(c.id, k); c.owner = k; return true; }); return out; }

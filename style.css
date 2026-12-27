@@ -140,3 +140,4 @@ button{transition:background .12s,border-color .12s,transform .08s}button:active
 .violet{--ce:#8f3ff2}.violet #veil,.violet #wound,.violet #dock .thin.bl i{filter:hue-rotate(-82deg)}
 .online #tracker{top:246px}@media(max-width:900px),(max-height:520px){.online #tracker{top:186px}.touch.online #tracker{top:10px}#pop{font-size:13px;padding:2px 6px}#pop small{display:none}}
 .lives{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);display:flex;gap:5px;z-index:2}.lives i{display:block;width:8px;height:8px;transform:rotate(45deg);background:#2a2230;box-shadow:0 0 0 1.5px #0c0b13}.lives i.on{background:#e8404c}.born{color:var(--gold);font-weight:700}
+#stat .thl{background:#3a1018;color:#ffb0b4}#stat .thl.t4,#stat .thl.t5{background:#a81828;color:#fff}

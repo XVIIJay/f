@@ -53,3 +53,9 @@ In chat: `/admin <key>` once per visit, then `/announce text`, `/kick name`, `/b
 ## Which world is served
 
 The public repository contains only the original pack, so that is what a public server runs. A franchise pack stays private and the server refuses to expose one without `LICENSE_CONFIRMED=yes`; see [CONTENT_LICENSING.md](CONTENT_LICENSING.md). Holders of written permission can keep `licensed/<id>` in a private repository and set `PACK_REPO`, `PACK_TOKEN`, `LICENSE_CONFIRMED=yes` and `PACK=licensed/<id>/index.js`. The token only needs read access to that repository's contents. Pushes there are picked up like any other release. Keep a copy of the permission itself in the private repository.
+
+## Whose character is whose
+
+A device is recognised by a random key it alone holds, never by its address. The key lives in the browser's local storage and its database; no cookie is used. Each character is stamped with the fingerprint of the key that made it, and the server checks that stamp whenever a character is listed, played or deleted.
+
+Devices also hold a signed copy of their own characters, refreshed every 30 seconds of play. If the server's record of that player is missing, the copy is accepted once its signature, key and character are verified. Characters that have died for good are never restored. Set `ADMIN_KEY` so signatures survive a host that wipes its disk; without it, the signing key is `pass.key` in `DATA_DIR` and is lost along with the saves.

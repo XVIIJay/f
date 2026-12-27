@@ -81,8 +81,12 @@ export function gather(ch, items) {
 export function derive(ch, items) {
   const { M, U } = gather(ch, items), P = ch.pot, top = ceilLvl(P), l = soft(ch.lvl, top), ac = 16 + top * .95, a = {}, A = k => shown(P, k, ch.lvl); for (const k in ch.attr) a[k] = soft(ch.attr[k], ac, .4); const g = k => 1 + (M[k] || 0), noCe = TRAITS[ch.trait]?.noCe;
   const raw = ch.path === 'spirit' && ch.awake === 0; if (raw) for (const [k, v] of [['hp', .4], ['physDmg', .45], ['def', .3], ['speed', .08], ['st', .25], ['atkSpeed', .1]]) M[k] = (M[k] || 0) + v; // no technique yet: all of it goes into the body
-  return { M, U, hp: Math.round((82 + a.vigor * 10.4 + l * 10.6) * g('hp') * A('tou')), ce: noCe ? 0 : Math.round((60 + a.reserve * 7 + l * 4) * g('ce') * A('res')), st: Math.round((90 + a.agility * 1.6) * g('st')), phys: (3.4 + a.might * .94 + l * .62) * g('physDmg') * A('str'), tech: (4 + a.output * .98 + l * .6) * g('techDmg') * A('out'), def: (a.vigor * .8 + l * .9) * g('def'), speed: (76 + a.agility * .32) * g('speed') * (1 + (A('spd') - 1) * .55), cost: clamp((1 - (M.cost || 0)) * (1 - a.control * .003) / (1 + (A('ctl') - 1) * .8), .15, 2), ceRegen: (1.6 + a.control * .05) * g('ceRegen'), stRegen: 26 * g('stRegen'), refine: a.control * .6 + a.output * .3 + (M.refine || 0) };
+  return { M, U, hp: Math.round((82 + a.vigor * 10.4 + l * 10.6) * g('hp') * A('tou')), ce: noCe ? 0 : Math.round((60 + a.reserve * 7 + l * 4) * g('ce') * A('res')), st: Math.round((90 + a.agility * 1.6) * g('st')), phys: (3.4 + a.might * .94 + l * .62) * (1 + a.might / 170) * g('physDmg') * A('str'), tech: (4 + a.output * .98 + l * .6) * g('techDmg') * A('out'), def: (a.vigor * .8 + l * .9) * g('def'), speed: (76 + a.agility * .32) * g('speed') * (1 + (A('spd') - 1) * .55), cost: clamp((1 - (M.cost || 0)) * (1 - a.control * .003) / (1 + (A('ctl') - 1) * .8), .15, 2), ceRegen: (1.6 + a.control * .05) * g('ceRegen'), stRegen: 26 * g('stRegen'), refine: a.control * .6 + a.output * .3 + (M.refine || 0) };
 }
+/** Sprinting is where agility shows: a beginner jogs, the best of them are gone. */
+export const runK = sp => 1.75 + clamp((sp - 79) / 17, 0, 1.5);
+/** How far a dodge carries you. */
+export const dashK = sp => 1 + clamp((sp - 78) / 19, 0, 1.4);
 export const RANKS = { guardian: 7, rogue: 7, spirit: 6 };
 /** Power tier drives the soft wall between ordinary fighters and overwhelming ones. */
 export const tierOf = ch => clamp(1 + (ch.rank || 0) * .72 + (soft(ch.lvl, ceilLvl(ch.pot)) - 1) / 22, 1, 7.5);
