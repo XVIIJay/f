@@ -38,10 +38,11 @@ export const aftermath = {
     const cut = (Q, max) => { let n = Q.length - max; if (this.load > BODY.slow && Q.length > 8) n = Math.max(n, Math.ceil(Q.length / 3)); for (let i = 0; i < n; i++) Q[i].gone = 1; }; cut(L, BODY.max); cut(D, BODY.scraps); // the map keeps them oldest first
   },
   // ---- feeding
-  eatTarget(p) { if (p.path !== 'spirit' || p.act || p.channel || p.down || p.hold) return null; let t = null, b = 38; this.near(p.zone, p.x, p.y, 40, o => { if (!(o.kind === 'b' && o.human || o.kind === 'c' && !o.dead && !o.trapped && o.hp < o.maxHp * .6)) return; const d = dist(o, p); if (d < b) { b = d; t = o; } }); return t; },
+  eatTarget(p) { if (p.path !== 'spirit' || p.act || p.channel || p.down || p.hold) return null; let t = null, b = 38; this.near(p.zone, p.x, p.y, 40, o => { if (!(o.kind === 'b' || o.kind === 'c' && !o.dead && !o.trapped && o.hp < o.maxHp * .6)) return; const d = dist(o, p); if (d < b) { b = d; t = o; } }); return t; },
   feed(p) { const t = this.eatTarget(p); if (!t) return false; p.channel = { k: 'eat', id: t.id, t: 0, anim: 'eat' }; this.setDir(p, Math.atan2(t.y - p.y, t.x - p.x)); return true; },
   tickEat(p, q) {
-    const t = this.ents.get(q.id); if (!t || t.gone || t.zone !== p.zone || dist(p, t) > 60 || t.kind === 'c' && t.dead) { p.channel = null; return; } if (t.kind === 'c') { t.stagger = 4; t.vx = t.vy = 0; } if (q.t % 9 === 4) this.fx(t, { e: 'gnaw', id: p.id, x: t.x, y: t.y, v: 0 }, 420); if (q.t < 48) return;
-    p.channel = null; t.eaten = 1; if (t.kind === 'c') this.die(t, p); t.gone = 1; this.heal(p, p.maxHp * .18); p.ce = Math.min(p.maxCe, p.ce + p.maxCe * .3); p.blood = Math.min(100, p.blood + 25); this.gainXp(p, 15 + p.lvl * 5); this.rankXp(p, 4); this.count(p, 'eaten'); this.redden(p, 90, false, 1); this.preyed(p, .5);
+    const t = this.ents.get(q.id); if (!t || t.gone || t.zone !== p.zone || dist(p, t) > 60 || t.kind === 'c' && t.dead) { p.channel = null; return; } if (t.kind === 'c') { t.stagger = 4; t.vx = t.vy = 0; } if (q.t % 9 === 4) this.fx(t, { e: 'gnaw', id: p.id, x: t.x, y: t.y, v: t.app?.curse ? 1 : 0 }, 420); if (q.t < 48) return;
+    p.channel = null; t.eaten = 1; if (t.kind === 'c') this.die(t, p); t.gone = 1; const man = t.kind === 'c' || t.human, k = man ? 1 : .45; this.heal(p, p.maxHp * .18 * k); p.ce = Math.min(p.maxCe, p.ce + p.maxCe * .3 * k); p.blood = Math.min(100, p.blood + 25 * k); this.gainXp(p, Math.round((15 + p.lvl * 5) * k)); this.rankXp(p, 4 * k); this.count(p, 'eaten'); this.redden(p, 90, !man, 1); if (man) this.preyed(p, .5);
+    /* what was in them is in you now: this is a spirit's training ground */ for (const a of man ? ['might', 'vigor'] : [['might', 'vigor', 'agility', 'reserve'][Math.random() * 4 | 0]]) this.trainAttr(p, a, man ? 60 : 70);
   },
 };

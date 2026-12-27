@@ -87,6 +87,8 @@ export function derive(ch, items) {
 export const runK = sp => 1.75 + clamp((sp - 79) / 17, 0, 1.5);
 /** How far a dodge carries you. */
 export const dashK = sp => 1 + clamp((sp - 78) / 19, 0, 1.4);
+/** Nobody holds a post steady for a spirit. The same moves, learned by hunting, feeding and staying alive. */
+export const WILD = { 'move.grab': { eaten: 3 }, 'phys.barrage': { kill: 25, eaten: 5 }, 'def.counterm': { parry: 6, kill: 30 }, 'phys.charge': { kill: 40, eaten: 10 }, 'move.step': { prowl: 30, pdodge: 6 }, 'move.chase': { prowl: 70, launched: 20 }, 'move.blitz': { steps: 100, eaten: 25 }, 'phys.impale': { charged: 45, eaten: 40 } };
 export const RANKS = { guardian: 7, rogue: 7, spirit: 6 };
 /** Power tier drives the soft wall between ordinary fighters and overwhelming ones. */
 export const tierOf = ch => clamp(1 + (ch.rank || 0) * .72 + (soft(ch.lvl, ceilLvl(ch.pot)) - 1) / 22, 1, 7.5);
