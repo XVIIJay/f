@@ -26,11 +26,10 @@ node tools/playtest.js life    # bot plays each level bracket; also: boss, story
 | Move, sprint | WASD, Shift |
 | Light, heavy | Left and right mouse, or J and K |
 | Dodge, guard | Space, F |
-| Flash step, then attack for a speed blitz | Q |
-| Grab, then beat, slam or throw | C, then light, heavy or C |
-| Barrage | Hold X |
-| Run through | Z |
-| Charge a heavy | Hold the heavy button |
+| Flash step, then attack for a speed blitz * | Q |
+| Grab, then beat, slam or throw * | C, then light, heavy or C |
+| Barrage * | Hold X |
+| Charge a heavy * | Hold the heavy button |
 | Swap with your passenger | H |
 | Techniques, domain | 1 to 6, G |
 | Reinforce, heal, circle, shroud | R, T, V, B |
@@ -40,13 +39,11 @@ node tools/playtest.js life    # bot plays each level bracket; also: boss, story
 
 Touch controls appear on phones and tablets. Gamepads work. `F1` in game explains the combat system.
 
-## Potential
-
-Everyone is born with a ceiling, from the bottom ranks to the very top, and six aptitudes: strength, speed, output, reserves, control and toughness. Technique has no say in it. Near the ceiling, flash strikes, stronger opponents and near-deaths count toward a breakthrough, which raises it. That can happen twice.
+Moves marked * are learned in the skill tree.
 
 ## Death
 
-Death is permanent from level 5. A character who has lived long enough and grown strong enough leaves a relic instead, and can live on inside whoever swallows it. See [Mortality and vessels](docs/MORTALITY.md).
+Death is permanent from level 5. Some characters find that death is not quite the end. See [Mortality and vessels](docs/MORTALITY.md).
 
 ## Documentation
 

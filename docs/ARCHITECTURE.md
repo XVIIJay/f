@@ -26,7 +26,12 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `director.js` | Spawning, incidents, raids, nests, interactable objects |
 | `legacy.js` | Downed state, permanent death, blood, relics, vessels, takeovers, vessel vows, finishers |
 | `moves.js` | Flash step, blitz, grabs, throws, barrages, impaling, bloodied faces, disarming |
-| `potential.js` | Birth ceilings, aptitudes, breakthroughs |
+| `potential.js` | Birth ceilings, aptitudes, breakthroughs. Never sent to the client |
+| `close.js` | Close-range forms of techniques, height, cuts and scars |
+| `terrain.js` | Breakable scenery, craters, launching people into things, rebuilding in real time |
+| `pressure.js` | Presence: freezing, kneeling, and shaking it off |
+| `training.js` | Ten exercises, generated and judged by the server |
+| `mind.js` | A passenger's grip and intrusions; strangers as vessels |
 | `appearance.js` | Catalogue of character parts, randomiser, sanitiser |
 
 The map is never sent over the network. Server and clients build it from the same pack.
@@ -49,5 +54,13 @@ A technique is data. Each skill lists steps the engine knows: `proj`, `beam`, `b
 Two flags change how a technique behaves. `ruinous: 1` on a technique makes it cost far more without the matching birth trait. `tame: { mob, hp }` on a skill locks it until the player defeats that creature alone.
 
 Tests for a licensed pack live beside it, in `licensed/<pack>/tests` (run with `node --test licensed/<pack>/tests/*.test.js`), so protected names stay out of the public tree.
+
+`close: ['form', 'Name']` on a skill gives it a close-range form. Forms: `skyfall`, `flurry`, `crush`, `drag`, `pin`, `pointblank`, `switchup`, `juggle`. `scale: 1` on a step ties its size to the caster's output, and `scar` is the chance to leave a cut.
+
+Anyone who gives or advances a quest is anchored to the first entry in their schedule and never leaves it.
+
+### Drawn heads
+
+`client/heads.js` holds complete hairstyles as small polygons for the front, side and back. A pack may export `heads` with its own, including entirely inhuman ones (`whole: 1`), and refer to them with `hd: 'name'` in an appearance.
 
 Quest steps are `goto`, `kill`, `boss`, `talk`, `find`, `survive`, `spar`, `collect`, `flash`, `nest`, `finish` and `choice`. A choice can set flags, change reputation or relationships, raise wanted level or grant a permanent perk. Mark a quest `fixed: 1` when its outcome cannot change, so the journal can say so.

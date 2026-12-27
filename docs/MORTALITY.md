@@ -17,11 +17,12 @@ Losing a limb causes heavy bleeding that lasts until bandaged, treated, or close
 ## Open wounds
 
 - **Bloodied face.** Hard blows to the head draw blood in three stages, shown on the character. Health loss depends on how far the attacker outclasses the defender in strength, level and defense. Bandages stop it; rest washes it off.
-- **Run through.** A piercing blow against someone staggered or weaker leaves a hole through the chest and heavy bleeding. Bandages stop the bleeding. Only a medkit, a doctor or sustained reversal closes the hole.
+- **Run through.** A fully charged heavy that was not turned into a flash strike goes straight through a weaker opponent, leaving a hole through the chest and heavy bleeding.
+- **Cuts.** Slashing techniques leave cuts on the body. A medkit, a doctor or sustained reversal closes them. After a few minutes untreated they set into scars, and scars are permanent. Bandages stop the bleeding. Only a medkit, a doctor or sustained reversal closes the hole.
 
 ## Relics
 
-A character may become a relic at level 45, after 12 in-game days, at the sixth rank of their path or higher, if nobody else holds the place. They choose markings (30 designs), the form of the pieces and how many (5 to 20). A character who dies while eligible becomes one automatically.
+A character may become a relic. The conditions are in `SEAL` in `legacy.js` and are never sent to the client: players are meant to find out. They choose markings (30 designs), the form of the pieces and how many (5 to 20). A character who dies while eligible becomes one automatically.
 
 There is one player relic per world at a time. Two older, non-player relics are always present as well, plus any the pack marks `always`, which return three in-game days after being destroyed. Pieces are scattered in dangerous regions and guarded.
 
@@ -32,13 +33,21 @@ Swallowing a piece makes you the vessel. More pieces make the passenger stronger
 | Vessel type | Who | Takeover |
 | --- | --- | --- |
 | Cage | About 40% of people, plus dense or zero-energy constitutions | Only through a vow |
-| Open | Everyone else | Any time, with a cooldown, for up to five minutes |
+| Open | Everyone else | When the passenger's grip is strong enough, for up to five minutes |
 
 Vows: One Minute (saved from death daily), Borrowed Strength (+20% damage), The Open Door (you call them out), Shared Flesh (wounds and limbs mended). Each gives the passenger a matching right.
 
 The passenger sees through the vessel's eyes while online. The vessel is told when they fall asleep and when they wake. `H` swaps. During a takeover the passenger has complete control: their name, level, technique and stats in the vessel's flesh. If a passenger logs in while the vessel is offline, they wait and wake when the vessel returns.
 
 **If the vessel dies, the passenger dies too, and the place opens for someone else.**
+
+### Grip
+
+`src/engine/mind.js`. A passenger's grip runs from 0 to 100. It rises slowly with pieces eaten, and faster while the vessel is hurt, bleeding, fighting or killing. Meditation lowers it. It is spent on intrusions: speaking through the vessel's skin, moving their arm, letting everyone nearby feel you, looking past them for strong targets. Lending strength is free and raises it. At 55 the body can be taken; the higher the grip, the longer it lasts. Cages cap at 45 without a vow.
+
+### Strangers
+
+A sealed player with no vessel can wake inside a stranger: an ordinary person, played by the simulation, who swallowed a piece. If the stranger dies, or the passenger leaves, the pieces scatter again and nobody is lost. While a player holds the seat, the pack's `always` ancient withdraws; it returns when the seat is empty.
 
 ### Taking the body back
 

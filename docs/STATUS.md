@@ -16,6 +16,9 @@
 - Flash steps, speed blitzes, grabs, throws, barrages, charged heavies, impaling, bleeding faces and disarming, all scaled by relative strength and speed
 - Latent potential: birth ceilings, aptitudes and breakthroughs, separate from technique
 - Second life for vessels: possession or a berserk body in place of a wipe, and a server-judged struggle to take it back
+- Close-range forms for most techniques, permanent scars, presence and fear
+- Scenery that cracks, opens, collapses and is rebuilt in real time, shared online and saved
+- Training with ten generated exercises; quest-critical people who stay put; a trail to the next objective
 - Finishers for every weapon type and technique; protected starting grounds for each path
 - Shared-world server with accounts, parties, duels, contested PvP, trading and organisations
 
@@ -30,6 +33,7 @@
 ## Not built
 
 - Account recovery, moderation and reporting tools, chat filtering
+- Protection against software that reads the screen: training resists recorded and repeated input, not a bot that sees
 - Horizontal scaling: one process holds one world
 - Client prediction for attacks. Movement is predicted; attacks wait for the server, which will be felt on slow connections
 - Localisation

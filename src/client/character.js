@@ -4,7 +4,7 @@ import { Buf, ramp, col } from './pixel.js';
 import { ANIMS, animFrame } from './anim.js';
 import { locks, CAPS } from './hair.js';
 import { MARKSETS, TOPS, JACKETS, PANTS, SHOES, GLOVES, BELTS, FORMS, EYES } from '../engine/appearance.js';
-import { rnd2 } from '../engine/util.js';
+import { rnd2 } from '../engine/util.js'; import { headSpec, paintHead } from './heads.js';
 export const FW = 72, FH = 72, CX = 36, GY = 60;
 const D = Math.PI / 180;
 
@@ -75,7 +75,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
         if (innerSl && t < innerSl) return a.topC;
         if (VM && VMA.some(([p, q]) => t >= p && t < q)) return a.vmC;
         if (a.bmark) { const k = a.bmark; if ((k === 1 && (t > .6 && t < .7 || t > .8 && t < .86)) || (k === 2 && ((t * 17 | 0) % 2)) || (k === 4 && ((t * 11 | 0) % 3 === 0)) || (k === 7 && ((t * 8 | 0) % 2))) return a.markC; if (k === 5) return (t * 16 | 0) % 4 ? '#f1f1ee' : '#d8cbb0'; if (k === 6 && (t * 13 | 0) % 5 === 0) return '#c98d8c'; }
-        return a.curse && a.pat && rnd2(t * 10 | 0, isL ? 1 : 0, a.pat) > .6 ? a.patC : sk;
+        return a.pat === 8 ? a.patC : a.curse && a.pat && rnd2(t * 10 | 0, isL ? 1 : 0, a.pat) > .6 ? a.patC : sk;
       });
       LY.flush(buf);
       if (F.bug || a.ch === 5) { const q = pr(h); LY.put(q[0], q[1] + 1, a.patC, 1); LY.flush(buf, false, false); }
@@ -101,9 +101,9 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
         if (a.sh && 1 - t < (sh.h || 0)) return sh.wrap ? ((t * 20 | 0) % 3 ? '#f1f1ee' : '#d8cbb0') : a.shC;
         if (t < L0 && !(pt.torn && t > .55 && rnd2(t * 9 | 0, sgn, 3) > .5)) return pt.line && Math.abs(t - .5) < .4 && (t * 14 | 0) % 7 === 0 ? a.topC2 : pt.cuff && t > L0 - .12 ? (pt.wide === 2 ? '#d8cbb0' : a.ptC) : pt.over && t > .4 ? '#1c1e2b' : a.ptC;
         if (sh.sock && 1 - t < sh.sock) return '#f1f1ee';
-        return a.curse && a.pat && rnd2(t * 8 | 0, sgn, a.pat + 9) > .6 ? a.patC : sk;
+        return a.pat === 8 ? a.patC : a.curse && a.pat && rnd2(t * 8 | 0, sgn, a.pat + 9) > .6 ? a.patC : sk;
       });
-      if (!lost[k]) { const fx = side ? 1 : 0, m = a.sh && !sh.open ? a.shC : sk; const y = C[1]; for (let i = -1; i <= 1 + fx; i++) LY.put(C[0] + i, y, m); if (up || !side) { LY.put(C[0], y + (up ? 0 : 1), m); LY.put(C[0] + 1, y + (up ? 0 : 1), m); LY.put(C[0] - 1, y + (up ? 0 : 1), m); } if (sh.sole) for (let i = -1; i <= 1 + fx; i++) LY.put(C[0] + i, y + 1, sh.sole === 2 ? '#6b4a35' : '#f1f1ee'); if (sh.open && a.sh) LY.put(C[0], y, a.shC); }
+      if (!lost[k]) { const fx = side ? 1 : 0, m = a.sh && !sh.open ? a.shC : a.pat === 8 ? a.patC : sk; const y = C[1]; for (let i = -1; i <= 1 + fx; i++) LY.put(C[0] + i, y, m); if (up || !side) { LY.put(C[0], y + (up ? 0 : 1), m); LY.put(C[0] + 1, y + (up ? 0 : 1), m); LY.put(C[0] - 1, y + (up ? 0 : 1), m); } if (sh.sole) for (let i = -1; i <= 1 + fx; i++) LY.put(C[0] + i, y + 1, sh.sole === 2 ? '#6b4a35' : '#f1f1ee'); if (sh.open && a.sh) LY.put(C[0], y, a.shC); }
       LY.flush(buf);
     });
   };
@@ -171,12 +171,14 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   });
 
   // --- head
+  { const q = headSpec(a); if (q && !up) part(-4.8, () => { const c = pr(headC); paintHead(side ? q.s : q.f, '<', LY, buf, a, Math.round(c[0]), Math.round(c[1]) - 5); }); }
   part(side ? 3 : up ? 3 : 3.5, () => drawHead(a, pr(headC), side, up, buf, opt, frame));
   // --- neckwear
   if (a.nk) part(3.2, () => { const q = pr(ch), c = a.nkC; q[1] -= 0; const w = side ? 3 : 4; if (a.nk <= 2) { LY.row(q[0] - w, q[0] + w, q[1] - 1, c); LY.row(q[0] - w, q[0] + w, q[1], c); const n = a.nk === 2 ? 11 : 4; for (let i = 0; i < n; i++) { const bx = side ? q[0] - 3 - i * .8 : q[0] + (up ? 1 : -2), by = q[1] + (side ? i * .5 + Math.sin(i + frame) * .8 : i); LY.brush(bx, by, 2, c); } } else if (a.nk === 3) LY.row(q[0] - 2, q[0] + 2, q[1] - 1, c); else if (a.nk === 4) for (let i = -4; i <= 4; i++) LY.put(q[0] + i * .9, q[1] + 3 - Math.abs(i) * .7, i % 2 ? c : '#f1f1ee'); else if (a.nk === 5) for (let i = -3; i <= 3; i++) LY.put(q[0] + i, q[1] + 2.5 - Math.abs(i) * .8, i % 2 ? '#e8d44a' : '#a9aeba'); else if (a.nk === 6 && !up) for (let i = 0; i < 6; i++) LY.put(q[0] + (side ? 2 : i % 2 * .6), q[1] + i, c); else if (a.nk === 7) { LY.row(q[0] - 2, q[0] + 2, q[1] - 1, '#f1f1ee'); LY.row(q[0] - 2, q[0] + 2, q[1], '#d8cbb0'); } LY.flush(buf); });
 
   parts.sort((x, y) => x[0] - y[0] || x[2] - y[2]); for (const q of parts) q[1]();
   if (a.hole && !F.blob && !F.beast) { const q = pr([(ch[0] + pel[0]) / 2, side ? 0 : -.6, pel[2] + (ch[2] - pel[2]) * .56]), hx = Math.round(q[0]), hy = Math.round(q[1]), rd = a.curse ? ['#2a1038', '#6a3a9a', '#a46ad0'] : ['#3a0610', '#8a1224', '#d03a48']; for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) { const d = x * x + y * y; if (d > 10) continue; if (!buf.get(hx + x, hy + y)) continue; if (d <= 3) buf.d[(hy + y) * FW + hx + x] = 0x01000000; /* see-through, but still counts as filled for the outline */ else buf.set(hx + x, hy + y, col(rd[d > 7 ? 1 : d > 4 ? 0 : 2])); } for (let i = 4; i < 13; i++) { if (buf.get(hx - 1, hy + i)) buf.set(hx - 1, hy + i, col(rd[1])); if (i < 9 && buf.get(hx + 1, hy + i)) buf.set(hx + 1, hy + i, col(rd[i & 1 ? 1 : 0])); if (i > 6 && buf.get(hx, hy + i)) buf.set(hx, hy + i, col(rd[1])); } }
+  if (a.sc && !F.blob) { const hq = pr(headC), tq = pr(ch), sk4 = ramp(sk); for (const w of a.sc.split(';')) { const [x, y, d, f] = w.split(' ').map(Number), face = y < 0, X = Math.round(face ? hq[0] + x + (side ? 1.5 : 0) : tq[0] + x * (side ? .6 : 1)), Y = Math.round(face ? hq[1] - 5 - y + 1 : tq[1] + y), [dx, dy] = [[1, 1], [1, -1], [1, 0], [.5, 1]][d], l = face ? 2 : 3; if (face && up) continue; for (let i = -l; i <= l; i++) { const px = Math.round(X + dx * i), py = Math.round(Y + dy * i), o = buf.get(px, py); if (!o) continue; if (f) { buf.set(px, py, col(a.curse ? (Math.abs(i) < l ? '#a46ad0' : '#4a2070') : Math.abs(i) < l ? '#d8203a' : '#6a0c1a')); if (i === 0 && buf.get(px, py + 1)) buf.set(px, py + 1, col(a.curse ? '#4a2070' : '#8a1224')); } else buf.set(px, py, Math.abs(i) < l ? sk4[4] : sk4[1]); } } }
   // selective outline: silhouette edge takes a very dark version of the adjacent colour
   const src = buf.d.slice(); for (let y = 1; y < FH - 1; y++) for (let x = 1; x < FW - 1; x++) { const i = y * FW + x; if (src[i]) continue; const n = src[i + FW] || src[i - 1] || src[i + 1] || src[i - FW]; if (n) { const r = n & 255, g = n >> 8 & 255, b = n >> 16 & 255; buf.d[i] = (255 << 24 | (b * .2 + 14) << 16 | (g * .16 + 6) << 8 | (r * .2 + 8)) >>> 0; } }
   if (an.lie) return layDown(buf, side);
@@ -185,7 +187,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
 function layDown(b, side) { const o = new Buf(FW, FH); for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const c = b.d[y * FW + x]; if (c) o.set(CX + (GY - 18 - y), GY - 5 + (x - CX), c); } return o; }
 const shades = new Map();
 function shadeName(h) { let s = shades.get(h); if (!s) { const n = parseInt(h.slice(1), 16), f = v => Math.max(0, Math.min(255, v > 60 ? v * .72 : v + 26)) | 0; s = '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => f(v).toString(16).padStart(2, '0')).join(''); shades.set(h, s); } return s; }
-function patternAt(a, x, y, m) { x |= 0; y |= 0; switch (a.pat) { case 1: return (y + (x >> 2)) % 4 === 0 ? a.patC : m; case 2: return rnd2(x >> 2, y >> 2, 7) > .62 ? a.patC : m; case 3: return x % 7 === 3 || (y % 6 === 3 && x % 2) ? a.patC : m; case 4: return (x + (y & 1)) % 2 === 0 && y % 2 === 0 ? a.patC : m; case 5: return Math.abs(Math.sin(x * .9 + y * .7) + Math.sin(y * 1.3)) < .25 ? a.patC : m; case 6: return rnd2(x >> 1, y >> 1, 11) > .82 ? a.patC : m; case 7: return x > CX ? a.patC : m; } return m; }
+function patternAt(a, x, y, m) { x |= 0; y |= 0; switch (a.pat) { case 1: return (y + (x >> 2)) % 4 === 0 ? a.patC : m; case 2: return rnd2(x >> 2, y >> 2, 7) > .62 ? a.patC : m; case 3: return x % 7 === 3 || (y % 6 === 3 && x % 2) ? a.patC : m; case 4: return (x + (y & 1)) % 2 === 0 && y % 2 === 0 ? a.patC : m; case 5: return Math.abs(Math.sin(x * .9 + y * .7) + Math.sin(y * 1.3)) < .25 ? a.patC : m; case 6: return rnd2(x >> 1, y >> 1, 11) > .82 ? a.patC : m; case 7: return x > CX ? a.patC : m; case 9: return (x * 3 + y * 5) % 11 < 3 ? a.patC : m; } return m; }
 
 const FW2 = [[4, 5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5, 4, 2.6], [4, 5, 5.4, 5.4, 5.4, 5.4, 5.4, 5, 4.4, 3.4, 2.2], [4, 5, 5.6, 5.6, 5.6, 5.6, 5.6, 5.6, 5.4, 4.8, 3.6], [4, 5, 5.4, 5.4, 5.4, 5.4, 5.2, 4.8, 3.8, 2.6, 1.2], [4.4, 5.6, 6, 6, 6, 6, 6, 6, 5.4, 4.4, 3], [3.6, 4.6, 5, 5, 5, 5, 5, 4.8, 4.2, 3.4, 2]];
 function drawHead(a, c, side, up, buf, opt, frame) {
@@ -218,19 +220,20 @@ function drawHead(a, c, side, up, buf, opt, frame) {
       if (side) { if (x > cx + (g === 'f' ? (longF ? 2 : j < 5 ? 9 : 0) : 0)) L.m[i] = null; }
       else if (g === 'b' && Math.abs(x - cx) < 5) L.m[i] = null; else if (g === 'f' && !longF && j > 5 && Math.abs(x - cx) < 4) L.m[i] = null; } };
   const run = l => { l.sort((x, y) => x.d - y.d); for (const q of l) { if (hatHide && q.o.g !== 's' && q.o.l[1] > 30 && typeof q.o.l[0] === 'number') continue; q.f(); if (l === front) clip(q.o.g); L.flush(buf, false, true, 1); } };
-  if (showHair) run(behind);
+  const HD = headSpec(a), ops = HD && (side ? HD.s : up ? HD.b : HD.f); if (HD) { if (up) paintHead(ops, '<', L, buf, a, cx, y0); } else if (showHair) run(behind);
   // skull
-  if (ch === 0 || ch === 5 || ch === 6 || ch === 9) for (let i = 0; i < 11; i++) { const w = rows[i]; if (side) L.row(cx - Math.min(4.6, w), cx + Math.min(4.4, w - (i > 8 ? .2 : .6)), y0 + i, (x, y) => C ? patternAt(a, x, y, sk) : sk); else L.row(cx - w + (w % 1 ? .5 : 0), cx + w - (w % 1 ? .5 : 0), y0 + i, (x, y) => C ? patternAt(a, x, y, sk) : sk); }
+  if (HD?.whole) { /* the drawn head replaces the skull */ } else if (ch === 0 || ch === 5 || ch === 6 || ch === 9) for (let i = 0; i < 11; i++) { const w = rows[i]; if (side) L.row(cx - Math.min(4.6, w), cx + Math.min(4.4, w - (i > 8 ? .2 : .6)), y0 + i, (x, y) => C ? patternAt(a, x, y, sk) : sk); else L.row(cx - w + (w % 1 ? .5 : 0), cx + w - (w % 1 ? .5 : 0), y0 + i, (x, y) => C ? patternAt(a, x, y, sk) : sk); }
   else drawCurseHead(a, ch, cx, cy, y0, side, up, frame);
   L.flush(buf);
-  if (ch === 0 || ch === 5) { // ears
+  if ((ch === 0 || ch === 5) && !HD?.whole) { // ears
     if (!side) { for (const s of [-1, 1]) { const x = cx + s * Math.round(rows[5] + .4); L.put(x, y0 + 5, sk, s > 0 ? 1 : 2); L.put(x, y0 + 6, sk, 1); L.flush(buf, false, false); if (a.er) earring(a, buf, x, y0 + 7); } }
     else { buf.set(cx - 1, y0 + 5, ramp(sk)[1]); buf.set(cx - 1, y0 + 6, ramp(sk)[1]); buf.set(cx, y0 + 5, ramp(sk)[1]); if (a.er) earring(a, buf, cx - 1, y0 + 7); }
   }
-  if (!up) { drawFace(a, cx, y0, side, buf, ex, ch, opt); if (a.vm) vesselFace(a, cx, y0, side, buf); if (a.fb) bloodyFace(a, cx, y0, side, buf); }
+  if (HD) { paintHead(ops, '', L, buf, a, cx, y0); if (HD.whole) paintHead(ops, '=', L, buf, a, cx, y0); }
+  if (!up) { if (!HD?.whole) drawFace(a, cx, y0, side, buf, ex, ch, opt); if (a.vm) vesselFace(a, cx, y0, side, buf); if (a.fb) bloodyFace(a, cx, y0, side, buf); }
   // cap + front hair
   const cap = CAPS[a.hb];
-  if (showHair && cap !== 'none') {
+  if (HD && !HD.whole) paintHead(ops, '=', L, buf, a, cx, y0); if (!HD && showHair && cap !== 'none') {
     const hx = a.hg === 5 ? a.hairC2 : a.hairC, bald = cap === 'buzz', mo = cap === 'mohawk';
     for (let i = -1; i < 10; i++) {
       const w = i < 0 ? 3.4 : rows[i] + (bald || mo ? 0 : .5); if (i < 0 && (bald || mo)) continue;
@@ -240,7 +243,7 @@ function drawHead(a, c, side, up, buf, opt, frame) {
     }
     if (bald || mo) for (let j = 0; j < L.t.length; j++) if (L.m[j] && L.t[j] < 0) L.t[j] = 1; L.flush(buf, true, false);
   }
-  if (showHair) run(front);
+  if (!HD && showHair) run(front);
   if (a.hx === 5 || a.hx === 6 || a.hx === 8) { const c2 = a.hatC; if (a.hx === 5) { const q = side ? [cx - 5, y0 + 1] : [cx + (up ? 0 : 5), y0]; L.brush(q[0] - 1, q[1], 2, c2); L.brush(q[0] + 2, q[1], 2, c2); } else if (a.hx === 8) { L.put(cx + 3, y0 + 2, '#e8d44a', 3); L.put(cx + 4, y0 + 3, '#e8d44a', 3); } else for (const i of [0, 1, 2]) L.put(cx + 5, y0 + 5 + i * 2, i % 2 ? '#f1f1ee' : c2, 2); L.flush(buf); }
   if (C) curseExtras(a, cx, cy, y0, side, up, buf, frame);
   headgear(a, cx, y0, side, up, buf);

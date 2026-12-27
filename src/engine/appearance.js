@@ -23,6 +23,8 @@ export const HAIR_FRONT = ['None', 'Spiky fringe', 'Swept left', 'Swept right', 
 export const HAIR_BACK = ['Shaved', 'Short', 'Spiked up', 'Swept back spikes', 'Wild mane', 'Long straight', 'High ponytail', 'Low ponytail', 'Twin tails', 'Bun', 'Topknot', 'Bob', 'Braid', 'Curls', 'Wolf cut', 'Afro', 'Undercut', 'Locs', 'Mohawk', 'Waist-length spikes', 'Half-up', 'Bald'];
 export const HAIR_SIDE = ['None', 'Short', 'Sideburns', 'Long locks', 'Jaw length', 'Flared spikes', 'Braids', 'Asymmetric', 'Curled'];
 export const HAIR_EXTRA = ['None', 'Antenna', 'Twin antenna', 'Crown spikes', 'Nape tail', 'Ribbon', 'Beads', 'Cowlick', 'Hairpins'];
+/** Complete drawn hairstyles; 0 means the hair is assembled from the parts below. Art lives in client/heads.js. */
+export const HAIR_STYLE = ['Built from parts', 'Swept-up spikes', 'Raised crown', 'Unruly spikes', 'Tousled', 'Neat side part', 'Long, blunt fringe', 'High tail', 'Jaw-length bob', 'Tied back', 'Twin tufts', 'Over one eye', 'Topknot, shaved sides', 'Braid across the face', 'Three tied locks', 'Close crop', 'Low bun with ribbon', 'Wrapped side locks', 'Fluffy crop'];
 export const HAIR_GRAD = ['Solid', 'Dipped tips', 'Long gradient', 'Streaks', 'Two-tone split', 'Dark roots'];
 // t=type flags consumed by the renderer. sleeve 0..1, len = coat tail rows
 export const TOPS = [{ n: 'None' }, { n: 'T-shirt', sleeve: .4 }, { n: 'Tank top', sleeve: 0 }, { n: 'Long sleeve', sleeve: .95 }, { n: 'Turtleneck', sleeve: .95, neck: 1 }, { n: 'Shirt & tie', sleeve: .95, tie: 1, collar: 1 }, { n: 'Training gi', sleeve: .5, cross: 1 }, { n: 'Chest wraps', sleeve: 0, wrap: 1 }, { n: 'Striped tee', sleeve: .4, stripe: 1 }, { n: 'Compression', sleeve: .95, tight: 1 }, { n: 'Sweater', sleeve: .95, hem: 1 }, { n: 'Polo', sleeve: .4, collar: 1 }, { n: 'Ringer tee', sleeve: .4, hem: 1, neck2: 1 }, { n: 'Sailor top', sleeve: .5, sailor: 1 }];
@@ -45,7 +47,7 @@ export const CMASKS = ['None', 'Bone half', 'Porcelain', 'Noh smile', 'Iron muzz
 export const CMOUTHS = ['None', 'Fangs', 'Wide grin', 'Vertical', 'Stitched', 'Tusks', 'Belly mouth'];
 export const TAILS = ['None', 'Whip', 'Spiked', 'Fishtail', 'Twin', 'Vine'];
 export const SPIKES = ['None', 'Dorsal', 'Shoulders', 'Quills', 'Plant growth', 'Crystal'];
-export const PATTERNS = ['Plain', 'Stripes', 'Patches', 'Stitch seams', 'Scales', 'Veins', 'Spots', 'Two-tone'];
+export const PATTERNS = ['Plain', 'Stripes', 'Patches', 'Stitch seams', 'Scales', 'Veins', 'Spots', 'Two-tone', 'Dark limbs', 'Mottled'];
 // Vessel markings: face (half, mirrored; xy with hex y), arm bands (percent of limb), chest motif, e = second pair of eyes.
 export const MARKSETS = [
   { n: 'None', f: '', a: '', c: 0 },
@@ -83,13 +85,13 @@ const N = a => a.length;
 /** [path, count, kind] – kind 'c' = colour index list. Drives UI, randomiser and validation at once. */
 export const FIELDS = {
   h: [-2, 2], b: [-1, 2], face: N(FACES), eye: N(EYES), brow: N(BROWS), nose: N(NOSES), mouth: N(MOUTHS), expr: N(EXPRS), mark: N(MARKS), mark2: N(MARKS), bmark: N(BODYMARKS),
-  hf: N(HAIR_FRONT), hb: N(HAIR_BACK), hs: N(HAIR_SIDE), hx: N(HAIR_EXTRA), hg: N(HAIR_GRAD), hv: [-2, 3],
+  hd: N(HAIR_STYLE), hf: N(HAIR_FRONT), hb: N(HAIR_BACK), hs: N(HAIR_SIDE), hx: N(HAIR_EXTRA), hg: N(HAIR_GRAD), hv: [-2, 3],
   top: N(TOPS), jk: N(JACKETS), pt: N(PANTS), sh: N(SHOES), gl: N(GLOVES), bl: N(BELTS), hat: N(HATS), fw: N(FACEWEAR), nk: N(NECK), bk: N(BACK), er: N(EARS),
   form: N(FORMS), ch: N(CHEADS), ce: N(CEYES), hn: N(HORNS), cm: N(CMASKS), cmo: N(CMOUTHS), tl: N(TAILS), sp: N(SPIKES), pat: N(PATTERNS), limbs: [0, 2],
 };
 export const COLORS = ['skin', 'eyeC', 'eyeC2', 'markC', 'hairC', 'hairC2', 'topC', 'topC2', 'jkC', 'jkC2', 'ptC', 'shC', 'glC', 'blC', 'hatC', 'fwC', 'nkC', 'bkC', 'patC', 'glow'];
 export const DEFAULT = {
-  curse: 0, h: 0, b: 0, face: 0, eye: 0, brow: 1, nose: 1, mouth: 0, expr: 0, mark: 0, mark2: 0, bmark: 0, hf: 1, hb: 1, hs: 1, hx: 0, hg: 0, hv: 0, top: 1, jk: 0, pt: 0, sh: 1, gl: 0, bl: 0, hat: 0, fw: 0, nk: 0, bk: 0, er: 0,
+  curse: 0, h: 0, b: 0, face: 0, eye: 0, brow: 1, nose: 1, mouth: 0, expr: 0, mark: 0, mark2: 0, bmark: 0, hd: 0, hf: 1, hb: 1, hs: 1, hx: 0, hg: 0, hv: 0, top: 1, jk: 0, pt: 0, sh: 1, gl: 0, bl: 0, hat: 0, fw: 0, nk: 0, bk: 0, er: 0,
   form: 0, ch: 0, ce: 0, hn: 0, cm: 0, cmo: 0, tl: 0, sp: 0, pat: 0, limbs: 0,
   skin: '#f8d3b4', eyeC: '#22222a', eyeC2: '', markC: '#b03a34', hairC: '#17161d', hairC2: '#4460c0', topC: '#f1f1ee', topC2: '#b03a34', jkC: '#1c1e2b', jkC2: '#c7a040', ptC: '#2b2f45', shC: '#6b4a35', glC: '#1c1e2b', blC: '#6b4a35', hatC: '#b03a34', fwC: '#1c1e2b', nkC: '#b03a34', bkC: '#54407e', patC: '#40303f', glow: '',
 };
@@ -98,7 +100,7 @@ export function randomAppearance(seed, curse = false, base = {}) {
   const r = seed instanceof Rng ? seed : new Rng(seed), i = k => { const f = FIELDS[k]; return Array.isArray(f) ? r.int(f[0], f[1]) : r.int(0, f - 1); };
   const a = { ...DEFAULT };
   for (const k of ['face', 'eye', 'brow', 'nose', 'mouth', 'hf', 'hb', 'hs', 'top', 'pt', 'sh']) a[k] = i(k);
-  a.h = r.int(-1, 2); a.b = r.pick([-1, 0, 0, 0, 1, 1, 2]); a.hv = r.int(-1, 1); a.top = Math.max(1, a.top); a.sh = Math.max(1, a.sh);
+  if (!curse && r.chance(.8)) a.hd = r.int(1, HAIR_STYLE.length - 1); a.h = r.int(-1, 2); a.b = r.pick([-1, 0, 0, 0, 1, 1, 2]); a.hv = r.int(-1, 1); a.top = Math.max(1, a.top); a.sh = Math.max(1, a.sh);
   if (r.chance(.65)) a.jk = i('jk'); if (r.chance(.2)) a.hx = i('hx'); if (r.chance(.25)) a.hg = i('hg'); if (r.chance(.18)) a.mark = i('mark'); if (r.chance(.12)) a.bmark = i('bmark');
   if (r.chance(.25)) a.gl = i('gl'); if (r.chance(.4)) a.bl = i('bl'); if (r.chance(.15)) a.hat = i('hat'); if (r.chance(.2)) a.fw = i('fw'); if (r.chance(.2)) a.nk = i('nk'); if (r.chance(.1)) a.bk = i('bk'); if (r.chance(.2)) a.er = i('er');
   a.skin = r.pick(SKINS); a.hairC = r.chance(.7) ? HAIR_COLORS[r.int(0, 6)] : r.pick(HAIR_COLORS); a.hairC2 = r.pick(HAIR_COLORS); a.eyeC = r.pick(EYE_COLORS); if (r.chance(.04)) a.eyeC2 = r.pick(EYE_COLORS);

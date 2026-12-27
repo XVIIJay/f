@@ -64,5 +64,5 @@ export function locks(a) {
   const k = [a.hf, a.hb, a.hs, a.hx].join(); let l = cache.get(k); if (l) return l;
   const r = new Rng(a.hf * 31 + a.hb * 7 + 5);
   l = [...BK[a.hb](r).map(x => ({ l: x, g: 'b' })), ...SD[a.hs](r).map(x => ({ l: x, g: 's' })), ...FR[a.hf](r).map(x => ({ l: x, g: 'f' })), ...EX[a.hx](r).map(x => ({ l: x, g: 'x' }))];
-  cache.set(k, l); return l;
+  for (const o of l) { const q = o.l; if (typeof q[0] === 'number' && q[1] > 50 && q[4] > .3 && o.g === 'b') { q[2] *= .62; q[6] *= 1.15; } } cache.set(k, l); return l; // upright locks read as tufts, not towers
 }
