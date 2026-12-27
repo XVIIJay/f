@@ -13,6 +13,24 @@ export const STATS = {
   efficiency: ['Efficiency', 'Lowers the Brine cost of everything. Adds no damage.'],
 };
 
+// ---- Appearance. key: [label, how many options, group]. Every number is a choice the sprite shader draws.
+export const LOOK = {
+  skin: ['Skin', 12, 'Body'], build: ['Build', 4, 'Body'], eyes: ['Eye colour', 10, 'Body'], eyeshape: ['Eyes', 4, 'Body', ['Open', 'Soft', 'Narrow', 'Sharp']], brows: ['Brows', 4, 'Body', ['Level', 'Heavy', 'Raised', 'None']], scar: ['Marks', 8, 'Body', ['None', 'Eye scar', 'Cheek scar', 'Freckles', 'Beauty mark', 'Cheek ink', 'Brow ink', 'Pale patch']], beard: ['Facial hair', 5, 'Body', ['None', 'Stubble', 'Goatee', 'Full beard', 'Moustache']],
+  hair: ['Style', 14, 'Hair', ['Shaved', 'Crop', 'Tousled', 'Side part', 'Curtains', 'Heavy fringe', 'Slicked', 'Afro', 'Mohawk', 'Curls', 'Locs', 'Swept up', 'Bowl', 'Long sweep']], back: ['Back', 8, 'Hair', ['None', 'Nape', 'Bob', 'Long', 'Ponytail', 'Twin tails', 'Bun', 'Braid']], hairc: ['Colour', 16, 'Hair'], streak: ['Streak', 17, 'Hair'],
+  top: ['Outerwear', 10, 'Clothes', ['Hoodie', 'Blazer', 'Long coat', 'Bomber', 'Track jacket', 'Raincoat', 'T-shirt', 'Vest top', 'Knit jumper', 'Gilet']], coat: ['Outer colour', 16, 'Clothes'], shirt: ['Shirt colour', 16, 'Clothes'], pants: ['Legs', 5, 'Clothes', ['Slim', 'Wide', 'Shorts', 'Skirt', 'Cargo']], legs: ['Leg colour', 16, 'Clothes'], shoes: ['Shoes', 16, 'Clothes'],
+  hat: ['Head', 6, 'Extras', ['Nothing', 'Cap', 'Beanie', 'Bucket hat', 'Hood up', 'Hard hat']], hatc: ['Head colour', 16, 'Extras'], face: ['Face', 8, 'Extras', ['Nothing', 'Glasses', 'Dark glasses', 'Face mask', 'Eyepatch', 'Plaster', 'Earrings', 'Headphones']], neck: ['Worn', 7, 'Extras', ['Nothing', 'Scarf', 'Satchel', 'Backpack', 'Chain', 'Tie', 'Gloves']], neckc: ['Worn colour', 16, 'Extras'],
+};
+
+// ---- The Houses: old families whose blood learned to hold Brine. fx applies always; the h_ trees hold their inherited arts.
+export const HOUSES = {
+  none: { name: 'Unhoused', crest: '#a9bdb8', desc: 'No name to live up to. Learn faster, and start with an extra skill point.', fx: { learn: .1 }, favours: [] },
+  vance: { name: 'House Vance', crest: '#ffd25a', desc: 'They own the power grid, and so the night. Proud, generous, listening to your calls.', fx: { callDmg: .06 }, favours: ['lantern', 'bell'], art: 'circuit' },
+  marrow: { name: 'House Marrow', crest: '#e05a5a', desc: 'Salvage money, a ruined name and a daughter who took to the Yard with a sword.', fx: { physDmg: .06 }, favours: ['anchor', 'rust'], art: 'boarding' },
+  arkwright: { name: 'House Arkwright', crest: '#7ae0c0', desc: 'Surgeons to every side of every feud. They remember who owes them a kidney.', fx: { hp: .07, stamRegen: .06 }, favours: ['glass', 'lantern'], art: 'suture' },
+  halloran: { name: 'House Halloran', crest: '#7aa8ff', desc: 'Built the sea wall. Still standing on it, long after there was any sea.', fx: { guardMax: .15 }, favours: ['anchor', 'bell'], art: 'seawall' },
+  thorne: { name: 'House Thorne', crest: '#c890ff', desc: 'Examiners and duellists. Children are graded at breakfast.', fx: { lightSpd: .05 }, favours: ['chart', 'glass'], art: 'ninecuts' },
+};
+
 // ---- Attack chains. Times in seconds, distances in pixels. part = body region the blow threatens.
 const m = (startup, active, recover, dmg, reach, arc, cost, stun, kb, part, x = {}) => ({ startup, active, recover, dmg, reach, arc, cost, stun, kb, part, ...x });
 export const WEAPONS = {
@@ -100,6 +118,12 @@ export const ABILITIES = {
   flakes: a('Flake Cloud', 'cloud', 20, 9, .2, 'A drifting cloud of rust at your aim.', { dmg: 3, r: 46, dur: 6, status: ['rust', 8] }),
   seize: a('Seize', 'seize', 24, 9, .2, 'Lock the joints of any foe with 3 or more layers of rust.', { dmg: 16, r: 120 }),
   reclaim: a('Reclaim', 'reclaim', 12, 10, .2, 'Strip all nearby rust and turn it into health and Brine.', { dmg: 7, r: 120 }),
+  // House arts, taught only inside the family
+  circuit: a('Live Circuit', 'chain', 24, 9, .22, 'Current leaps between up to five foes.', { dmg: 17, r: 120, jumps: 5, status: ['stun', .35] }),
+  boarding: a('Boarding Rush', 'rush', 22, 10, .12, 'Cross the deck through everyone on it.', { dmg: 26, dist: 170, status: ['bleed', 7] }),
+  suture: a('Field Suture', 'suture', 26, 20, .35, 'Close your wounds and those of allies beside you.', { heal: .2, r: 60 }),
+  seawall: a('Sea Wall', 'wall', 24, 14, .16, 'Plant your feet. Everything near you is thrown back and you cannot be moved.', { dmg: 16, r: 78, guard: 60 }),
+  ninecuts: a('Nine Cuts', 'flurry', 26, 11, .14, 'Nine measured cuts on one opponent.', { dmg: 5, n: 9, r: 90 }),
 };
 export const CALLINGS = {
   anchor: { name: 'Anchor', color: '#7f97a8', line: 'You were always the one who stayed.', start: 'hook', high: ['The Long Drop', 'Everyone inside sinks: slowed, dragged to the centre and crushed.'] },
@@ -121,13 +145,13 @@ export const TRAITS = {
   deep: { name: 'Deepwell', desc: 'A failing body holding an ocean: far more Brine, much less health and strength.', fx: { hp: -.35, stam: -.2, physDmg: -.25, brineMax: .8, callDmg: .25, brineRegen: .4 } },
 };
 export const BACKGROUNDS = {
-  docker: { name: 'Quay docker', desc: 'Dobbs the smith knows you. Start with a maul.', item: 'maul', rep: {} },
+  docker: { name: 'Dock worker', desc: 'Dobbs the smith knows you. Start with a maul.', item: 'maul', rep: {} },
   orphan: { name: 'Lamp-house ward', desc: 'Raised by Wardens. Start with bandages and their trust.', item: 'bandage', rep: { warden: 10 } },
-  runner: { name: 'Night runner', desc: 'You carried parcels for Wreckers. Start with a knife.', item: 'gutknife', rep: { wrecker: 10 } },
+  runner: { name: 'Night runner', desc: 'You rode deliveries for Wreckers, no questions. Start with a knife.', item: 'gutknife', rep: { wrecker: 10 } },
   diver: { name: 'Salvage diver', desc: 'You breathed the deep once. Start with a spear.', item: 'boatspear', rep: { tide: 10 } },
 };
 export const PATHS = {
-  warden: { name: 'Warden', ranks: ['Wick', 'Taper', 'Lantern', 'Beacon', 'Lighthouse'], desc: 'Keep the lamps lit. Structured missions, examinations, the trust of the Quay.', foe: 'exam_warden', master: 'halloran' },
+  warden: { name: 'Warden', ranks: ['Wick', 'Taper', 'Lantern', 'Beacon', 'Lighthouse'], desc: 'Keep the lights on. Structured missions, examinations, the trust of the Quay.', foe: 'exam_warden', master: 'halloran' },
   wrecker: { name: 'Wrecker', ranks: ['Gull', 'Cormorant', 'Shrike', 'Albatross', 'Stormcrow'], desc: 'Take what the sea left. Contracts, black market and infamy.', foe: 'exam_wrecker', master: 'sable' },
   tideling: { name: 'Tideling', ranks: ['Spat', 'Shoal', 'Reef', 'Trench', 'Abyssal'], desc: 'Let the water in. Lose your human shape, regenerate, and evolve by feeding.', foe: 'exam_tide', master: 'mother' },
 };
@@ -198,6 +222,16 @@ export const TREES = {
     t4: n('Lure Organ', 'A glowing lure. +18% Calling damage.', 2, ['t1'], { fed: 25 }, { callDmg: .18 }),
     t5: n('Tide-knit Flesh', 'Regeneration is twice as fast and regrows limbs.', 3, ['t1'], { fed: 30 }, { regen: 1, regrow: 1 }),
     t6: n('Abyssal Crown', 'A crown of spines. +15% health, damage and Calling damage.', 5, ['t3', 't4', 't5'], { fed: 120, rank: 3 }, { hp: .15, physDmg: .15, callDmg: .15, crown: 1 }) } },
+  h_vance: { name: 'House Vance', house: 'vance', nodes: {
+    hv1: n('On the Grid', '+12% Brine recovery.', 1, [], {}, { brineRegen: .12 }), hv2: n('Live Circuit', 'Learn Live Circuit.', 2, ['hv1'], { level: 4 }, {}, 'circuit'), hv3: n('Overload', 'Live Circuit leaps three more times and sets fires.', 3, ['hv2'], { level: 10 }, { circuit: 3 }), hv4: n('Keeper of the Night', '+12% Calling damage.', 3, ['hv3'], { level: 16, heir: 1 }, { callDmg: .12 }) } },
+  h_marrow: { name: 'House Marrow', house: 'marrow', nodes: {
+    hm1: n('Deck Fighter', '+6% physical damage.', 1, [], {}, { physDmg: .06 }), hm2: n('Boarding Rush', 'Learn Boarding Rush.', 2, ['hm1'], { level: 4 }, {}, 'boarding'), hm3: n('Red Ledger', 'Bleeding foes take 15% more physical damage from you.', 3, ['hm2'], { level: 10 }, { vsBleed: .15 }), hm4: n('Nothing Left to Lose', 'Below 35% health you deal 25% more damage.', 3, ['hm3'], { level: 16, heir: 1 }, { desperate: .25 }) } },
+  h_arkwright: { name: 'House Arkwright', house: 'arkwright', nodes: {
+    ha1: n('Steady Hands', 'Supplies heal 30% more.', 1, [], {}, { itemHeal: .3 }), ha2: n('Field Suture', 'Learn Field Suture.', 2, ['ha1'], { level: 4 }, {}, 'suture'), ha3: n('Bone Setter', 'Field Suture also repairs your worst injury.', 3, ['ha2'], { level: 10 }, { sutureBone: 35 }), ha4: n('Do No Dying', '+12% health; limbs are 30% harder to lose.', 3, ['ha3'], { level: 16, heir: 1 }, { hp: .12, limbs: .3 }) } },
+  h_halloran: { name: 'House Halloran', house: 'halloran', nodes: {
+    hh1: n('Shoulder to It', '+15% guard.', 1, [], {}, { guardMax: .15 }), hh2: n('Sea Wall', 'Learn Sea Wall.', 2, ['hh1'], { level: 4 }, {}, 'seawall'), hh3: n('Buttress', 'Sea Wall refills your guard.', 2, ['hh2'], { level: 10 }, { buttress: 1 }), hh4: n('Nine Years Standing', '10% less damage taken.', 4, ['hh3'], { level: 16, heir: 1 }, { resist: .1 }) } },
+  h_thorne: { name: 'House Thorne', house: 'thorne', nodes: {
+    ht1: n('Graded at Breakfast', 'Perfect guard window +0.02s.', 1, [], {}, { parryWin: .02 }), ht2: n('Nine Cuts', 'Learn Nine Cuts.', 2, ['ht1'], { level: 4 }, {}, 'ninecuts'), ht3: n('Marked in Red', '+30% damage during an Opening.', 3, ['ht2'], { level: 10 }, { counterDmg: .3 }), ht4: n('Full Marks', '+5% Whitecap chance and 5% faster attacks.', 3, ['ht3'], { level: 16, heir: 1 }, { whitecap: .05, lightSpd: .05 }) } },
   // ---- one tree per Calling
   c_anchor: { name: 'Anchor', calling: 'anchor', nodes: {
     ca1: n('Long Chain', 'Drag Hook reaches 35% further.', 1, [], {}, { hookReach: .35 }),
@@ -289,6 +323,9 @@ export const ITEMS = {
   gullcharm: it('Gull bone charm', 'charm', 60, '+4% speed.', { fx: { speed: .04 }, tier: 1 }),
   pearl: it('Clouded pearl', 'charm', 220, '+15% Brine, 5% lower cost.', { fx: { brineMax: .15, cost: -.05 }, tier: 2 }),
   bellshard: it('Bell shard', 'charm', 600, '+5% Whitecap chance, +8% Calling damage.', { fx: { whitecap: .05, callDmg: .08 }, tier: 3 }),
+  stopwatch: it('Stopped watch', 'charm', 900, 'Always 11:58. +8% attack speed, +15% stamina recovery.', { fx: { lightSpd: .08, stamRegen: .15 }, tier: 3 }),
+  h_vance: it('Vance fuse key', 'charm', 500, 'Heirloom. +10% Calling damage, 8% lower cost.', { fx: { callDmg: .1, cost: -.08 }, tier: 3 }), h_marrow: it('Marrow signet', 'charm', 500, 'Heirloom. +12% physical damage.', { fx: { physDmg: .12 }, tier: 3 }), h_arkwright: it('Arkwright bone saw', 'charm', 500, 'Heirloom. +12% health, +10% stamina recovery.', { fx: { hp: .12, stamRegen: .1 }, tier: 3 }),
+  h_halloran: it('Halloran wall stone', 'charm', 500, 'Heirloom. +20% guard, 5% resistance.', { fx: { guardMax: .2, resist: .05 }, tier: 3 }), h_thorne: it('Thorne report card', 'charm', 500, 'Heirloom. +8% attack speed, +4% Whitecap chance.', { fx: { lightSpd: .08, whitecap: .04 }, tier: 3 }),
   fibre: it('Kelp fibre', 'mat', 2, 'Crafting material.'), iron: it('Salt iron', 'mat', 4, 'Crafting material.'),
   sand: it('Glass sand', 'mat', 4, 'Crafting material.'), ichor: it('Tide ichor', 'mat', 7, 'Crafting material taken from tide-things.'),
   relicbit: it('Relic fragment', 'mat', 40, 'A piece of something that should have stayed drowned.'),
@@ -313,6 +350,7 @@ export const ENEMIES = {
   drifter: { name: 'Bell-jelly', fac: 'feral', art: 'jelly', lv: 6, hp: 62, spd: 34, aggro: 150, xp: 36, coin: [3, 8], drop: { ichor: .7, sand: .3 }, keep: 90, atk: [at('shot', 160, .55, .05, .9, 10, { v: 130, st: ['venom', 6], proj: 'spit' }), at('ring', 34, .5, .1, .7, 9, { r: 38, st: ['lockjaw', 5] })] },
   brute: { name: 'Barnacle brute', fac: 'feral', art: 'brute', lv: 9, hp: 210, spd: 36, aggro: 110, xp: 80, coin: [8, 18], drop: { iron: .8, relicbit: .08 }, block: .45, atk: [at('arc', 32, .6, .12, .7, 20, { part: 'arm', guard: 30, arc: 2.2 }), at('ring', 46, .85, .1, .9, 24, { r: 50, guard: 40, st: ['fracture', 12], part: 'leg' })] },
   shade: { name: 'Siren shade', fac: 'feral', art: 'shade', lv: 11, hp: 130, spd: 62, aggro: 150, xp: 85, coin: [8, 18], drop: { ichor: .8, relicbit: .08 }, evade: .35, keep: 70, atk: [at('shot', 170, .5, .05, .6, 15, { v: 170, n: 3, spr: .5, st: ['dazed', 3], proj: 'note' }), at('ring', 40, .5, .1, .7, 14, { r: 55, st: ['blind', 3] })] },
+  commuter: { name: 'Commuter', fac: 'feral', art: 'commuter', lv: 13, hp: 150, spd: 50, aggro: 130, xp: 100, coin: [10, 24], drop: { ichor: .5, iron: .4, relicbit: .1 }, atk: [at('arc', 46, .5, .1, .5, 19, { part: 'head', arc: 1, st: ['dazed', 3] }), at('dash', 100, .5, .2, .6, 17, { spd: 280, part: 'leg' })] },
   thug: { name: 'Wrecker bruiser', fac: 'wrecker', art: 'man', look: 1, lv: 3, hp: 72, spd: 58, aggro: 105, xp: 30, coin: [5, 12], drop: { iron: .3, bandage: .15 }, block: .3, evade: .1, parts: 1, atk: [at('arc', 26, .34, .1, .4, 9, { part: 'torso', combo: 2 }), at('arc', 28, .6, .1, .6, 16, { part: 'arm', guard: 25 })] },
   harpooner: { name: 'Wrecker harpooner', fac: 'wrecker', art: 'man', look: 2, weapon: 'spear', lv: 6, hp: 76, spd: 54, aggro: 160, xp: 42, coin: [6, 16], drop: { iron: .4, relicbit: .04 }, keep: 95, evade: .2, parts: 1, atk: [at('shot', 180, .6, .05, .8, 15, { v: 260, st: ['bleed', 7], proj: 'harpoon', part: 'leg' }), at('arc', 40, .4, .1, .5, 12, { arc: .8 })] },
   patrol: { name: 'Warden patrol', fac: 'warden', art: 'man', look: 3, weapon: 'blade', lv: 7, hp: 120, spd: 62, aggro: 120, xp: 52, coin: [6, 16], drop: { bandage: .3, vial: .15 }, block: .5, evade: .2, parts: 1, atk: [at('arc', 32, .34, .1, .4, 13, { part: 'arm', combo: 2 }), at('dash', 80, .45, .2, .55, 17, { spd: 260 })] },
@@ -336,6 +374,11 @@ export const ENEMIES = {
     phases: [
       { at: 1, atk: [at('arc', 54, .6, .14, .6, 24, { arc: 2.6, guard: 30 }), at('shot', 200, .6, .05, .6, 15, { v: 150, n: 6, spr: 1.6, st: ['venom', 8], proj: 'spit' }), at('slam', 190, .8, .1, .5, 22, { r: 40, n: 3 })] },
       { at: .5, say: 'The reef opens.', summon: ['drifter', 3], atk: [at('ring', 90, .9, .1, .6, 28, { r: 105, st: ['lockjaw', 8] }), at('shot', 220, .5, .05, .5, 15, { v: 160, n: 14, spr: 6.28, st: ['brinebite', 8], proj: 'spit' }), at('slam', 200, .65, .1, .4, 24, { r: 40, n: 5 })] }] },
+  train: { name: 'The 11:58', title: 'Last train out', fac: 'feral', art: 'train', boss: 1, lv: 17, hp: 1750, spd: 60, aggro: 200, xp: 1900, coin: [200, 300], drop: { relicbit: 1, stopwatch: .3 }, adapt: 1, respawn: 240,
+    phases: [
+      { at: 1, atk: [at('dash', 190, .7, .42, .7, 26, { spd: 420, part: 'leg', guard: 40 }), at('arc', 60, .5, .12, .5, 22, { arc: 1.8, part: 'arm' }), at('shot', 200, .6, .05, .5, 16, { v: 190, n: 5, spr: .9, st: ['blind', 2], proj: 'note' })] },
+      { at: .6, say: 'Mind the gap. Mind the gap. Mind the', summon: ['commuter', 2], atk: [at('dash', 210, .55, .42, .5, 28, { spd: 460, part: 'leg', guard: 40, combo: 2 }), at('slam', 200, .7, .1, .4, 24, { r: 36, n: 5 }), at('arc', 62, .42, .12, .4, 24, { arc: 1.8, combo: 2 })] },
+      { at: .25, say: 'This service terminates here.', atk: [at('dash', 230, .45, .42, .35, 30, { spd: 500, part: 'leg', combo: 3 }), at('ring', 90, .75, .1, .45, 28, { r: 100, st: ['stun', .5] }), at('shot', 210, .45, .05, .4, 17, { v: 200, n: 12, spr: 6.28, st: ['blind', 2], proj: 'note' })] }] },
   thorne: { name: 'Lampwright Oriel Vance', title: 'Hand of the Lamp-house', fac: 'lampboss', art: 'man', look: 7, weapon: 'hammer', boss: 1, lv: 13, hp: 1080, spd: 66, aggro: 170, xp: 800, coin: [120, 180], drop: { relicbit: 1, wardenblade: .4 }, block: .65, evade: .2, adapt: 1, parts: 1, respawn: 150,
     phases: [
       { at: 1, atk: [at('arc', 40, .5, .12, .5, 24, { guard: 40, arc: 2.2 }), at('ring', 54, .7, .1, .6, 24, { r: 60, st: ['burn', 4] })] },
@@ -351,13 +394,14 @@ export const ENEMIES = {
 export const TUNE = { mob: { hp: 1, dmg: 1 }, examiner: { hp: 1.35, dmg: 1.25 }, boss: { hp: 1.9, dmg: 1.6 } };
 
 export const NPCS = {
-  orla: { name: 'Orla Finch', role: 'Lamplighter', look: 10, x: 31, y: 62, talk: 'The sea left nine years ago. Some of it never got the message.' },
+  orla: { name: 'Orla Finch', role: 'Street-light engineer', look: 10, x: 31, y: 62, talk: 'The sea left nine years ago. Some of it never got the message.' },
   dobbs: { name: 'Dobbs', role: 'Smith', look: 11, x: 22, y: 56, shop: 1, craft: 1, talk: 'If it cuts, crushes or pokes, I sold it.' },
-  nell: { name: 'Nell Arkwright', role: 'Surgeon', look: 12, x: 40, y: 56, shop: 1, heal: 1, talk: 'Lost an arm? Sit down. I have a drawer of them.' },
-  board: { name: 'Bounty board', role: 'Repeatable work', board: 1, sign: 1, x: 33, y: 57, talk: 'Nailed notices, some still wet.' },
-  halloran: { name: 'Keeper Halloran', role: 'Wardens', path: 'warden', look: 13, x: 18, y: 69, shop: 1, rank: 1, talk: 'We do not win. We keep the lamps lit until morning. Then we do it again.' },
+  nell: { name: 'Nell Arkwright', role: 'Surgeon, House Arkwright', look: 12, x: 40, y: 56, shop: 1, heal: 1, talk: 'Lost an arm? Sit down. I have a drawer of them.' },
+  board: { name: 'Bounty board', role: 'Repeatable work', board: 1, sign: 1, x: 33, y: 57, talk: 'Printouts, photocopies and one very wet business card.' },
+  halloran: { name: 'Keeper Halloran', role: 'Wardens, House Halloran', path: 'warden', look: 13, x: 18, y: 69, shop: 1, rank: 1, talk: 'We do not win. We keep the lamps lit until morning. Then we do it again.' },
   sable: { name: 'Sable', role: 'Wreckers', path: 'wrecker', look: 14, x: 86, y: 90, shop: 1, rank: 1, talk: 'The Wardens call it theft. The sea threw it away, love.' },
   mother: { name: 'Mother Undertow', role: 'Tidelings', path: 'tideling', look: 15, art: 'shade', x: 120, y: 52, shop: 1, rank: 1, talk: 'You are mostly water already. We only ask you to admit it.' },
+  pell: { name: 'Registrar Pell', role: 'Registry of Houses', look: 18, x: 24, y: 69, talk: 'Five families held this city up by its collar. They would like you to know which one held hardest.' },
   brannock: { name: 'Brannock', role: 'Fighting master', look: 16, x: 44, y: 70, trial: 1, talk: 'Hit the posts. Hold guard the instant you see the swing, not before.' },
   hermit: { name: 'The Hermit of Kelp', role: 'Oaths', look: 17, x: 20, y: 12, oath: 1, talk: 'Give something up and mean it. The Brine pays fair.' },
 };
@@ -366,12 +410,12 @@ export const NPCS = {
 const q = (path, name, giver, end, text, done, obj, rw, x = {}) => ({ path, name, giver, end, text, done, obj, rw, ...x });
 const K = (t, c, label) => ({ k: 'kill', t, n: c, label }), U = (t, c, label) => ({ k: 'use', t, n: c, label }), R = (t, label) => ({ k: 'reach', t, n: 1, label }), T = (t, label) => ({ k: 'talk', t, n: 1, label });
 export const QUESTS = {
-  p1: q(null, 'Lamps on Rope Street', 'orla', 'orla', 'Three lamps went out in Ropewalk Rows last night, one after another, like something was walking past them. Relight them for me? Take the east road.', 'You saw it, then. Wet footprints, and no feet in them. You are not mad. Sit down.', [U('lamp', 3, 'Relight lamps in Ropewalk Rows')], { xp: 40, coin: 15, item: 'bandage' }, { arc: 'Arc I: Low Tide' }),
+  p1: q(null, 'Lights on Rope Street', 'orla', 'orla', 'Three street lights went out in Ropewalk Rows last night, one after another, like something was walking past them. The breakers are on the poles. Reset them for me? Take the east road.', 'You saw it, then. Wet footprints, and no feet in them. You are not mad. Sit down.', [U('lamp', 3, 'Reset street lights in Ropewalk Rows')], { xp: 40, coin: 15, item: 'bandage' }, { arc: 'Arc I: Low Tide' }),
   p2: q(null, 'What the Water Forgot', 'orla', 'orla', 'Gutterlings. Memories that lost whoever was having them. Most people cannot see them; you can, so they can see you. Brannock will show you how to stand. Then thin them out.', 'And your hands went cold just before you struck, did they not? That is Brine. It is in you now.', [T('brannock', 'Speak with Brannock'), K('gutter', 5, 'Put down Gutterlings')], { xp: 80, coin: 20, item: 'broth' }, { req: 'p1', arc: 'Arc I: Low Tide' }),
   p3: q(null, 'Three Doors', 'orla', null, 'Others will have felt you wake. Halloran keeps the Wardens at the south lamp-house. Sable runs with the Wreckers in the Breakers\' Yard. And on the Trench Lip there is something that calls itself Mother. Hear them. Then choose; none of them lets you choose twice.', '', [{ k: 'path', t: 'any', n: 1, label: 'Join the Wardens, the Wreckers or the Tidelings' }], { xp: 60 }, { req: 'p2', arc: 'Arc I: Low Tide' }),
   // Wardens
   w1: q('warden', 'First Watch', 'halloran', 'halloran', 'The Kelp Stacks have crept a street closer. Cut back the lurchers and learn what is feeding them.', 'Salted meat, laid out in rows. Somebody is feeding them on purpose.', [K('lurcher', 6, 'Clear Kelp lurchers'), U('trace', 3, 'Examine Brine traces in the Stacks')], { xp: 170, coin: 40, rep: ['warden', 10], item: 'vial' }, { req: 'p3', arc: 'Arc II: First Watch' }),
-  w2: q('warden', 'Salted Meat', 'halloran', 'nell', 'The meat came through the Cistern under the old infirmary. Wreckers guard it. Take the ledger and bring it to Nell; she knows the handwriting.', 'This is my brother\'s hand. He died the year the sea left. Do not tell Halloran yet.', [K('thug', 6, 'Break the Wrecker guard'), U('ledger', 1, 'Find the ledger in the Cistern')], { xp: 260, coin: 60, rep: ['warden', 10], item: 'splint' }, { req: 'w1', arc: 'Arc III: Hidden Hands' }),
+  w2: q('warden', 'Salted Meat', 'halloran', 'nell', 'The meat came through the Cistern under the old metro line. Wreckers guard it. Take the ledger and bring it to Nell; she knows the handwriting.', 'This is my brother\'s hand. He died the year the sea left. Do not tell Halloran yet.', [K('thug', 6, 'Break the Wrecker guard'), U('ledger', 1, 'Find the ledger in the Cistern')], { xp: 260, coin: 60, rep: ['warden', 10], item: 'splint' }, { req: 'w1', arc: 'Arc III: Hidden Hands' }),
   w3: q('warden', 'The Verger', 'halloran', 'halloran', 'The chapel bell has rung every night this week. The chapel has no bell. Go in, and do not kneel.', 'It said your name? They only say names they have been given.', [K('verger', 1, 'Defeat the Drowned Verger')], { xp: 500, coin: 120, rep: ['warden', 15], item: 'wardenblade', sp: 1 }, { req: 'w2', arc: 'Arc IV: The Bell Without a Tower' }),
   w4: q('warden', 'The Queen of the Breakers', 'halloran', 'halloran', 'Isolde Marrow has been selling relics to something on the Trench Lip. End the trade. If she surrenders, let her. She will not.', 'She kept a list of buyers. One of them is us. One of our own lamps. I need to sit down.', [K('harpooner', 6, 'Cut down her harpooners'), K('marrow', 1, 'Defeat Captain Marrow')], { xp: 900, coin: 200, rep: ['warden', 15], item: 'scalecoat', sp: 1 }, { req: 'w3', arc: 'Arc V: The Fracture' }),
   w5: q('warden', 'Night of the Ninth Wave', 'halloran', 'orla', 'It was never a flood. It was one wave, the ninth, and the Lamp-house has been keeping it asleep with stolen things. It is awake. Hold the line.', 'Listen. No bell. No water. I forgot what quiet sounded like.', [K('shade', 6, 'Silence the Siren shades'), K('ninth', 1, 'Defeat the Ninth Wave')], { xp: 3000, coin: 600, rep: ['warden', 25], item: 'bellshard', sp: 3 }, { req: 'w4', arc: 'Arc VI: The Ninth Wave' }),
@@ -387,6 +431,18 @@ export const QUESTS = {
   t3: q('tideling', 'He Who Kneels', 'mother', 'mother', 'The Verger was the first of us, and he prays to go back. His ringing keeps the others from sleep. Be kind. Be quick.', 'Now his strength is yours, and his sorrow. Carry both.', [K('verger', 1, 'Consume the Drowned Verger')], { xp: 500, coin: 80, rep: ['tide', 15], item: 'eelspear', sp: 1 }, { req: 't2', arc: 'Arc IV: The Bell Without a Tower' }),
   t4: q('tideling', 'Put Out the Lamp', 'mother', 'mother', 'The Lampwright comes for the ledger, and burns what they find. Meet them where it is dark.', 'They had a child\'s drawing of the sea in their coat. They were afraid of us and came anyway. Remember that.', [K('patrol', 5, 'Hunt the lamp-bearers'), K('thorne', 1, 'Defeat Lampwright Vance')], { xp: 900, coin: 120, rep: ['tide', 15], item: 'pearl', sp: 1 }, { req: 't3', arc: 'Arc V: The Fracture' }),
   t5: q('tideling', 'The One Who Will Not Share', 'mother', 'mother', 'We are drops. It is the Wave, and it wants every drop back. If it rises there is no city, and there is no us. Refuse it.', 'It called you child, did it not? It calls everyone that. You are your own now. All of us are.', [K('shade', 6, 'Free the Siren shades'), K('ninth', 1, 'Refuse the Ninth Wave')], { xp: 3000, coin: 300, rep: ['tide', 25], item: 'bellshard', sp: 3 }, { req: 't4', arc: 'Arc VI: The Ninth Wave' }),
+  // the Houses: a favour, then an heirloom. Finishing the second makes you an heir.
+  hv_1: q(null, 'Unpaid Bill', 'pell', 'pell', 'The Vances will not come themselves; they sent a text. Something is drinking the current out of Rope Street. Put a stop to it.', 'They have sent a thumbs-up. From a Vance, that is a hug.', [K('gutter', 8, 'Clear Gutterlings off the grid'), K('drifter', 3, 'Put out Bell-jellies')], { xp: 160, coin: 90, item: 'vial' }, { req: 'p2', side: 1, house: 'vance' }),
+  hv_2: q(null, 'The Night Shift', 'pell', 'pell', 'Oriel Vance kept the last fuse key. The train took it, with the rest of the 11:58. Bring it home and they will call you heir.', 'It is warm. It has been warm for nine years.', [K('train', 1, 'Stop the 11:58')], { xp: 900, coin: 200, item: 'h_vance', sp: 1, heir: 1 }, { req: 'hv_1', side: 1, house: 'vance', lv: 12 }),
+  hm_1: q(null, 'Family Silver', 'pell', 'pell', 'The Marrows are owed money by people who think the Marrows are finished. Go and be unfinished at them.', 'They paid in full, and one of them cried. It is in the file.', [K('thug', 6, 'Collect from Wrecker bruisers'), K('harpooner', 2, 'Collect from harpooners')], { xp: 160, coin: 140, item: 'vial' }, { req: 'p3', side: 1, house: 'marrow' }),
+  hm_2: q(null, 'What Isolde Left', 'pell', 'pell', 'Captain Marrow pawned the signet to a man who boarded the 11:58. She never asked for it back. You could.', 'She will pretend not to care. I have scheduled time for it.', [K('train', 1, 'Stop the 11:58')], { xp: 900, coin: 260, item: 'h_marrow', sp: 1, heir: 1 }, { req: 'hm_1', side: 1, house: 'marrow', lv: 12 }),
+  ha_1: q(null, 'Samples', 'pell', 'pell', 'Nell needs tissue from things that will object. She says please. She underlined it.', 'She has asked me not to open the bag. I had not planned to.', [K('lurcher', 5, 'Sample Kelp lurchers'), K('eelhound', 3, 'Sample Eel hounds')], { xp: 160, coin: 90, item: 'splint' }, { req: 'p2', side: 1, house: 'arkwright' }),
+  ha_2: q(null, 'House Call', 'pell', 'pell', 'An Arkwright was on the last train, working. The passengers are still in pain. End it kindly and bring back the saw.', 'Her initials are on the handle. Nell will want a minute.', [K('commuter', 4, 'Release the Commuters'), K('train', 1, 'Stop the 11:58')], { xp: 900, coin: 200, item: 'h_arkwright', sp: 1, heir: 1 }, { req: 'ha_1', side: 1, house: 'arkwright', lv: 12 }),
+  hh_1: q(null, 'Hold the Corner', 'pell', 'pell', 'No Halloran has ever been asked to be clever. Stand somewhere dangerous until it stops being dangerous.', 'It stopped. Well stood.', [K('lurcher', 5, 'Hold against Kelp lurchers'), K('gutter', 6, 'Hold against Gutterlings')], { xp: 160, coin: 90, item: 'splint' }, { req: 'p2', side: 1, house: 'halloran' }),
+  hh_2: q(null, 'The Last Stone', 'pell', 'pell', 'The keystone of the sea wall went out as freight on the 11:58, and the sea left the same night. Your family would rather not discuss it.', 'So it was us. Put it on the mantel and say nothing at dinner.', [K('train', 1, 'Stop the 11:58')], { xp: 900, coin: 200, item: 'h_halloran', sp: 1, heir: 1 }, { req: 'hh_1', side: 1, house: 'halloran', lv: 12 }),
+  ht_1: q(null, 'Continuous Assessment', 'pell', 'pell', 'Your grandmother has set coursework. Speed, accuracy, presentation. She is watching from a parked car.', 'Seven out of ten. She has never given an eight.', [K('eelhound', 5, 'Outpace Eel hounds'), K('thug', 3, 'Outclass Wrecker bruisers')], { xp: 160, coin: 90, item: 'tonic' }, { req: 'p3', side: 1, house: 'thorne' }),
+  ht_2: q(null, 'Final Examination', 'pell', 'pell', 'A Thorne has sat this paper once a decade. The question is always the same: can you stop a train?', 'Eight. She has asked me to frame it.', [K('train', 1, 'Stop the 11:58')], { xp: 900, coin: 200, item: 'h_thorne', sp: 1, heir: 1 }, { req: 'ht_1', side: 1, house: 'thorne', lv: 12 }),
+  hn_1: q(null, 'No Fixed Address', 'pell', 'pell', 'Nobody is asking for you. That is rather the point: I need a thing done by somebody no family can claim. The last train is still running. Stop it.', 'I have entered you in the register under your own name. First new page in a century.', [K('train', 1, 'Stop the 11:58')], { xp: 1000, coin: 300, item: 'stopwatch', sp: 2 }, { req: 'p3', side: 1, house: 'none', lv: 12 }),
   // side work
   s1: q(null, 'Drawer of Arms', 'nell', 'nell', 'Prosthetics need salt iron, and the good seams are out past the Rows. Bring me word of three and I will teach you to splint.', 'Good eye. Here, two kits.', [U('n_iron', 3, 'Work salt iron seams')], { xp: 70, coin: 25, item: 'splint' }, { req: 'p1', side: 1 }),
   s2: q(null, 'Pages from a Dry Log', 'orla', 'orla', 'A ship\'s log was torn up on the night the sea left. Five pages, all over the seabed. I would like to know how it ends.', '"We could hear it leaving, and it sounded like crying." That is the last line. Thank you.', [U('page', 5, 'Find torn log pages across the world')], { xp: 400, coin: 100, item: 'gullcharm', sp: 1 }, { req: 'p2', side: 1 }),
@@ -394,7 +450,7 @@ export const QUESTS = {
   s4: q(null, 'The Reef Opens', 'nell', 'nell', 'The Matriarch\'s venom would make a decade of antidote. Nobody sane goes alone. Bring friends.', 'Still warm. Stand back from the jar.', [K('matriarch', 1, 'Defeat the Reef Matriarch')], { xp: 1200, coin: 250, item: 'abysscoat', sp: 1 }, { req: 'p3', side: 1, lv: 12 }),
 };
 for (const x of Object.values(QUESTS)) x.rw.xp = Math.round(x.rw.xp * 2.2);
-export const BOUNTY = ['gutter', 'lurcher', 'eelhound', 'drifter', 'thug', 'harpooner', 'patrol', 'brute', 'shade'];
+export const BOUNTY = ['gutter', 'lurcher', 'eelhound', 'drifter', 'thug', 'harpooner', 'patrol', 'brute', 'shade', 'commuter'];
 export const xpFor = l => Math.round(60 * l ** 1.3);
 export const masteryFor = l => 12 * l * l;       // total mastery xp needed for mastery level l
 export const masteryLevel = v => Math.floor(Math.sqrt((v || 0) / 12));

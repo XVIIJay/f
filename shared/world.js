@@ -19,9 +19,9 @@ const cleanName = s => String(s || '').replace(/[^\p{L}\p{N} '\-]/gu, '').replac
 export function newProfile(o = {}) {
   const bg = own(D.BACKGROUNDS, o.bg) ? o.bg : 'orphan', trait = own(D.TRAITS, o.trait) ? o.trait : 'none';
   const a0 = clamp(o.answers?.[0] | 0, 0, 2), a1 = clamp(o.answers?.[1] | 0, 0, 1), calling = trait === 'dry' ? null : D.AWAKEN[a0][a1];
-  const look = {}; for (const [k, max] of Object.entries({ skin: 6, hair: 7, hairc: 8, coat: 8, legs: 6, eyes: 6, build: 3, hat: 5, scar: 4 })) look[k] = clamp(o.look?.[k] | 0, 0, max - 1);
+  const look = {}, house = own(D.HOUSES, o.house) ? o.house : 'none'; for (const k in D.LOOK) look[k] = clamp(o.look?.[k] | 0, 0, D.LOOK[k][1] - 1);
   const b = D.BACKGROUNDS[bg], p = {
-    v: 1, name: cleanName(o.name) || 'Nameless', look, bg, trait, calling, path: null, rank: 0, level: 1, xp: 0, ap: 4, sp: 1,
+    v: 1, name: cleanName(o.name) || 'Nameless', look, bg, trait, calling, house, heir: false, path: null, rank: 0, level: 1, xp: 0, ap: 4, sp: house === 'none' ? 2 : 1,
     stats: Object.fromEntries(Object.keys(D.STATS).map(k => [k, 5])), nodes: {}, mastery: {}, eq: { weapon: null, coat: null, charm: null },
     inv: { bandage: 2, broth: 2 }, coin: 20, active: {}, done: {}, rep: { warden: 0, wrecker: 0, tide: 0, ...b.rep },
     bar: calling ? [D.CALLINGS[calling].start] : [], counts: { quests: 0, perfect: 0, whitecap: 0, bosses: 0, kills: 0 },
@@ -42,6 +42,7 @@ export function repairProfile(p) {
   for (const s of ['weapon', 'coat', 'charm']) if (!out.inv[out.eq[s]]) out.eq = { ...out.eq, [s]: null };
   out.level = num(p.level, 1, 1, D.MAX_LEVEL) | 0; out.rank = num(p.rank, 0, 0, 4) | 0; for (const k of ['xp', 'ap', 'sp', 'coin']) out[k] = num(p[k], base[k]) | 0;
   if (out.calling !== null && !own(D.CALLINGS, out.calling)) out.calling = base.calling;
+  if (!own(D.HOUSES, out.house)) out.house = 'none'; out.heir = !!out.heir; for (const k in out.look) out.look[k] = clamp(out.look[k] | 0, 0, D.LOOK[k][1] - 1);
   if (out.path && !own(D.PATHS, out.path)) out.path = null;
   if (out.oath && !own(D.OATHS, out.oath.id)) out.oath = null;
   out.bar = (Array.isArray(p.bar) ? p.bar : base.bar).filter(k => own(ABILITIES, k)).slice(0, 5);
@@ -66,7 +67,7 @@ export class World {
   }
   spawnEnemy(type, x, y, o = {}) {
     const d = ENEMIES[type], k = o.scale || 0, T = !d.boss ? D.TUNE.mob : d.scale ? D.TUNE.examiner : D.TUNE.boss, hp = Math.round(d.hp * T.hp * (1 + k * .7));
-    return this.add({ kind: 'e', type, name: d.name, art: d.art, look: d.look, weapon: d.weapon, boss: d.boss, lv: d.lv + k * 5, x, y, home: { x, y }, hp, maxhp: hp, gd: hp * .22 + 20, maxgd: hp * .22 + 20, basehp: hp, dmgK: T.dmg * (1 + k * .3), parts: d.parts ? newParts() : null, lost: {}, rad: d.boss && d.art !== 'man' ? 14 : 7, cd: 1, phase: 0, mem: [], by: new Map(), wander: 0, ...o });
+    return this.add({ kind: 'e', type, name: d.name, art: d.art, look: d.look, weapon: d.weapon, boss: d.boss, lv: d.lv + k * 5, x, y, home: { x, y }, hp, maxhp: hp, gd: hp * .22 + 20, maxgd: hp * .22 + 20, basehp: hp, dmgK: T.dmg * (1 + k * .3), parts: d.parts ? newParts() : null, lost: {}, rad: d.art === 'train' ? 26 : d.boss && d.art !== 'man' ? 15 : type === 'brute' ? 10 : 7, cd: 1, phase: 0, mem: [], by: new Map(), wander: 0, ...o });
   }
   spawnLure(p, dur) { this.add({ kind: 's', name: p.name, art: 'lure', owner: p.id, x: p.x, y: p.y, hp: 60 + p.prof.stats.output * 5, maxhp: 60 + p.prof.stats.output * 5, lv: p.prof.level, life: dur }); }
 
@@ -86,8 +87,8 @@ export class World {
   // Recomputes every derived number from the save. Status mods are applied live through mod().
   derive(p) {
     const s = p.prof, S = s.stats, f = {}, put = o => { for (const k in o) f[k] = (f[k] || 0) + o[k]; }, w = this.weaponOf(p);
-    for (const id in s.nodes) { const t = TREES[NODES[id].tree]; if (t.weapon && t.weapon !== w.kind) continue; if (t.path && t.path !== s.path) continue; if (t.brine && s.trait === 'dry') continue; put(NODES[id].fx); }
-    put(D.TRAITS[s.trait].fx); for (const k of ['coat', 'charm']) if (ITEMS[s.eq[k]]) put(ITEMS[s.eq[k]].fx);
+    for (const id in s.nodes) { const t = TREES[NODES[id].tree]; if (t.weapon && t.weapon !== w.kind) continue; if (t.path && t.path !== s.path) continue; if (t.house && t.house !== s.house) continue; if (t.brine && s.trait === 'dry') continue; put(NODES[id].fx); }
+    put(D.TRAITS[s.trait].fx); put(D.HOUSES[s.house].fx); for (const k of ['coat', 'charm']) if (ITEMS[s.eq[k]]) put(ITEMS[s.eq[k]].fx);
     if (s.oath) put(D.OATHS[s.oath.id].fx);
     const inj = (l, sev, hurt, lost) => l.reduce((a, k) => a + (s.lost[k] ? (s.pros[k] ? hurt : lost) : s.parts[k] < 35 ? sev : s.parts[k] < 70 ? hurt : 0), 0);
     f.lightSpd = (f.lightSpd || 0) - inj(ARMS, .15, .05, .12); f.legHurt = inj(LEGS, .16, .06, .3);
@@ -108,8 +109,9 @@ export class World {
     if (p.keys.block || p.keys.still) v *= .5; else if (p.keys.sprint && p.st > 1 && !p.status.exhausted && !LEGS.some(l => p.prof.lost[l] && !p.prof.pros[l])) v *= 1.5 + (p.d.sprint || 0);
     const ti = MAP.t[(p.y / TS | 0) * 160 + (p.x / TS | 0)]; return ti === 8 ? v * .7 : v;
   }
-  physDmg(p, base) { const w = this.weaponOf(p); return base * w.pow * (1 + p.prof.stats.might * .035 + (p.d.physDmg || 0) + this.mod(p, 'physDmg') + (this.reinfOn(p) ? p.d.reinf + p.prof.stats.output * .006 : 0)); }
-  callDmg(p, base) { const o = p.prof.oath && D.OATHS[p.prof.oath.id].night; return base * (1 + p.prof.stats.output * .045 + (p.d.callDmg || 0) + this.mod(p, 'callDmg') + (o ? (this.night ? o : -o) : 0)); }
+  physDmg(p, base) { const w = this.weaponOf(p); return base * w.pow * (1 + p.prof.stats.might * .035 + (p.d.physDmg || 0) + this.mod(p, 'physDmg') + (this.reinfOn(p) ? p.d.reinf + p.prof.stats.output * .006 : 0) + this.fury(p)); }
+  fury(p) { return p.d.desperate && p.hp < this.maxhp(p) * .35 ? p.d.desperate : 0; }
+  callDmg(p, base) { const o = p.prof.oath && D.OATHS[p.prof.oath.id].night; return base * (1 + p.prof.stats.output * .045 + (p.d.callDmg || 0) + this.mod(p, 'callDmg') + (o ? (this.night ? o : -o) : 0) + this.fury(p)); }
   cost(p, c) { return c * Math.max(.3, p.d.effB + this.mod(p, 'cost')); }
   say(p, t, c) { p.out.push({ t: 'msg', m: t, c }); }
   fx(k, x, y, o) { this.evs.push({ k, x: Math.round(x), y: Math.round(y), ...o }); }
@@ -183,7 +185,7 @@ export class World {
     if (t.adapt && t.adapt === h.key) { res += .4; this.fx('adapt', t.x, t.y); }
     if (pA) {
       if (a.status.opening && h.kind === 'phys') dmg *= 1.15 + (a.d.counterDmg || 0) + .35 * 0 + this.mod(a, 'counterDmg');
-      if (t.status.heavy && a.d.vsHeavy) dmg *= 1 + a.d.vsHeavy;
+      if (t.status.heavy && a.d.vsHeavy) dmg *= 1 + a.d.vsHeavy; if (t.status.bleed && a.d.vsBleed && h.kind === 'phys') dmg *= 1 + a.d.vsBleed;
       if (h.back && Math.abs(wrap(ang(t, src) - t.aim)) > 2) dmg *= h.back;
     }
     dmg = Math.max(h.dot ? .1 : 1, dmg * (1 - clamp(res, -.6, .75)) * (h.dot ? 1 : .94 + this.rand() * .12));
@@ -232,20 +234,20 @@ export class World {
       p.dirty = true;
     }
   }
-  gain(p, k, v) { const m = p.prof.mastery, a = D.masteryLevel(m[k]); m[k] = (m[k] || 0) + v; const b = D.masteryLevel(m[k]); if (b > a) { p.dirty = true; if (b % 3 === 0) { p.prof.sp++; this.say(p, `${k[0].toUpperCase() + k.slice(1)} mastery ${b}. +1 skill point.`, 'gold'); } else this.say(p, `${k[0].toUpperCase() + k.slice(1)} mastery ${b}.`, 'good'); } }
-  xp(p, n) { const s = p.prof; if (s.level >= D.MAX_LEVEL) return; s.xp += Math.max(1, Math.round(n)); while (s.level < D.MAX_LEVEL && s.xp >= D.xpFor(s.level)) { s.xp -= D.xpFor(s.level); s.level++; s.ap += 3; s.sp++; this.derive(p); p.hp = this.maxhp(p); this.fx('levelup', p.x, p.y); this.say(p, `Level ${s.level}. +3 attribute points, +1 skill point.`, 'gold'); } p.dirty = true; }
+  gain(p, k, v) { if (k === 'calling' && D.HOUSES[p.prof.house].favours.includes(p.prof.calling)) v *= 1.25; const m = p.prof.mastery, a = D.masteryLevel(m[k]); m[k] = (m[k] || 0) + v; const b = D.masteryLevel(m[k]); if (b > a) { p.dirty = true; if (b % 3 === 0) { p.prof.sp++; this.say(p, `${k[0].toUpperCase() + k.slice(1)} mastery ${b}. +1 skill point.`, 'gold'); } else this.say(p, `${k[0].toUpperCase() + k.slice(1)} mastery ${b}.`, 'good'); } }
+  xp(p, n) { const s = p.prof; if (s.level >= D.MAX_LEVEL) return; s.xp += Math.max(1, Math.round(n * (1 + (p.d.learn || 0)))); while (s.level < D.MAX_LEVEL && s.xp >= D.xpFor(s.level)) { s.xp -= D.xpFor(s.level); s.level++; s.ap += 3; s.sp++; this.derive(p); p.hp = this.maxhp(p); this.fx('levelup', p.x, p.y); this.say(p, `Level ${s.level}. +3 attribute points, +1 skill point.`, 'gold'); } p.dirty = true; }
   give(p, i, n) { p.prof.inv[i] = (p.prof.inv[i] || 0) + n; this.say(p, `+${n} ${ITEMS[i].name}`, 'item'); p.dirty = true; }
   take(p, i, n) { if (!own(p.prof.inv, i) || p.prof.inv[i] < n) return false; p.prof.inv[i] -= n; if (!p.prof.inv[i]) { delete p.prof.inv[i]; for (const s in p.prof.eq) if (p.prof.eq[s] === i) { p.prof.eq[s] = null; this.derive(p); } } p.dirty = true; return true; }
   rep(p, k, n) { p.prof.rep[k] = clamp(p.prof.rep[k] + n, -100, 100); }
   elo(w, l) { const e = 1 / (1 + 10 ** ((l.prof.elo - w.prof.elo) / 400)), d = Math.round(28 * (1 - e)); w.prof.elo += d; l.prof.elo = Math.max(0, l.prof.elo - d); this.say(w, `Victory over ${l.name}. Rating ${w.prof.elo} (+${d}).`, 'gold'); this.say(l, `Defeated by ${w.name}. Rating ${l.prof.elo} (-${d}).`, 'bad'); w.dirty = l.dirty = true; }
 
   // ---------------------------------------------------------------- quests
-  canTake(p, id) { const q = QUESTS[id], s = p.prof; return !s.done[id] && !s.active[id] && (!q.path || q.path === s.path) && (!q.req || s.done[q.req]) && (!q.lv || s.level >= q.lv); }
+  canTake(p, id) { const q = QUESTS[id], s = p.prof; return !s.done[id] && !s.active[id] && (!q.path || q.path === s.path) && (!q.house || q.house === s.house) && (!q.req || s.done[q.req]) && (!q.lv || s.level >= q.lv); }
   complete(p, id) { const a = p.prof.active[id]; return a && QUESTS[id].obj.every((o, i) => a[i] >= o.n); }
   progress(p, k, t) {
     for (const [id, a] of Object.entries(p.prof.active)) QUESTS[id].obj.forEach((o, i) => { if (o.k === k && (o.t === t || o.t === 'any') && a[i] < o.n) { a[i]++; p.dirty = true; this.say(p, `${o.label} ${a[i]}/${o.n}`, 'quest'); if (this.complete(p, id)) { if (!QUESTS[id].end) this.finish(p, id); else this.say(p, `${QUESTS[id].name}: return to ${D.NPCS[QUESTS[id].end].name}.`, 'quest'); } } });
   }
-  finish(p, id) { const q = QUESTS[id], s = p.prof; delete s.active[id]; s.done[id] = 1; s.counts.quests++; if (q.rw.coin) s.coin += q.rw.coin; if (q.rw.item) this.give(p, q.rw.item, 1); if (q.rw.rep) this.rep(p, ...q.rw.rep); if (q.rw.sp) s.sp += q.rw.sp; if (q.rw.trial) { s.trial = true; } this.xp(p, q.rw.xp); this.say(p, `Completed: ${q.name}`, 'gold'); p.dirty = true; }
+  finish(p, id) { const q = QUESTS[id], s = p.prof; delete s.active[id]; s.done[id] = 1; s.counts.quests++; if (q.rw.coin) s.coin += q.rw.coin; if (q.rw.item) this.give(p, q.rw.item, 1); if (q.rw.rep) this.rep(p, ...q.rw.rep); if (q.rw.sp) s.sp += q.rw.sp; if (q.rw.trial) { s.trial = true; } if (q.rw.heir) { s.heir = true; this.say(p, `${D.HOUSES[s.house].name} names you an heir.`, 'gold'); } this.xp(p, q.rw.xp); this.say(p, `Completed: ${q.name}`, 'gold'); p.dirty = true; }
   bountyTick(p, type) { const b = p.prof.bounty; if (!b || b.t !== type || b.c >= b.n) return; b.c++; p.dirty = true; this.say(p, `Bounty ${b.c}/${b.n}`, 'quest'); }
   crewKill(p) { const c = this.crews[p.prof.crew]; if (!c) return; c.kills = (c.kills || 0) + 1; if (c.kills >= 150) { c.kills = 0; c.score += 25; for (const q of this.players()) if (q.prof.crew === p.prof.crew) { q.prof.coin += 100; this.say(q, 'Crew tally met: 150 kills. +100 coin.', 'gold'); q.dirty = true; } } }
 
@@ -286,7 +288,7 @@ export class World {
     if (m.a === 'abil') {
       const k = p.prof.bar[m.i | 0], ab = own(ABILITIES, k) && ABILITIES[k]; if (!ab || p.act || !this.knows(p, k)) return;
       if (p.prof.oath?.id === 'silence') return this.say(p, 'Your Oath of Silence holds.', 'bad'); if (p.status.interference || p.status.burnout) return this.say(p, 'Your Calling does not answer.', 'bad');
-      if ((p.cds[k] || 0) > this.time) return; const c = this.cost(p, ab.cost); if (p.br < c) return this.say(p, 'Not enough Brine.', 'bad');
+      if ((p.cds[k] || 0) > this.time) return; const dry = p.prof.trait === 'dry', c = dry ? ab.cost : this.cost(p, ab.cost); if ((dry ? p.st : p.br) < c) return this.say(p, dry ? 'Too winded.' : 'Not enough Brine.', 'bad');
       p.act = { k: 'cast', t: 0, ab, key: k, cost: c, dur: ab.cast, x: Number.isFinite(m.x) ? m.x : p.x + Math.cos(p.aim) * 90, y: Number.isFinite(m.y) ? m.y : p.y + Math.sin(p.aim) * 90 };
     }
   }
@@ -297,7 +299,7 @@ export class World {
     if (p.comboT <= 0) p.combo = 0; let mv = w.set.chain[p.combo % w.set.chain.length]; if (oneLeg && mv.anim === 'kick') mv = w.set.chain[0]; const last = p.combo % w.set.chain.length === w.set.chain.length - 1;
     if (this.startMove(p, 'light', mv, { last })) p.combo++;
   }
-  knows(p, k) { const s = p.prof; if (!s.calling) return false; if (D.CALLINGS[s.calling].start === k) return true; const id = Object.keys(TREES['c_' + s.calling].nodes).find(i => NODES[i].gives === k); return !!(id && s.nodes[id]); }
+  knows(p, k) { const s = p.prof; if (D.HOUSES[s.house].art === k) return Object.keys(TREES['h_' + s.house].nodes).some(i => NODES[i].gives === k && s.nodes[i]); if (!s.calling) return false; if (D.CALLINGS[s.calling].start === k) return true; const id = Object.keys(TREES['c_' + s.calling].nodes).find(i => NODES[i].gives === k); return !!(id && s.nodes[id]); }
 
   // ---------------------------------------------------------------- High Water
   castHigh(p) {
@@ -337,6 +339,7 @@ export class World {
       }
       if (!z.every) continue; z.tick -= dt; if (z.tick > 0) continue; z.tick += z.every; z.n = (z.n || 0) + 1;
       const o = this.ents.get(z.owner); if (!o) { z.t = 0; continue; }
+      if (z.k === 'flurry') { const e = this.ents.get(z.target); if (!e || e.dead || dist(o, e) > 80) { z.t = 0; continue; } z.x = e.x; z.y = e.y; this.fx('cut', e.x, e.y - 10, { a: Math.round(this.rand() * 62) / 10 }); this.hit(o, e, z.h); continue; }
       if (z.k === 'toll') this.fx('nova', z.x, z.y, { r: z.r, c: 'ring' });
       for (const e of this.foes(o)) if (dist(e, z) < z.r + e.rad) {
         if (z.k !== 'high') { this.hit(o, e, { ...z.h, from: z }); continue; }
@@ -395,6 +398,7 @@ export class World {
     const o = p.prof.oath; if (o?.t) { o.t -= dt; if (o.t <= 0) { p.prof.oath = null; this.derive(p); this.say(p, 'Your Oath is fulfilled.', 'good'); } }
     const rg = regionAt(p.x, p.y)?.id; if (rg !== p.region) { p.region = rg; if (rg) this.progress(p, 'reach', rg); }
   }
+  mendWorst(p, n) { let b = null; const s = p.prof; for (const k in s.parts) if (!s.lost[k] && (!b || s.parts[k] < s.parts[b])) b = k; s.parts[b] = Math.min(100, s.parts[b] + n); this.derive(p); }
   passive(p, dt) { if (p.hp < this.maxhp(p) && !p.status.bleed && !p.status.venom && p.prof.oath?.id !== 'laststand') p.hp = Math.min(this.maxhp(p), p.hp + dt * (regionAt(p.x, p.y)?.safe ? 8 : 1.6)); }
   mendPartTick(p, amt, regrow, dt) {
     const s = p.prof; let w = null; for (const k in s.parts) if (!s.lost[k] && s.parts[k] < 100 && (!w || s.parts[k] < s.parts[w])) w = k;
@@ -410,7 +414,7 @@ export class World {
   stepAct(p, dt) {
     const A = p.act; if (!A) return;
     if (A.k === 'dodge') { A.t += dt; moveBox(p, Math.cos(A.aim) * A.v * dt * (1.3 - A.t / A.dur * .7), Math.sin(A.aim) * A.v * dt * (1.3 - A.t / A.dur * .7)); if (A.t >= A.dur) p.act = null; return; }
-    if (A.k === 'cast') { A.t += dt; if (A.t >= A.dur) { p.act = null; if (CAST[A.ab.k](this, p, A.ab, A.x, A.y) === false) { this.say(p, 'Nothing to act on.', 'bad'); return; } p.br = Math.max(0, p.br - A.cost); p.cds[A.key] = this.time + A.ab.cd; this.gain(p, 'calling', 3); } return; }
+    if (A.k === 'cast') { A.t += dt; if (A.t >= A.dur) { p.act = null; if (CAST[A.ab.k](this, p, A.ab, A.x, A.y) === false) { this.say(p, 'Nothing to act on.', 'bad'); return; } if (p.prof.trait === 'dry') { p.st = Math.max(0, p.st - A.cost); p.stT = .5; } else p.br = Math.max(0, p.br - A.cost); p.cds[A.key] = this.time + A.ab.cd; this.gain(p, 'calling', 3); } return; }
     if (A.k === 'rush') { A.t += dt; if (A.t < A.m.active) { moveBox(p, Math.cos(A.aim) * A.v * dt, Math.sin(A.aim) * A.v * dt); for (const e of this.foes(p)) if (dist(p, e) < 20 + e.rad) { if (!A.seen.has(e.id)) { A.seen.add(e.id); this.hit(p, e, A.h); } if (!e.boss) moveBox(e, Math.cos(A.aim) * A.v * dt * .9, Math.sin(A.aim) * A.v * dt * .9); } } else if (A.t > A.m.active + A.m.recover) p.act = null; return; }
     // melee
     const m = A.m, w = this.weaponOf(p), rate = (A.k === 'heavy' ? 1 : 1) + (p.d.lightSpd || 0) * (A.k === 'heavy' ? .5 : 1) + this.mod(p, 'lightSpd'); A.t += dt * Math.max(.4, rate);
@@ -498,8 +502,8 @@ export class World {
     for (const o of this.ents.values()) {
       if (o !== p && (!seen(o) || (o.only && o.only !== p.id))) { p.known.delete(o.id); continue; } const [s, u] = this.animOf(o), q = { i: o.id, x: R(o.x), y: R(o.y), a: R(o.aim), s, u: Math.round(u * 100) / 100, h: Math.round(o.hp / (o.kind === 'n' ? 1 : this.maxhp(o)) * 1000) / 1000 };
       const st = Object.keys(o.status); if (st.length) q.st = st; if (o.kind === 'p' && this.reinfOn(o)) q.r = 1; if (o.kind !== 'n' && o !== p && this.hostile(p, o)) q.f = 1; if (o.adapt) q.ad = 1;
-      if (o.act?.k === 'atk' && o.act.t < o.act.w) { const k = o.act.A; q.tg = [k.sh, k.r || k.rng, Math.round(o.act.t / o.act.w * 100) / 100, k.arc || 1.7]; if (o.act.pts.length) q.pt = o.act.pts; q.a = R(o.act.aim); }
-      if (p.known.get(o.id) !== o.ver) { p.known.set(o.id, o.ver); q.n = { k: o.kind, n: o.name, art: o.art, lv: o.kind === 'p' ? o.prof.level : Math.round(o.lv), look: o.kind === 'p' ? o.prof.look : o.look, w: o.weapon, boss: o.boss ? ENEMIES[o.type].title || 'Examiner' : 0, npc: o.npc, type: o.type, lost: o.kind === 'p' ? Object.keys(o.prof.lost).filter(k => !o.prof.pros[k]) : Object.keys(o.lost || {}), pros: o.kind === 'p' ? Object.keys(o.prof.pros) : [], ...(o.kind === 'p' ? { path: o.prof.path, rank: o.prof.rank, crew: o.prof.crew, evo: Object.keys(o.prof.nodes).filter(n => n[0] === 't'), hat: o.prof.eq.coat } : {}) }; }
+      if (o.kind === 'p' && o.act?.k === 'cast') q.c = o.act.key; if (o.act?.k === 'atk' && o.act.t < o.act.w) { const k = o.act.A; q.tg = [k.sh, k.r || k.rng, Math.round(o.act.t / o.act.w * 100) / 100, k.arc || 1.7]; if (o.act.pts.length) q.pt = o.act.pts; q.a = R(o.act.aim); }
+      if (p.known.get(o.id) !== o.ver) { p.known.set(o.id, o.ver); q.n = { k: o.kind, n: o.name, art: o.art, lv: o.kind === 'p' ? o.prof.level : Math.round(o.lv), look: o.kind === 'p' ? o.prof.look : o.look, w: o.weapon, boss: o.boss ? ENEMIES[o.type].title || 'Examiner' : 0, npc: o.npc, type: o.type, lost: o.kind === 'p' ? Object.keys(o.prof.lost).filter(k => !o.prof.pros[k]) : Object.keys(o.lost || {}), pros: o.kind === 'p' ? Object.keys(o.prof.pros) : [], ...(o.kind === 'p' ? { path: o.prof.path, house: o.prof.house, cal: o.prof.calling, rank: o.prof.rank, crew: o.prof.crew, evo: Object.keys(o.prof.nodes).filter(n => n[0] === 't'), hat: o.prof.eq.coat } : {}) }; }
       e.push(q);
     }
     const cd = {}; for (const k in p.cds) { const l = p.cds[k] - this.time; if (l > 0) cd[k] = R(l); }
@@ -519,10 +523,10 @@ const byName = (w, s) => typeof s === 'string' && w.players().find(q => q.name.t
 const nameOf = m => typeof m.n === 'string' ? m.n : '';
 export function nodeState(s, id) { // shared with the client so the tree shows the same reasons the server enforces
   const nd = NODES[id], t = TREES[nd.tree], g = nd.gate, w = ITEMS[s.eq.weapon]?.w; if (s.nodes[id]) return { have: 1 }; const no = [];
-  if (t.brine && s.trait === 'dry') no.push('Dryborn hold no Brine'); if (t.path && t.path !== s.path) no.push(`${D.PATHS[t.path].name} only`); if (t.calling && t.calling !== s.calling) no.push('Another Calling'); if (t.weapon && t.weapon !== w) no.push(`Equip a ${WEAPONS[t.weapon].name.toLowerCase()}`);
+  if (t.brine && s.trait === 'dry') no.push('Dryborn hold no Brine'); if (t.path && t.path !== s.path) no.push(`${D.PATHS[t.path].name} only`); if (t.house && t.house !== s.house) no.push(D.HOUSES[t.house].name + ' only'); if (t.calling && t.calling !== s.calling) no.push('Another Calling'); if (t.weapon && t.weapon !== w) no.push(`Equip a ${WEAPONS[t.weapon].name.toLowerCase()}`);
   if (s.path === 'tideling' && nd.tree === 'mend') no.push('Tidelings regenerate instead');
   for (const r of nd.req) if (!s.nodes[r]) no.push(`Learn ${NODES[r].name}`);
-  for (const [k, v] of Object.entries(g)) { if (k === 'level') { if (s.level < v) no.push(`Level ${v}`); } else if (k === 'rank') { if (s.rank < v) no.push(`Rank: ${s.path ? D.PATHS[s.path].ranks[v] : 'choose a path'}`); } else if (k === 'trial') { if (!s.trial) no.push('Complete “Inward Tide” (Brannock)'); } else if (k === 'fed') { if ((s.mastery.fed || 0) < v) no.push(`Feed on ${v} foes (${s.mastery.fed || 0})`); } else if (D.masteryLevel(s.mastery[k]) < v) no.push(`${k[0].toUpperCase() + k.slice(1)} mastery ${v} (now ${D.masteryLevel(s.mastery[k])})`); }
+  for (const [k, v] of Object.entries(g)) { if (k === 'level') { if (s.level < v) no.push(`Level ${v}`); } else if (k === 'rank') { if (s.rank < v) no.push(`Rank: ${s.path ? D.PATHS[s.path].ranks[v] : 'choose a path'}`); } else if (k === 'trial') { if (!s.trial) no.push('Complete “Inward Tide” (Brannock)'); } else if (k === 'heir') { if (!s.heir) no.push('Be named heir (Registrar Pell)'); } else if (k === 'fed') { if ((s.mastery.fed || 0) < v) no.push(`Feed on ${v} foes (${s.mastery.fed || 0})`); } else if (D.masteryLevel(s.mastery[k]) < v) no.push(`${k[0].toUpperCase() + k.slice(1)} mastery ${v} (now ${D.masteryLevel(s.mastery[k])})`); }
   if (s.sp < nd.cost) no.push(`${nd.cost} skill point${nd.cost > 1 ? 's' : ''}`); return { no };
 }
 export function rankNeeds(s) { const r = D.RANK_REQ[s.rank]; if (!r) return null; const c = s.counts, rep = s.path ? s.rep[REP_OF[s.path]] : 0, L = [['Level', s.level, r.level], ['Quests and bounties', c.quests, r.quests]]; if (r.perfect) L.push(['Perfect guards or dodges', c.perfect, r.perfect]); if (r.whitecap && s.trait !== 'dry') L.push(['Whitecaps', c.whitecap, r.whitecap]); if (r.bosses) L.push(['Bosses defeated', c.bosses, r.bosses]); if (r.rep) L.push(['Reputation', rep, r.rep]); return L; }
@@ -537,7 +541,7 @@ const UI = {
   equip(w, p, m) { const i = own(ITEMS, m.k) && ITEMS[m.k]; if (!i || !p.prof.inv[m.k] || !['weapon', 'coat', 'charm'].includes(i.type) || p.act) return; p.prof.eq[i.type] = p.prof.eq[i.type] === m.k ? null : m.k; p.combo = 0; w.derive(p); },
   use(w, p, m) {
     const i = own(ITEMS, m.k) && ITEMS[m.k]; if (!i || i.type !== 'use' || (p.itemT || 0) > w.time) return; if ((i.heal || i.part) && p.prof.oath?.id === 'laststand') return w.say(p, 'Your Oath forbids healing.', 'bad'); if (!w.take(p, m.k, 1)) return; p.itemT = w.time + 1.5;
-    if (i.cure) w.cure(p, i.cure); if (i.heal) w.heal(p, i.heal); if (i.brine) p.br = Math.min(p.d.maxbr, p.br + i.brine); if (i.buff) w.addStatus(p, ...i.buff); if (i.part) { let b = null; const s = p.prof; for (const k in s.parts) if (!s.lost[k] && (!b || s.parts[k] < s.parts[b])) b = k; s.parts[b] = Math.min(100, s.parts[b] + i.part); w.derive(p); } w.fx('buff', p.x, p.y, { c: 'tonic' });
+    if (i.cure) w.cure(p, i.cure); if (i.heal) w.heal(p, i.heal * (1 + (p.d.itemHeal || 0))); if (i.brine) p.br = Math.min(p.d.maxbr, p.br + i.brine); if (i.buff) w.addStatus(p, ...i.buff); if (i.part) w.mendWorst(p, i.part * (1 + (p.d.itemHeal || 0))); w.fx('buff', p.x, p.y, { c: 'tonic' });
   },
   buy(w, p, m) { if (!nearNpc(w, p, m.at) || !D.SHOPS[m.at]?.includes(m.k)) return; const c = price(p, m.k); if (p.prof.coin < c) return w.say(p, 'Not enough coin.', 'bad'); p.prof.coin -= c; w.give(p, m.k, 1); },
   sell(w, p, m) { if (!nearNpc(w, p, m.at) || !own(D.SHOPS, m.at) || !own(ITEMS, m.k)) return; const all = ITEMS[m.k].type === 'mat' ? p.prof.inv[m.k] || 0 : 1; if (all < 1 || !w.take(p, m.k, all)) return; p.prof.coin += Math.max(1, Math.floor(ITEMS[m.k].price * .4)) * all; },
@@ -578,5 +582,5 @@ const UI = {
     else if (m.a === 'leave' && c) { delete c.members[s.name]; const r = Object.keys(c.members); if (!r.length) delete w.crews[s.crew]; else if (me === 'Captain') c.members[r[0]] = 'Captain'; s.crew = null; }
     p.ver++; for (const x of w.players()) x.dirty = true;
   },
-  inspect(w, p, m) { const q = byName(w, nameOf(m)); if (!q) return; const s = q.prof; p.out.push({ t: 'inspect', n: s.name, lv: s.level, path: s.path, rank: s.rank, calling: s.calling, trait: s.trait, eq: s.eq, elo: s.elo, crew: s.crew, stats: s.stats }); },
+  inspect(w, p, m) { const q = byName(w, nameOf(m)); if (!q) return; const s = q.prof; p.out.push({ t: 'inspect', n: s.name, lv: s.level, path: s.path, rank: s.rank, calling: s.calling, trait: s.trait, house: s.house, eq: s.eq, elo: s.elo, crew: s.crew, stats: s.stats }); },
 };

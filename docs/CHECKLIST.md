@@ -27,3 +27,8 @@
 - Multiple map zones or server shards
 - Destructible scenery, building interiors
 - Moderation tools: mute, report, ban
+
+## In progress (modern city update)
+- Done in the simulation and art: modern map, Terminus district, The 11:58 boss, Commuter enemy, five Houses with skill trees and quests, wardrobe data, redrawn characters and creatures
+- Not yet written: the new visual effects, and a character creator that offers the full wardrobe and the choice of House (new characters are Unhoused for now)
+- Not yet tested or tuned: House arts and quests, the new boss and enemy
