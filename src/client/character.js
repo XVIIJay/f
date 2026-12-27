@@ -270,7 +270,7 @@ function earring(a, buf, x, y) { const g = col('#e8d44a'); if (a.er === 1) buf.s
 function drawFace(a, cx, y0, side, buf, ex, ch, opt) {
   const sk = ramp(a.skin), S = (x, y, c) => buf.set(x, y, c), ink = col('#1b1620'), W = col('#f4f4fb'), W2 = col('#c9cee0'), c1 = ramp(a.eyeC), c2 = a.eyeC2 ? ramp(a.eyeC2) : c1;
   const hollow = ch === 6; const ce = a.curse ? a.ce : 0;
-  if (a.six) { // Six Eyes: lit from inside, pale lashes, a hard white catchlight
+  if (a.six && a.fw !== 4 && a.fw !== 9 && a.hat !== 6) { // Six Eyes: lit from inside, pale lashes, a hard white catchlight
     const ice = ['#1a6ad8', '#3fb4ff', '#8fe6ff', '#e6fbff'].map(col), L = side ? [[2, 0]] : [[-4, 0], [2, 0]]; for (const [ox] of L) { for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { if (j === 0 && i === (ox < 0 ? 0 : 2)) continue; S(cx + ox + i, y0 + 5 + j, j === 0 ? col('#c8dcf0') : i === 1 ? ice[j === 1 ? 3 : 2] : ice[j === 1 ? 1 : 0]); } S(cx + ox + 1, y0 + 8, ice[1]); }
     if (!side && a.mouth !== undefined) { S(cx, y0 + 8, sk[1]); S(cx - 1, y0 + 9, sk[0]); S(cx, y0 + 9, sk[0]); S(cx + 1, y0 + 9, a.mouth === 1 || a.mouth === 7 || a.mouth === 5 ? sk[0] : sk[1]); } if (a.mark || a.mark2) for (const m of new Set([a.mark, a.mark2])) if (m) mark(m, a, cx, y0, side, S); return; }
   if (a.mark || a.mark2) for (const m of new Set([a.mark, a.mark2])) if (m) mark(m, a, cx, y0, side, S);

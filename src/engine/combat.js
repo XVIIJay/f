@@ -8,7 +8,7 @@ const F1 = MOVES.fist, re = (m, anim, o = {}) => ({ ...m, anim, ...o }), kick = 
 const ONE = { left: { light: [re(F1.light[0], 'p2'), re(F1.light[1], 'p2'), kick], heavy: { n: re(F1.heavy.f, 'p2', { step: 70, dmg: 2.1 }), b: F1.heavy.b } }, right: { light: [re(F1.light[0], 'p1'), re(F1.light[1], 'p1'), kick], heavy: { n: F1.heavy.n, b: F1.heavy.b } }, none: { light: [kick, re(F1.heavy.b, 'sweep', { dmg: 1.1, w: 5 })], heavy: { n: re(F1.heavy.c3, 'p3', { dmg: 2.2 }), b: F1.heavy.b } } };
 export const combat = {
   // ---- statuses ------------------------------------------------------
-  addStatus(e, id, sec, src) { sec *= this.clingK(e, id);
+  addStatus(e, id, sec, src) { if (e.spar && /^(bleed|hemorrhage|pierced)$/.test(id)) return; sec *= this.clingK(e, id);
     if (!STATUS[id] || e.dead || e.kind === 'o') return; const bad = STATUS[id].bad;
     if (bad) { if (e.overwhelm && STATUS[id].lock) sec *= .15; else if (e.boss && STATUS[id].lock) sec *= .4; if (has(e, 'armor') && STATUS[id].lock) return; if (e.d?.M.statusRes) sec *= 1 - e.d.M.statusRes; if (STATUS[id].lock) { const im = e.lockIm || 0; if (im > this.tick) return; e.lockIm = this.tick + sec * TICK + 45; e.act = null; e.guard = false; } }
     // elements answer each other
@@ -111,8 +111,8 @@ export const combat = {
   /** How much of a blow reaches the bone. The world goes easier on people who are still learning; other players do not. */
   boneK(e) { if (e.kind !== 'p' || e.lastByKind === 'p') return 1; const k = Math.min(.7, .2 + e.lvl * .0125); return this.ents.get(e.lastBy)?.boss ? Math.min(1, k * 1.5) : k; },
   /** Hurt one part directly, with the same mercy. Under level 12 an ordinary enemy can injure you but not break you; after that a break is possible, never routine. */
-  wear(e, k, n) { const K = this.boneK(e), was = e.body[k]; let v = Math.max(0, was - n * K); if (v <= 22 && was > 22 && K < 1 && !this.ents.get(e.lastBy)?.boss && Math.random() > Math.min(.5, (e.lvl - 11) / 50)) v = Math.min(was, 24); e.body[k] = v; },
-  injure(e, dmg, h, A) {
+  wear(e, k, n) { if (e.spar) return; const K = this.boneK(e), was = e.body[k]; let v = Math.max(0, was - n * K); if (v <= 22 && was > 22 && K < 1 && !this.ents.get(e.lastBy)?.boss && Math.random() > Math.min(.5, (e.lvl - 11) / 50)) v = Math.min(was, 24); e.body[k] = v; },
+  injure(e, dmg, h, A) { if (e.spar) return;
     const f = dmg / e.maxHp; if (f < .025 && !h.sever && !h.soul) return; let k = h.region; if (!k) { const r = Math.random(); k = h.down || h.anim === 'sweep' ? (r < .5 ? 'legL' : 'legR') : r < .12 ? 'head' : r < .46 ? 'torso' : r < .6 ? 'armL' : r < .74 ? 'armR' : r < .87 ? 'legL' : 'legR'; } if (e.guard && Math.random() < .6) k = Math.random() < .5 ? 'armL' : 'armR';
     if (e.lost[k]) return; const was = injury(e.body, e.lost, k); this.wear(e, k, f * (e.lastByKind === 'p' ? 205 : 180) * (h.soul ? 2 : 1) * (1 - (e.d?.M.inj || 0)) * (h.type === 'blunt' ? 1.15 : 1)); const now = injury(e.body, e.lost, k);
     const cut = (h.sever || 0) * (now === 2 ? 2.2 : now === 1 ? .8 : .25) + (now === 2 && (h.type === 'slash' || h.soul || h.tech) && (h.heavy || f > .09) ? .26 : 0) + (e.body[k] <= 0 && (h.heavy || f > .09) ? .2 : 0); if (cut && e.lvl >= 5 && /arm|leg/.test(k) && f > .05 && Math.random() < cut) return this.sever(e, k, A); if (h.heavy && f > .12 && Math.random() < .3) this.addStatus(e, 'bleed', 6);

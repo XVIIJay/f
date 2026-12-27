@@ -1,6 +1,10 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.8.1', name: 'Mind the Step', date: '27 December 2026', lead: 'Doors, manners and a few faces put right.',
+    New: ['The last chapter\'s battleground now has a proper way in, deep under the station.'],
+    Changed: ['Doors remember you. Walk out and you are standing on the step you walked in from.', 'Nothing tall grows in front of a doorway any more.', 'Bouts with teachers and classmates are practice: they can floor you, but they leave no injuries, scars, bleeding or torn sleeves.', 'Objective and healer markers find their way through several rooms instead of just one.'],
+    Fixed: ['Certain very bright eyes were shining straight through a blindfold.', 'Several supporting characters had their wardrobes corrected.'] },
   { v: '0.8.0', name: 'Dress Code', date: '27 December 2026', lead: 'You look the part now, and you will look like you fought for it.',
     New: ['Finish your enrolment and the school issues a uniform: 45 cuts, eight trims and four cloths, all open to everybody. Skirts, dresses, suits, mantles, long coats, hoods. Hair, shoes and accessories stay yours.', 'Cloth takes damage. Sleeves, legs, coats and capes tear where you are struck, from a scuff to rags. Blades and fire ruin a jacket faster than fists, and harder hits tear more.', 'Enemies come apart at the seams too.', 'Sewing kits, sold wherever bandages are. A wardrobe does the job for free.', 'Passengers who are out living another life show as asleep to the person carrying them. When they return, they hear how long they were gone and how far their vessel has come.'],
     Changed: ['One life at a time. The next character unlocks when the current one dies or reaches the level cap.', 'Your device carries a signed pass, so the seal check stays a one-time thing.', 'The server keeps hourly and daily copies of every character, and recovers by itself if a save is ever damaged.'],

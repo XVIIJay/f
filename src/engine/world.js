@@ -50,7 +50,8 @@ function building(z, x, y, w, d, h, style, r, o = {}) { // x,y = top-left tile o
   const F = FLOORS[style] || [2, 2]; h = wallH(o.floors || r.int(F[0], F[1])); z.fill(x, y, w, d, G.CONC, B.SOLID);
   return z.obj('bld', x * TS, (y + d) * TS, { w: w * TS, d: d * TS, h, style, v: r.int(0, 23), sign: o.sign, lit: r.next(), door: o.door ?? (w >> 1), ...(o.name ? { name: o.name } : {}) });
 }
-const place = (z, k, tx, ty, solid = B.SOLID, o = {}) => { const [fw, fh] = footOf(k), x0 = footX(k, tx), n = Math.max(1, fw), m = Math.max(1, fh); if (!z.in(x0, ty - m + 1) || !z.in(x0 + n - 1, ty) || !z.free(x0, ty - m + 1, n, m)) return false; if (solid && fw) z.fill(x0, ty - m + 1, n, m, null, solid); z.obj(k, (x0 + n / 2) * TS, ty * TS + 14, o); return true; };
+const TALL = /^(canopy|dark|oak|cherry|maple|gold|pine|bamboo|curseTree|palm|willow|birch|billboard|crystal|growth)$/;
+const place = (z, k, tx, ty, solid = B.SOLID, o = {}) => { if (z._keep && TALL.test(k) && z.in(tx, ty) && z._keep[z.i(tx, ty)]) return false; const [fw, fh] = footOf(k), x0 = footX(k, tx), n = Math.max(1, fw), m = Math.max(1, fh); if (!z.in(x0, ty - m + 1) || !z.in(x0 + n - 1, ty) || !z.free(x0, ty - m + 1, n, m)) return false; if (solid && fw) z.fill(x0, ty - m + 1, n, m, null, solid); z.obj(k, (x0 + n / 2) * TS, ty * TS + 14, o); return true; };
 
 const GEN = {
   city(z, R, r) {
@@ -124,6 +125,8 @@ export function buildOverworld(def) {
   for (const p of def.rivers || []) carve(z, p.pts, p.w || 5, (i, x, y, e) => { const R = z.regions[z.reg[i]]; z.ground[i] = G.WATER; z.block[i] = B.WATER; z.deco[i] = 0; });
   for (const p of def.routes || []) carve(z, p.pts, p.w || 3, (i, x, y, e) => { z._route[i] = 1; const g = z.ground[i]; if (z.block[i] === B.WATER) { z.ground[i] = G.BRIDGE; z.block[i] = 0; z.deco[i] = 0; return; } if (z.block[i] === B.CLIFF) z.block[i] = 0; if (g === G.ROAD || g === G.WALK || g === G.PLAZA || g === G.STONE) return; z.ground[i] = p.g ?? G.DIRT; z.deco[i] = 0; z.block[i] = 0; }, p.wob ?? 2.2);
   for (const L of def.landmarks || []) landmark(z, L, r);
+  // nothing tall may grow between a door and the camera
+  z._keep = new Uint8Array(z.w * z.h); for (const p of z.portals) for (let j = 1; j < 9; j++) for (let i = -4; i <= 4; i++) if (z.in(p.x + i, p.y + j)) z._keep[z.i(p.x + i, p.y + j)] = 1;
   for (const m in def.marks || {}) z.marks[m] = def.marks[m];
   for (const R of list) { if (R._cells) GEN.cityFill(z, R, r); else if (R.gen === 'campus') GEN.campusFill(z, R, r); }
   for (const R of list) if (R._wild) wildFill(z, R, r);
@@ -131,7 +134,7 @@ export function buildOverworld(def) {
   // props: chests, altars, crafting etc. are entities; here only reserve free ground around marks
   for (const m in z.marks) { const q = z.marks[m], p = z.freeNear(q.x, q.y); q.px = p.x; q.py = p.y; }
   for (const p of z.portals) for (let j = 0; j < 2; j++) if (z.b(p.x, p.y + 1 + j) && z.b(p.x, p.y + 1 + j) !== B.WATER) z.set(p.x, p.y + 1 + j, null, 0);
-  delete z._route; finish(z); return z;
+  delete z._route; delete z._keep; finish(z); return z;
 }
 function carve(z, pts, w, f, wob = 3) {
   for (let k = 0; k < pts.length - 1; k++) { const [x0, y0] = pts[k], [x1, y1] = pts[k + 1], n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.5), px = -(y1 - y0), py = x1 - x0, m = Math.hypot(px, py) || 1; for (let i = 0; i <= n; i++) { const t = i / n, s = Math.sin(t * Math.PI) * (noise(t * n / 26, k, 31) - .5) * wob * 5, cx = x0 + (x1 - x0) * t + px / m * s, cy = y0 + (y1 - y0) * t + py / m * s; for (let j = -w; j <= w; j++) for (let q = -w; q <= w; q++) if (q * q + j * j <= w * w / 4 + .6) { const x = Math.round(cx + q), y = Math.round(cy + j); if (z.in(x, y)) f(z.i(x, y), x, y); } } }
@@ -173,8 +176,10 @@ const IN = {
 export function buildInterior(d) {
   const z = new Zone(d.id, d.name, d.w || 16, d.h || 12, { indoor: true, light: d.light ?? .75, wall: d.wall || 'plaster', theme: d.theme, dungeon: d.gen !== 'room' }); const r = new Rng(hashStr(d.id) + (d.seed || 0));
   const R = { id: d.id, name: d.name, safe: d.gen === 'room' && !d.unsafe, level: d.level || [1, 1], mobs: d.mobs, pvp: d.pvp, music: d.music, boss: d.boss, density2: d.count }; z.regions.push(R); z.reg.fill(1); IN[d.gen || 'room'](z, d, r);
-  z.portals.push({ x: z.exit.x, y: z.exit.y, to: null, name: 'Exit' }); for (const m in d.marks || {}) z.marks[m] = { ...d.marks[m] }; for (const m in z.marks) { const q = z.marks[m], p = z.freeNear(q.x, q.y); q.px = p.x; q.py = p.y; } finish(z); return z;
+  z.portals.push({ x: z.exit.x, y: z.exit.y, to: null, name: 'Exit', exit: 1 }); for (const D of d.doors || []) { const q = z.marks[D.at], f = z.freeNear(q.x + (D.dx || 0), q.y), x = f.x / TS | 0, y = f.y / TS | 0; z.portals.push({ x, y, to: D.to, name: D.name, req: D.req, inner: 1 }); z.obj('gate', x * TS + 8, y * TS + 14, {}); } for (const m in d.marks || {}) z.marks[m] = { ...d.marks[m] }; for (const m in z.marks) { const q = z.marks[m], p = z.freeNear(q.x, q.y); q.px = p.x; q.py = p.y; } finish(z); return z;
 }
+/** The next door to take from one place toward another, however many rooms lie between. */
+export function hop(zones, from, to) { if (from === to) return null; const seen = new Set([from]), q = (zones[from]?.portals || []).filter(p => p.to).map(p => [p.to, p]); while (q.length) { const [id, first] = q.shift(); if (id === to) return first; if (seen.has(id)) continue; seen.add(id); for (const p of zones[id]?.portals || []) if (p.to && !seen.has(p.to)) q.push([p.to, first]); } return null; }
 export function buildWorld(pack) {
   const zones = {}; zones.world = buildOverworld(pack.world); for (const d of pack.interiors) zones[d.id] = buildInterior(d);
   for (const id in zones) for (const p of zones[id].portals) if (p.to && p.to !== 'world' && zones[p.to] && p.tx === undefined) { const t = zones[p.to], back = t.portals.find(q => q.to === null); if (back) { back.to = id; back.tx = p.x * TS + 8; back.ty = (p.y + 1) * TS + 10; } const s = t.freeNear(t.start.x, t.start.y); p.tx = s.x; p.ty = s.y; }
