@@ -1,7 +1,7 @@
 // Up close, techniques become something else. Each skill may name a close form: a short choreographed string that uses
 // the same energy. How high, how far and how fast it goes depends on the two people involved. Also: cuts that stay cut.
 import { clamp, dist, angDiff } from './util.js';
-import { TICK } from './rules.js';
+import { TICK } from './rules.js'; import { BRUTAL } from './brutal.js';
 import { has } from './combat.js';
 const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 export const SCAR_AGE = 6000;             // ticks an open cut has before it sets into a scar
@@ -48,7 +48,8 @@ const FORMS = {
   /** One of you is allowed to move. */
   ct_still: (s, e, t, { S, D, F, c }) => { const L = [[1, () => { s.pose(e, 'sign'); s.fx(t, { e: 'still', x: t.x, y: t.y - 14, c, t: 34 }); }]]; for (let i = 0; i < 8; i++) L.push([7 + i * 3, () => { s.around(e, t, i * .79, 21); s.pose(e, ['p1', 'p2', 'p3'][i % 3]); s.fx(t, { e: 'swingAt', x: t.x, y: t.y - 14, a: AIM(e, t), c }); }]); L.push([33, () => { s.pose(e, 'heavy'); for (let i = 0; i < 5; i++) s.strike(e, t, .62 * D, { tech: 1 }); s.strike(e, t, 1.2 * D, { heavy: 1, tech: 1 }); s.send(e, t, 340 + 220 * F); }]); return L; },
 };
-export const CLOSE_FORMS = Object.keys(FORMS).filter(k => !/^c_|^ct_|relay|spike/.test(k)), ALL_FORMS = Object.keys(FORMS);
+Object.assign(FORMS, BRUTAL);
+export const CLOSE_FORMS = Object.keys(FORMS).filter(k => !/^b_|^c_|^ct_|relay|spike/.test(k)), ALL_FORMS = Object.keys(FORMS);
 export const close = {
   /** Somebody within arm's reach, in front of you, who can actually be caught. */
   closeTarget(e, ang) { let t = null, b = 46; this.near(e.zone, e.x, e.y, 60, o => { if (!this.canHurt(e, o) || o.dead || o.down || o.finBy || o.cmbBy || o.heldBy || o.overwhelm || o.kind === 'c') return; const d = dist(e, o) - (o.r || 7) + 7; if (d < b && (d < 14 || Math.abs(angDiff(ang, AIM(e, o))) < 1.1)) { b = d; t = o; } }); return t; },

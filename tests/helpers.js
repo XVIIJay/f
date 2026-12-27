@@ -1,5 +1,6 @@
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url'; import { Sim } from '../src/engine/sim.js'; import { buildWorld } from '../src/engine/world.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'); export const packs = [(await import('../src/packs/original/index.js')).default]; const lic = path.join(ROOT, 'licensed'); if (fs.existsSync(lic)) for (const d of fs.readdirSync(lic)) packs.push((await import(pathToFileURL(path.join(lic, d, 'index.js')))).default);
+Sim.prototype.strict = true; // a fault the live world would shrug off is a failure here
 /** Births are random in the game. Here everyone is ordinary unless a test asks for the real thing. */
 export const birth = { real: 0 }; const roll = Sim.prototype.rollFate; Sim.prototype.rollFate = function (path) { return birth.real ? roll.call(this, path) : { trait: 'none', tech: Object.values(this.pack.techniques).find(t => t.paths.includes(path)).id, pot: { cap: 3, ceil: 3, breaks: 0, feat: 0, str: 1, spd: 1, out: 1, res: 1, ctl: 1, tou: 1 } }; };
 const Z = new Map(); export const zonesOf = p => { if (!Z.has(p)) Z.set(p, buildWorld(p)); return Z.get(p); };

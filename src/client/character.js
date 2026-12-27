@@ -89,7 +89,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   if (a.curse) for (let i = 0; i < a.limbs; i++) { arm(add(shR, [-.8, .4, -2.5 - i * 2]), [p.R[0] * .7 + 1.5 + i, p.R[1] - 3 - i, p.R[2] * .6 + 2 - i * 2], false, 'x', 1); arm(add(shL, [-.8, -.4, -2.5 - i * 2]), [p.L[0] * .7 + 1.5 + i, p.L[1] + 3 + i, p.L[2] * .6 + 2 - i * 2], true, 'x', 1); }
 
   // --- weapon
-  if (opt.weapon && hR && !lost.armR) { const w = p.w; part((up && w[0] > .3 ? -6 : w[2] < -.5 ? -4.5 : 6.5), () => drawWeapon(opt.weapon, pr(hR), pr(add(hR, w)), hL && pr(hL), buf)); }
+  if (opt.weapon && hR && !lost.armR) { const w = p.w; part((up && w[0] > .3 ? -6 : w[2] < -.5 && opt.weapon.shape !== 'fist' ? -4.5 : 6.5), () => drawWeapon(opt.weapon, pr(hR), pr(add(hR, w)), hL && pr(hL), buf)); }
 
   // --- legs
   const legW = Math.max(2, Math.round(2.9 + bulk * .35)) , pw = legW + (pt.wide ? 1 : 0);

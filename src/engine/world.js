@@ -28,6 +28,15 @@ export class Zone {
   los(a, b) { const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 10); for (let i = 1; i < n; i++) if (this.shotBlocked(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)) return false; return true; }
   obj(k, x, y, o) { const q = { k, x, y, ...o }; this.objs.push(q); return q; }
   /** Bounded A*; returns waypoints in px or null. */
+  /** Steps to one place from everywhere at once. Work it out one time, then any walk there is just going downhill. */
+  field(b) {
+    const W = this.w, H = this.h, t = this.freeNear(b.x / TS | 0, b.y / TS | 0, 6), F = new Uint16Array(W * H).fill(65535), Q = new Int32Array(W * H); let i = 0, n = 0; const s = (t.y / TS | 0) * W + (t.x / TS | 0); F[s] = 0; Q[n++] = s;
+    while (i < n) { const c = Q[i++], x = c % W, y = c / W | 0, d = F[c] + 1; for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { if (nx < 0 || ny < 0 || nx >= W || ny >= H || this.b(nx, ny)) continue; const k = ny * W + nx; if (F[k] <= d) continue; F[k] = d; Q[n++] = k; } } return F;
+  }
+  downhill(F, a, steps = 26) {
+    const W = this.w, out = []; let x = a.x / TS | 0, y = a.y / TS | 0; if (!(F[y * W + x] < 65535)) { const f = this.freeNear(x, y, 6); x = f.x / TS | 0; y = f.y / TS | 0; }
+    while (out.length < steps) { let b = F[y * W + x], g = null; if (b === 65535 || !b) break; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const nx = x + i, ny = y + j; if (nx < 0 || ny < 0 || nx >= W || ny >= this.h || i && j && (this.b(nx, y) || this.b(x, ny))) continue; const v = F[ny * W + nx]; if (v < b) { b = v; g = [nx, ny]; } } if (!g) break; [x, y] = g; out.push({ x: x * TS + 8, y: y * TS + 8 }); } return out;
+  }
   path(a, b, limit = 1400) {
     const W = this.w, sx = a.x / TS | 0, sy = a.y / TS | 0, t = this.freeNear(b.x / TS | 0, b.y / TS | 0, 4), gx = t.x / TS | 0, gy = t.y / TS | 0; if (sx === gx && sy === gy) return [];
     const open = [[0, sy * W + sx]], cost = new Map([[sy * W + sx, 0]]), from = new Map(); let n = 0, best = sy * W + sx, bh = 1e9;
