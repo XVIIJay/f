@@ -26,6 +26,9 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `director.js` | Spawning, incidents, raids, nests, interactable objects |
 | `legacy.js` | Downed state, permanent death, blood, relics, vessels, takeovers, vessel vows, finishers |
 | `uniform.js` | Uniform cuts and who must wear them; tearing and mending clothes |
+| `brawl.js` | Gut punches, footing and stagger, dazes and short knockouts |
+| `maxout.js` | Builds each technique's Maximum Output from its most direct attack |
+| `evolve.js` | How a spirit's design grows with rank |
 | `weather.js` | The sky as a pure function of world time, so server and clients agree; wind; what weather does to sight and afflictions |
 | `grapple.js` | Everything done while holding someone, chasing a launched target, recovering in the air, counters |
 | `body.js` | What each injury does. The simulation, HUD and character sheet all read this one table |

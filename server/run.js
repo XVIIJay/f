@@ -1,12 +1,12 @@
 // Runs the public server and keeps it current. Watches one branch on GitHub; when something new is pushed it is downloaded,
-// tested in private, announced to everyone online, and swapped in five minutes later. A release that fails its test is never
+// tested in private, announced to everyone online, and swapped in a minute later. A release that fails its test is never
 // used, and one that dies on arrival is rolled back.
-//   UPDATE_REPO    owner/name            UPDATE_BRANCH  branch to follow     UPDATE_DELAY  seconds of warning (300)
+//   UPDATE_REPO    owner/name            UPDATE_BRANCH  branch to follow     UPDATE_DELAY  seconds of warning (60)
 //   PACK_REPO, PACK_TOKEN, LICENSE_CONFIRMED  optional private repository holding licensed/<id>, for permission holders only
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import crypto from 'node:crypto'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), REL = path.join(HOME, '.releases'), env = process.env, DATA = path.resolve(env.DATA_DIR || path.join(HOME, 'data'));
 const KEEP = /^(index\.html|style\.css|package\.json|assets\/|src\/|server\/|tools\/)/, log = (...a) => console.log(new Date().toISOString().slice(0, 19), ...a), wait = ms => new Promise(r => setTimeout(r, ms));
-export const opts = { base: env.UPDATE_BASE || 'https://github.com', files: env.UPDATE_FILES || 'https://codeload.github.com', api: env.UPDATE_API || 'https://api.github.com', repo: env.UPDATE_REPO || '', branch: env.UPDATE_BRANCH || 'main', delay: +(env.UPDATE_DELAY ?? 300), poll: +(env.UPDATE_POLL ?? 30) };
+export const opts = { base: env.UPDATE_BASE || 'https://github.com', files: env.UPDATE_FILES || 'https://codeload.github.com', api: env.UPDATE_API || 'https://api.github.com', repo: env.UPDATE_REPO || '', branch: env.UPDATE_BRANCH || 'main', delay: +(env.UPDATE_DELAY ?? 60), poll: +(env.UPDATE_POLL ?? 30) };
 /** Newest commit on a branch, asked the way git asks. No API key and no hourly limit. */
 export async function head(o = opts, repo = o.repo, branch = o.branch, token) { const r = await fetch(`${o.base}/${repo}.git/info/refs?service=git-upload-pack`, { headers: { 'user-agent': 'git/2.40', ...(token ? { authorization: 'Basic ' + Buffer.from('x-access-token:' + token).toString('base64') } : {}) }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('refs ' + r.status); const m = (await r.text()).match(new RegExp('([0-9a-f]{40}) refs/heads/' + branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\n')); if (!m) throw new Error('no branch ' + branch); return m[1]; }
 /** A very small tar reader: regular files only, first folder stripped, nothing outside the target. */

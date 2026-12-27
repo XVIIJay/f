@@ -49,7 +49,7 @@ Moves marked * are learned in the skill tree.
 
 ## Put it online
 
-[Host it for other people](docs/HOSTING.md): one service serves the page, the game and the chat, follows this repository, and updates itself with a five-minute warning.
+[Host it for other people](docs/HOSTING.md): one service serves the page, the game and the chat, follows this repository, and updates itself with a one-minute warning.
 
 ## Death
 

@@ -24,7 +24,7 @@ Without Docker: `npm ci --omit=dev`, then `npm run public` with the same variabl
 
 1. downloads the release and starts it privately; if it cannot run, it is skipped and the live server is untouched
 2. ignores it if only documentation or tests changed
-3. shows everyone a five-minute countdown, with chat reminders at one minute and ten seconds
+3. shows everyone a one-minute countdown, with chat reminders at thirty and ten seconds
 4. saves, swaps, and lets every open page reconnect, reload and put its player back where they stood
 5. goes back to the previous release if the new one keeps crashing at start
 
@@ -33,7 +33,7 @@ Pushing again during a countdown keeps the same deadline and ships the newer rel
 | Variable | Meaning | Default |
 | --- | --- | --- |
 | `UPDATE_REPO`, `UPDATE_BRANCH` | What to follow. Unset means no automatic updates | none, `main` |
-| `UPDATE_DELAY` | Seconds of warning | 300 |
+| `UPDATE_DELAY` | Seconds of warning | 60 |
 | `DATA_DIR` | Where characters and the world are saved. Must survive restarts | `data` |
 | `ADMIN_KEY` | At least 12 characters. Enables the admin commands | off |
 | `MAX_PLAYERS` | Players online at once | 100 |
