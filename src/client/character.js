@@ -46,8 +46,8 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   const bulk = a.b + (F.hulk ? 3 : 0) - (F.thin ? 1 : 0), tall = a.h + (F.tall || 0) + (F.hulk ? 2 : 0);
   const legL = F.noLegs ? 8 : 8 + (tall > 0 ? Math.ceil(tall * .7) : Math.round(tall * .8)), T = 9 + (tall > 0 ? Math.floor(tall * .6) : 0) + (F.hulk ? 1 : 0) + (tall < -1 ? -1 : 0), armLen = 8.6 + tall * .5 + (F.hulk ? 2 : 0) + (F.thin ? 1.5 : 0);
   const fl = F.noLegs === 'wisp' ? 3 : 0, sk = a.skin;
-  const pr = side ? v => [CX + v[0], GY - v[2] - v[1] * .28] : up ? v => [CX - v[1], GY - v[2] - v[0] * .5] : v => [CX + v[1], GY - v[2] + v[0] * .5];
-  const depth = side ? v => -v[1] : up ? v => -v[0] : v => v[0];
+  const pr = side ? v => [CX + v[0] * .94 + v[1] * .46, GY - v[2] - v[1] * .24 + v[0] * .1] : up ? v => [CX - v[1], GY - v[2] - v[0] * .5] : v => [CX + v[1], GY - v[2] + v[0] * .5];
+  const depth = side ? v => -v[1] + v[0] * .16 : up ? v => -v[0] : v => v[0];
   let pel = [p.f, 0, legL + p.z + fl], ch = [p.f + p.lean, p.ls, legL + p.z + fl + T];
   if (F.beast) { pel = [p.f - 4, 0, legL + p.z * .5 + 1]; ch = [p.f + 6 + p.lean * .5, 0, legL + p.z * .5 + 4]; }
   const sw = 4.1 + bulk * .55, tw = p.tw || 0;
@@ -90,7 +90,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   if (a.curse) for (let i = 0; i < a.limbs; i++) { arm(add(shR, [-.8, .4, -2.5 - i * 2]), [p.R[0] * .7 + 1.5 + i, p.R[1] - 3 - i, p.R[2] * .6 + 2 - i * 2], false, 'x', 1); arm(add(shL, [-.8, -.4, -2.5 - i * 2]), [p.L[0] * .7 + 1.5 + i, p.L[1] + 3 + i, p.L[2] * .6 + 2 - i * 2], true, 'x', 1); }
 
   // --- weapon
-  if (opt.weapon && hR && !lost.armR) { const w = p.w; part((up && w[0] > .3 ? -6 : w[2] < -.5 && opt.weapon.shape !== 'fist' ? -4.5 : 6.5), () => drawWeapon(opt.weapon, pr(hR), pr(add(hR, w)), hL && pr(hL), buf)); }
+  if (opt.weapon && hR && !lost.armR) { const w = p.w; part((up && w[0] > .3 ? -6 : w[2] < -.5 && !side && opt.weapon.shape !== 'fist' ? -4.5 : 6.5), () => drawWeapon(opt.weapon, pr(hR), pr(add(hR, w)), hL && pr(hL), buf)); }
 
   // --- legs
   const legW = Math.max(2, Math.round(2.9 + bulk * .35)) , pw = legW + (pt.wide ? 1 : 0);
@@ -124,19 +124,20 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
 
   // --- torso
   part(0, () => {
-    const c0 = pr(ch), c1 = pr(pel), rows = Math.max(3, Math.round(Math.hypot(c1[1] - c0[1], F.beast ? c1[0] - c0[0] : 0))), hwT = side ? 3 + bulk * .35 : sw - .1, hwB = side ? 2.6 + bulk * .3 : 3.1 + bulk * .45 - (F.thin ? .6 : 0);
+    const c0 = pr(ch), c1 = pr(pel), rows = Math.max(3, Math.round(Math.hypot(c1[1] - c0[1], F.beast ? c1[0] - c0[0] : 0))), hwT = side ? 4 + bulk * .45 : sw - .1, hwB = side ? 3 + bulk * .4 : 3.1 + bulk * .45 - (F.thin ? .6 : 0);
     if (F.blob) { const cy = GY - 9 - p.z * .3; for (let y = -12; y <= 9; y++) { const w = Math.sqrt(Math.max(0, 1 - (y / (y < 0 ? 12 : 9)) ** 2)) * (10 + bulk); LY.row(c0[0] - w, c0[0] + w, cy + y, (x, yy) => pat(x, yy, sk)); } LY.flush(buf); }
     else if (F.beast) { for (let i = 0; i <= 16; i++) { const t = i / 16, q = [c0[0] + (c1[0] - c0[0]) * t, c0[1] + (c1[1] - c0[1]) * t]; const r = Math.round(6 + bulk - t * 1.5); for (let j = -r / 2; j <= r / 2 + 1; j++) for (let k = -r / 2; k <= r / 2; k++) if (j * j + k * k <= r * r / 4 + .5) LY.put(q[0] + k, q[1] + j, pat(q[0] + k, q[1] + j, sk)); } LY.flush(buf); }
     else {
       const UNDER = '#343648', hole = (u, v, k) => { const n = rip(0); return n > 0 && rnd2(Math.round(u + 20) >> 1, v + (Math.round(u + 20) >> 2) >> 1, k) < [0, .07, .16, .27, .4][n]; };
-      const layerOf = (u, v, back, y) => { // u px from centre, v row 0..rows
+      const SF = side ? 1 : 0; const layerOf = (u, v, back, y) => { // u px from centre, v row 0..rows. Turned a little, the middle of the chest sits forward of centre
+        if (SF) u = (u - 1.5) * 1.18;
         const r = v / rows, half = hwT + (hwB - hwT) * r;
         if (a.jk) {
           const j = jk, op = j.open || 0, cape = j.cape;
           if (v > 1 && hole(u, v, 17)) return a.top ? hole(u, v, 23) ? UNDER : inner(u, v, back) : UNDER; if (rip(0) && rnd2(Math.round(u) + 9, v, 29) < rip(0) * .035) return shadeName(a.jkC);
-          const front = !back && !side, uf = side ? 9 : Math.abs(u);
+          const front = !back, uf = Math.abs(u);
           if (j.collar === 2 && v <= 0) return a.jkC;
-          if (!cape && op && (front ? uf <= (op === 1 ? 1.2 : Math.max(0, 1.6 - v * .28)) : side && u > hwT - 1 - (op === 1 ? 1 : 0))) return inner(u, v, back);
+          if (!cape && op && (front ? uf <= (op === 1 ? 1.2 : Math.max(0, 1.6 - v * .28)) : false)) return inner(u, v, back);
           if (j.cross && front) { if (Math.abs(u - (v * .55 - 1.8)) < .8 && v < rows * .7) return a.jkC2; if (v < 3 && u < v * .55 - 1.8 && u > -2 + v * .3) return a.top ? a.topC : sk; }
           if (j.sash && (front || back) && Math.abs(u + v * .6 - 2.5) < 1.6) return a.jkC2;
           if (j.lapel && front && uf > 1 && uf < 2.6 - v * .25) return shadeName(a.jkC);
@@ -154,8 +155,8 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
       const inner = (u, v, back) => {
         if (!a.top) { if (a.bmark === 3 && !back && Math.abs(u) + Math.abs(v - 4) < 3 && (Math.abs(u) + v) % 2 === 0) return a.markC; return pat(u + 30, v, sk); }
         const t = top, uf = Math.abs(u); if (!a.jk && !t.wrap && v > 1 && hole(u, v, 17)) return UNDER;
-        if (t.neck2 && v < 1) return a.topC2; if (t.tie && !back && !side && uf < .6 && v < rows - 1) return a.topC2; if (t.collar && !back && v < 1 && uf > 0) return t.tie ? '#f1f1ee' : a.topC2;
-        if (t.cross && !back && !side) { if (Math.abs(u - (v * .5 - 1.8)) < .7 && v < rows * .65) return a.topC2; if (v < 3 && uf < 2 - v * .6) return sk; }
+        if (t.neck2 && v < 1) return a.topC2; if (t.tie && !back && uf < .6 && v < rows - 1) return a.topC2; if (t.collar && !back && v < 1 && uf > 0) return t.tie ? '#f1f1ee' : a.topC2;
+        if (t.cross && !back) { if (Math.abs(u - (v * .5 - 1.8)) < .7 && v < rows * .65) return a.topC2; if (v < 3 && uf < 2 - v * .6) return sk; }
         if (t.wrap) return v > rows - 3 ? sk : v % 2 ? '#d8cbb0' : '#f1f1ee'; if (t.stripe && v % 3 === 1) return a.topC2; if (t.sailor && (back ? v < 3 : v < 3 && uf > v * .7)) return a.topC2; if (t.hem && v >= rows - 1) return a.topC2;
         if (!t.sleeve && !t.wrap && !back && v < 1 && uf < 1.5) return sk;
         return a.topC;
@@ -251,7 +252,7 @@ function drawHead(a, c, side, up, buf, opt, ph) { const frame = ph, sway = opt.s
   L.flush(buf);
   if ((ch === 0 || ch === 5) && !HD?.whole) { // ears
     if (!side) { for (const s of [-1, 1]) { const x = cx + s * Math.round(rows[5] + .4); L.put(x, y0 + 5, sk, s > 0 ? 1 : 2); L.put(x, y0 + 6, sk, 1); L.flush(buf, false, false); if (a.er) earring(a, buf, x, y0 + 7); } }
-    else { buf.set(cx - 1, y0 + 5, ramp(sk)[1]); buf.set(cx - 1, y0 + 6, ramp(sk)[1]); buf.set(cx, y0 + 5, ramp(sk)[1]); if (a.er) earring(a, buf, cx - 1, y0 + 7); }
+    else { for (const [x, y, k] of [[-2, 4, 2], [-1, 4, 3], [-2, 5, 2], [-1, 5, 1], [0, 5, 3], [-1, 6, 2], [-2, 6, 1], [-1, 7, 1]]) buf.set(cx + x, y0 + y, ramp(sk)[k]); if (a.er) earring(a, buf, cx - 1, y0 + 7); }
   }
   if (HD) { paintHead(ops, '', L, buf, a, cx, y0); if (HD.whole) paintHead(ops, '=', L, buf, a, cx, y0); }
   if (!up) { if (!HD?.whole) drawFace(a, cx, y0, side, buf, ex, ch, opt); if (a.vm) vesselFace(a, cx, y0, side, buf); if (a.fb) bloodyFace(a, cx, y0, side, buf); }
@@ -262,7 +263,7 @@ function drawHead(a, c, side, up, buf, opt, ph) { const frame = ph, sway = opt.s
     for (let i = -1; i < 10; i++) {
       const w = i < 0 ? 3.4 : rows[i] + (bald || mo ? 0 : .5); if (i < 0 && (bald || mo)) continue;
       if (up) { if (i > (cap === 'high' ? 6 : 8)) continue; L.row(cx - w, cx + w, y0 + i, mo ? (Math.abs(0)) || hx : hx, -1); }
-      else if (side) { const fr = i < 3 ? w - .6 - (i > 1 ? 1.2 : 0) : i < 5 ? -.4 : i < 8 ? -2 : -9; if (fr < -8 && i > 7) continue; L.row(cx - w + .4, cx + fr, y0 + i, hx); }
+      else if (side) { const fr = i < 2 ? w - .6 : i < 3 ? w - 1.6 : i < 4 ? 2 : i < 6 ? 1 : i < 8 ? -2.4 : -9; if (fr < -8 && i > 7) continue; L.row(cx - w + .4, cx + fr, y0 + i, hx); }
       else { if (i < 2) L.row(cx - w, cx + w, y0 + i, hx); else if (i < (cap === 'high' ? 3 : 6)) { L.put(cx - Math.round(w), y0 + i, hx, 2); L.put(cx + Math.round(w), y0 + i, hx, 1); if (i < 4) { L.put(cx - Math.round(w) + 1, y0 + i, hx, 2); L.put(cx + Math.round(w) - 1, y0 + i, hx, 1); } } }
     }
     if (bald || mo) for (let j = 0; j < L.t.length; j++) if (L.m[j] && L.t[j] < 0) L.t[j] = 1; L.flush(buf, true, false);
@@ -285,7 +286,7 @@ function drawFace(a, cx, y0, side, buf, ex, ch, opt) {
     if (ce === 0 || ce === 3 || ce === 6) {
       let e = EYES[a.eye].p; if (opt.shut || ex === 1) e = EYES[8].p; else if (ex === 4) e = EYES[4].p; else if (ex === 7) e = EYES[3].p; else if (ex === 2) e = a.eye === 8 ? e : EYES[2].p;
       const put = (mx, my, k, r) => { const x = mx, y = y0 + 5 + my; if (k === 'l') S(x, y, ink); else if (k === 'w') S(x, y, my === 2 ? W2 : W); else if (k === 'i') S(x, y, my === 1 ? r[1] : r[2]); else if (k === 'd') S(x, y, r[0]); };
-      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const k = e[j][i]; if (side) { put(cx + 5 - i - (i === 0 ? 2 : i === 2 ? -0 : 0) - 1 + (i === 0 ? 0 : 0), j, k, c1); } else { put(cx - 3 + i - 1 + 0, j, k, c2); put(cx + 3 - i + 1, j, k, c1); } }
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const k = e[j][i]; if (side) { if (i) put(cx + 1 + i, j, k, c1); } /* the pupil leads, the white follows */ else { put(cx - 3 + i - 1 + 0, j, k, c2); put(cx + 3 - i + 1, j, k, c1); } }
       if (ce === 6) for (const x of side ? [cx + 3] : [cx - 2, cx + 2]) { S(x, y0 + 6, c1[4]); S(x, y0 + 7, c1[3]); }
       if (ce === 3) for (const x of side ? [cx + 2] : [cx - 3, cx + 3]) { S(x, y0 + 9, c1[3]); S(x, y0 + 3, c1[3]); S(x, y0 + 4, ink); }
     } else { // supernatural eyes
@@ -405,6 +406,8 @@ function drawWeapon(w, h, t, h2, buf) {
 const sprites = new Map(); let hits = 0;
 const keyOf = new WeakMap();
 export function appKey(a) { let k = keyOf.get(a); if (!k) { k = JSON.stringify(a); keyOf.set(a, k); } return k; }
+/** A weapon by itself, at one of 24 angles. `cut` pixels of the point are left out: they are inside something. */
+const loose = new Map(); export function weaponSprite(w, a, cut = 0) { const q = ((Math.round(a / 6.28319 * 24) % 24) + 24) % 24, k = w.id + '|' + q + '|' + cut; let c = loose.get(k); if (c) return c; if (loose.size > 300) loose.clear(); const b = new Buf(FW, FH), t = q / 24 * 6.28319, u = Math.cos(t), v = Math.sin(t), n = w.len || 14, m = /spear|staff|axe/.test(w.shape) ? n * .3 : n * .5; const h = [36 - u * m, 36 - v * m]; drawWeapon(w, h, [h[0] + u * 2, h[1] + v * 2], null, b); if (cut) for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) if ((x - h[0]) * u + (y - h[1]) * v > n - cut) b.d[y * FW + x] = 0; b.outline(0xff1e141a); c = b.canvas(); c.tip = [36 + u * (n - m - cut), 36 + v * (n - m - cut)]; loose.set(k, c); return c; }
 /** Cached canvas for a frame. dir: 0 down 1 up 2 left 3 right. */
 /** Does anything on this outfit move with the air? Decides whether wind needs its own frames. */
 const swy = new WeakMap(); function swayable(a) { let v = swy.get(a); if (v === undefined) swy.set(a, v = (JACKETS[a.jk]?.len || 0) > 3 || !!PANTS[a.pt]?.skirt || a.nk === 6 || !a.curse && locks(a).some(o => o.g !== 'f' && typeof o.l[0] === 'number' && o.l[2] > 6)); return v; }

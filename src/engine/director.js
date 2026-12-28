@@ -1,7 +1,7 @@
 // Keeps the world moving: spawns, incidents, raids, nests, NPC placement and interactable objects.
 import { Rng, dist, clamp, hashStr } from './util.js';
 import { randomAppearance, mk, SKINS } from './../engine/appearance.js';
-import { TICK } from './rules.js';
+import { TICK, HEALTH } from './rules.js';
 import { TS, G } from './world.js';
 const pickBy = (a, w) => { let t = 0; for (const x of a) t += w(x); let r = Math.random() * t; for (const x of a) { r -= w(x); if (r <= 0) return x; } return a[0]; };
 export const director = {
@@ -13,12 +13,12 @@ export const director = {
     for (const id in this.zones) { const z = this.zones[id]; for (const o of z.objs) if (['board', 'altar', 'forge', 'dummy', 'weights', 'ticket'].includes(o.k)) { const e = this.spawnObj(o.k === 'dummy' ? 'dummyT' : o.k, id, o.x, o.y + 4, { fixed: 1 }); } if (z.wardrobe) { const p = z.freeNear(3, 7); this.spawnObj('wardrobe', id, p.x, p.y, { fixed: 1 }); } }
     // hidden caches & gathering spots, placed deterministically across the overworld
     const z = this.zones.world, r = new Rng(hashStr(this.pack.id) + 11); for (let i = 0, N = Math.min(3200, 900 * z.w * z.h / 215040 | 0); i < N; i++) { const x = r.int(6, z.w - 7), y = r.int(6, z.h - 7); if (z.b(x, y) || z.b(x, y + 1)) continue; const R = z.regions[z.reg[y * z.w + x]], g = z.g(x, y); if (R.gen === 'city' && r.chance(.8)) continue; const k = i % 9 === 0 ? 'chest' : g === G.ROCK || g === G.DRY ? 'ore' : r.chance(.3) ? 'log' : 'herb'; this.spawnObj(k, 'world', x * TS + 8, y * TS + 8, { node: 1, v: r.int(0, 2), lvl: R.level?.[1] || 5 }); }
-    this.setupTrains(); this.setupSouls(); this.nextEvent = 600; this.eventLog = []; this.raidT = {}; for (const R of this.pack.raids) this.raidT[R.id] = this.tick + (R.every * (.35 + Math.random() * .5)) * TICK;
+    this.setupTrains(); this.setupTraffic(); this.setupSouls(); this.nextEvent = 600; this.eventLog = []; this.raidT = {}; for (const R of this.pack.raids) this.raidT[R.id] = this.tick + (R.every * (.35 + Math.random() * .5)) * TICK;
   },
   mark(ref) { return Object.hasOwn(this.marks, ref) ? this.marks[ref] : undefined; },
   spawnObj(ob, zone, x, y, o = {}) { return this.add({ kind: 'o', ob, zone, x, y, st: {}, faction: 'none', hp: 1, maxHp: 1, ...o }); },
   wield(e, id) { const I = this.pack.items[id]; e.weapon = I || null; e.wcat = I?.cat || 'fist'; },
-  setPower(e, lvl, tier, hp = 1) { e.lvl = lvl; e.tier = tier; const k = 1 + tier * .06; e.maxHp = Math.round((60 + lvl * 21) * hp * k); e.hp = Math.min(e.hp || e.maxHp, e.maxHp); e.phys = (5 + lvl * 1.15) * k; e.tech = (5 + lvl * 1.2) * k; e.armor = lvl * 1.1; e.speed = 74 + Math.min(40, lvl * .5) + tier * 3; },
+  setPower(e, lvl, tier, hp = 1) { e.lvl = lvl; e.tier = tier; const k = 1 + tier * .06; e.maxHp = Math.round((60 + lvl * 21) * hp * k * (e.boss || e.mob?.boss || e.kind === 'n' ? HEALTH.named : HEALTH.common)); e.hp = Math.min(e.hp || e.maxHp, e.maxHp); e.phys = (5 + lvl * 1.15) * k; e.tech = (5 + lvl * 1.2) * k; e.armor = lvl * 1.1; e.speed = 74 + Math.min(40, lvl * .5) + tier * 3; },
   mobApp(M, seed) { const a = M.app; if (a.ref) return { ...this.npcDef[a.ref].app, ...a.over }; if (a.human) { const b = randomAppearance(seed); if (a.uniform) { b.jk = 1 + seed % 4; b.jkC = '#1f2136'; b.jkC2 = '#c7a040'; b.pt = seed % 3 ? 0 : 11; b.ptC = '#1f2136'; } else { b.jk = [6, 17, 5, 18][seed % 4]; b.jkC = ['#1c1e2b', '#40303f', '#3a2c28'][seed % 3]; b.fw = seed % 3 === 0 ? 8 : seed % 3 === 1 ? 6 : 0; } return b; } return a; },
   spawnMob(id, zone, x, y, o = {}) {
     const M = this.mobs[id]; if (!M) return null; const lvl = o.lvl ?? M.lvl, d = lvl - M.lvl, e = this.add({ kind: 'm', mob: M, name: o.name || M.name, zone, x, y, home: o.owner ? null : { x, y }, app: this.mobApp(M, Math.random() * 1e6 | 0), faction: M.faction || (M.human ? 'rogues' : 'spirits'), ai: M.ai === 'boss' ? 'duelist' : M.ai, boss: M.boss || (M.ai === 'boss' && !M.summon), overwhelm: M.overwhelm, skills: M.skills?.map(s => ({ ...s, id: M.id + s.id, lv: 0 })), st: {}, cds: {}, threat: {}, scale: (M.scale || 1) * (o.elite ? 1.15 : 1), r: 7 * (M.scale || 1), fly: M.fly, adapt: M.adapt, phases: M.phases, smart: M.human ? .5 : M.boss ? .6 : clamp(M.lvl / 60, .05, .5), ...o, lvl });

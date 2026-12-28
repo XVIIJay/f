@@ -142,3 +142,5 @@ button{transition:background .12s,border-color .12s,transform .08s}button:active
 .lives{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);display:flex;gap:5px;z-index:2}.lives i{display:block;width:8px;height:8px;transform:rotate(45deg);background:#2a2230;box-shadow:0 0 0 1.5px #0c0b13}.lives i.on{background:#e8404c}.born{color:var(--gold);font-weight:700}
 #stat .thl{background:#3a1018;color:#ffb0b4}#stat .thl.t4,#stat .thl.t5{background:#a81828;color:#fff}
 .w-map .mapi>.pin.stn{width:13px;height:13px;border-radius:50%;background:#fff;border:3px solid #17202e;z-index:3}
+
+.touch .t-throw{right:204px;bottom:166px}.tb.t-throw{border-color:#c8a05a;font-size:13px}
