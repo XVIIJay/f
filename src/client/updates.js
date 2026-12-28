@@ -1,6 +1,9 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.18.0', name: 'Tools of the Trade', date: '28 December 2026', lead: 'The named weapons went back to the workshop. They came out looking right, and each one learned something.',
+    New: ['The Inverted Spear can be thrown on the Chain of a Thousand Miles if you carry both. Whoever it hits comes back with it.', 'Playful Cloud vaults you over people and stabs with its ends.', 'Dragon-Bone glows when it is full. The next heavy fires, and you go with it.', 'The Black Rope burns shorter each time it cancels something, and mends once things are quiet.', 'The revolver has a seventh round. So does whoever is pointing one at you.', 'The hammer hits nails out of the air, the naginata punishes anybody standing at its tip, the wrapped blade crushes guards, the chain grows with every swing, and the knife simply does not stop.'],
+    Changed: ['Nearly every named weapon was redrawn a second time, closer to the real thing. Dragon-Bone and Slaughter Demon changed the most.', 'Weapon cards explain what each one does and how to do it.'] },
   { v: '0.17.1', name: 'Reach', date: '28 December 2026', lead: 'The named weapons finally look like themselves, and hit from where they should.',
     New: ['Every named weapon was redrawn from scratch: in your hands, on the ground, and in your bag. Several people you know now carry the right one.', 'Chains, ropes and jointed staffs visibly whip out to where they land.'],
     Changed: ['Each named weapon has its own reach, from knives you have to hug somebody to use, to a chain that crosses the street. That chain hits a little softer in exchange. Weapon cards in your bag now show the number.', 'Very long weapons no longer reach through walls.'],
