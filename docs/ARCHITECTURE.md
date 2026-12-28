@@ -28,6 +28,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `uniform.js` | Uniform cuts and who must wear them; tearing and mending clothes |
 | `brawl.js` | Gut punches, footing and stagger, dazes and short knockouts |
 | `aftermath.js` | Blood on hands, bodies and when they are cleared, spirits feeding, and the squads sent after them |
+| `trains.js` | Timetables worked out from the clock alone, carriages as places of their own, boarding, passengers, open tracks |
 | `threat.js` | Threat levels, the squads and named fighters sent in answer, and who can follow whom at speed |
 | `relics.js` | Ancient relics: when and where a piece surfaces, its guards, and spirits that swallow one |
 | `breach.js` | Going through walls indoors: holes, where they lead, and their repair |
@@ -90,3 +91,14 @@ Anyone who gives or advances a quest is anchored to the first entry in their sch
 `client/heads.js` holds complete hairstyles as small polygons for the front, side and back. A pack may export `heads` with its own, including entirely inhuman ones (`whole: 1`), and refer to them with `hd: 'name'` in an appearance.
 
 Quest steps are `goto`, `kill`, `boss`, `talk`, `find`, `survive`, `spar`, `collect`, `flash`, `nest`, `finish` and `choice`. A choice can set flags, change reputation or relationships, raise wanted level or grant a permanent perk. Mark a quest `fixed: 1` when its outcome cannot change, so the journal can say so.
+
+## Large maps
+
+`buildOverworld` in `world.js` turns the pack's `world` into a map. Server and client build the same one, so it is never sent.
+
+- `metro: 1` on a city region gives wide avenues and towers. `plan: { 'column,row': kind }` chooses what a block is: `towers`, `mixed`, `dept`, `big`, `plaza`, `park` or `lane`. A landmark with `in: 'region', cell: [column, row]` takes the street front of that block. `snap: 1` on other cities puts landmarks into the nearest block.
+- Wild regions are filled from `SCENES`. Set `scenes` and `sceneGap` on a region to choose.
+- `trains` lists lines and stops. Each stop is an interior with `gen: 'stop'`. The errand step `{ t: 'ride', to: 'stationId' }` is finished by getting off there.
+- Interiors are enlarged by `GROW`; use `grow: 0` to keep the written size. `gen: 'mall'` builds shops around a hall.
+- Raise `world.v` whenever a map changes shape. Saved wreckage is dropped and characters are moved to the same spot, multiplied by `world.grew`.
+- `skyline.js` paints towers. They are large, so the view paints at most one new tower a frame.

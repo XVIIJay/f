@@ -10,7 +10,7 @@ export const bearerLook = a => ({ ...a, ce: 3, sp: a.sp || 2, limbs: Math.max(1,
 export const relics = {
   pieces: S => S.loose.length + (S.hid || 0),
   /** After a restart: only what surfaced recently is still out there. */
-  settle(S) { const L = S.loose.filter(f => f.until > this.time); S.hid = (S.hid || 0) + S.loose.length - L.length; S.loose = L; for (const f of L) f.eid = 0; },
+  settle(S) { const L = this.newMap ? [] : S.loose.filter(f => f.until > this.time); S.hid = (S.hid || 0) + S.loose.length - L.length; S.loose = L; for (const f of L) f.eid = 0; },
   scatter(S, n) { S.hid = (S.hid || 0) + n; if (S.kind === 'player') for (let i = 0; i < 2 && S.hid; i++) this.surface(S); },
   /** The deep half of dungeons and the worst parts of the map. */
   hidingPlace() {
