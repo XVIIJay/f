@@ -144,3 +144,5 @@ button{transition:background .12s,border-color .12s,transform .08s}button:active
 .w-map .mapi>.pin.stn{width:13px;height:13px;border-radius:50%;background:#fff;border:3px solid #17202e;z-index:3}
 
 .touch .t-throw{right:204px;bottom:166px}.tb.t-throw{border-color:#c8a05a;font-size:13px}
+
+#poses{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:92vw;z-index:7}#poses button{padding:7px 12px;font-size:14px}.touch .t-pose{right:266px;bottom:166px}.tb.t-pose{border-color:#9ab0e0;font-size:13px}

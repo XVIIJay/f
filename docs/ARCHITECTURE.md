@@ -28,6 +28,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `uniform.js` | Uniform cuts and who must wear them; tearing and mending clothes |
 | `brawl.js` | Gut punches, footing and stagger, dazes and short knockouts |
 | `aftermath.js` | Blood on hands, bodies and when they are cleared, spirits feeding, and the squads sent after them |
+| `flair.js` | Clashes, hit counts, second wind, unleashing, poses, energy natures, entrances and last blows. `client/drama.js` draws the overlays |
 | `hurl.js` | Wound depth and bleeding, throwing weapons, blades left in people, walls and ground, and getting them back |
 | `traffic.js` | Cars: lanes and junctions, driving, damage, lifting and throwing |
 | `trains.js` | Timetables worked out from the clock alone, carriages as places of their own, boarding, passengers, open tracks |

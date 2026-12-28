@@ -61,9 +61,23 @@ export const TRAITS = {
   giftOutput: { w: .7, name: 'Restriction: Frail Vessel', desc: 'A failing body in exchange for enormous output. -45% health and speed, +60% energy, +40% technique power.', mods: { hp: -.45, speed: -.15, ce: .6, techDmg: .4 }, restrict: 1 },
   giftBody: { w: .3, name: 'Restriction: Zero Energy', desc: 'Born with no energy at all. No techniques, ever. In exchange, a body without equal and its own skill branch.', mods: { hp: .45, physDmg: .45, speed: .2, st: .5, inj: .4 }, restrict: 1, noCe: 1 },
   eyes: { w: .1, name: 'Perceiving Eyes', desc: 'Exceptionally rare. Techniques cost 70% less and nothing is hidden from you.', mods: { cost: .7, ceRegen: .5, refine: 10 }, un: ['sense'] },
+  // spirits are not flesh. What they are born with is how, and by whom, they were feared
+  sp_deep: { for: 'spirit', w: 4, name: 'Deep Grudge', desc: 'Whatever made you has not been forgiven. +25% maximum energy and +12% technique power.', mods: { ce: .25, techDmg: .12 } }, sp_husk: { for: 'spirit', w: 3.5, name: 'Hardened Husk', desc: 'Something between bark and bone. +20% health and +15% defense.', mods: { hp: .2, def: .15 } }, sp_maw: { for: 'spirit', w: 1.5, name: 'Bottomless Hunger', desc: 'You are never full. Devouring gives half as much again, +15% experience and +10% physical damage.', mods: { xp: .15, physDmg: .1 }, un: ['hunger'] },
+  sp_knit: { for: 'spirit', w: .7, name: 'Unfixed Shape', desc: 'Your body is only a suggestion. You heal constantly, even mid-fight, wounds close quickly and lost limbs grow back.', mods: { hp: .15, inj: .35 }, un: ['knit'] },
+  sp_named: { for: 'spirit', w: .3, name: 'Feared by Name', desc: 'People know what to call you, and it makes you worse. +30% physical damage and technique power, +25% health and energy, and those who fight near you falter.', mods: { physDmg: .3, techDmg: .3, hp: .25, ce: .25 }, un: ['dreadful'] },
+  sp_first: { for: 'spirit', w: .12, name: 'Oldest Fear', desc: 'Older than the word for it. +45% health, +40% physical damage, technique power and energy, +15% speed, constant healing, and those who fight near you falter.', mods: { hp: .45, physDmg: .4, techDmg: .4, ce: .4, speed: .15, ceRegen: .3, inj: .3 }, un: ['dreadful', 'knit'] },
 };
-/** Which constitutions a path can be born with. Spirits are not flesh, so nothing can be withheld from them. */
-export const bornWith = path => Object.keys(TRAITS).filter(k => path !== 'spirit' || !TRAITS[k].restrict && k !== 'eyes');
+/** Energy that behaves like something else. Separate from constitution, and far rarer than nearly all of them. */
+export const NATURES = {
+  crackling: { name: 'Crackling', c: '#7ae0ff', burst: 1.5, desc: 'It moves like lightning. Reinforced blows build a charge, and every fifth one lets it go: a bolt that locks the muscles and jumps to whoever is standing nearby.' }, jagged: { name: 'Jagged', c: '#ff5a8a', burst: 1.3, desc: 'It has edges. Reinforced blows open wounds with bare hands, and every fifth one tears.' },
+  searing: { name: 'Searing', c: '#ff8a2a', burst: 1.3, desc: 'It burns what it touches. Reinforced blows set people alight, and every fifth one bursts.' }, freezing: { name: 'Freezing', c: '#a8e4ff', burst: 1.2, desc: 'It takes the warmth out of things. Reinforced blows slow people down, and every fifth one stops them completely.' },
+};
+/** One person in this many has any given one of them. */
+export const natureOdds = { of: 2000 };
+/** Before spirits had constitutions of their own, some shared the living's. */
+export const REBORN = { bigwell: 'sp_deep', tough: 'sp_husk', prodigy: 'sp_maw' };
+/** Which constitutions a path can be born with. */
+export const bornWith = path => Object.keys(TRAITS).filter(k => k === 'none' || (TRAITS[k].for === 'spirit') === (path === 'spirit'));
 export const oddsOf = (k, path) => { const L = bornWith(path); return +(L.reduce((a, q) => a + TRAITS[q].w, 0) / TRAITS[k].w).toPrecision(2); };
 // ---- vows: permanent bargains, two at most
 export const VOWS = {
