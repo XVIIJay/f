@@ -13,7 +13,7 @@ const keep = {
 };
 export const settle = () => { try { navigator.storage?.persist?.().catch(() => {}); } catch {} };
 export class LocalNet {
-  constructor(pack, zones, on) { this.pack = pack; this.on = on; this.kind = 'solo'; const w = this.read('world') || {}; this.sim = new Sim(pack, { zones, time: w.time, orgs: w.orgs, souls: w.souls, graves: w.graves, soulN: w.soulN, sandbox: true, fallen: w.fallen, terrain: w.terrain }); this.sim.snapEvery = 1; this.sim.onWipe = c => this.write('chars', this.chars().filter(x => x.id !== c.id)); this.sim.onSeal = c => this.write('chars', this.chars().map(x => x.id === c.id ? c : x)); this.acc = 0; this.saveT = 0; }
+  constructor(pack, zones, on) { this.pack = pack; this.on = on; this.kind = 'solo'; const w = this.read('world') || {}; this.sim = new Sim(pack, { zones, time: w.time, orgs: w.orgs, souls: w.souls, graves: w.graves, soulN: w.soulN, sandbox: true, fallen: w.fallen, terrain: w.terrain, titles: w.titles }); this.sim.snapEvery = 1; this.sim.onWipe = c => this.write('chars', this.chars().filter(x => x.id !== c.id)); this.sim.onSeal = c => this.write('chars', this.chars().map(x => x.id === c.id ? c : x)); this.acc = 0; this.saveT = 0; }
   read(k) { try { return JSON.parse(localStorage.getItem(KEY + this.pack.id + '.' + k)); } catch { return this.mem?.[k] ?? null; } }
   write(k, v) { (this.mem ||= {})[k] = v; try { localStorage.setItem(KEY + this.pack.id + '.' + k, JSON.stringify(v)); } catch { /* storage blocked: progress lasts for this visit */ } }
   chars() { return (this.read('chars') || []).map(c => this.sim.souls[c.sealed] ? { ...this.sim.souls[c.sealed].ch, soulInfo: this.info(this.sim.souls[c.sealed]) } : c); }
@@ -25,7 +25,7 @@ export class LocalNet {
   ride(S) { if (!S) return; this.soul = S; S.local = 0; this.sim.joinGuest(S, m => this.on(m), p => { this.p = p; }); }
   stranger() { const S = this.soul; if (S && !S.host) this.sim.findStranger(S); }
   send(m) { if (this.p) this.sim.input(this.p, m, this.soul ? 'guest' : 'host'); }
-  save() { if (this.p && !this.p.wiped) { const c = this.sim.save(this.p); this.p.mustSave = 0; this.write('chars', this.chars().map(x => x.id === c.id ? c : x)); } const s = this.sim; this.write('world', { time: s.time, orgs: s.orgs, souls: s.souls, graves: s.graves, soulN: s.soulN, fallen: s.fallen, terrain: s.terrainSave() }); s.soulsDirty = 0; }
+  save() { if (this.p && !this.p.wiped) { const c = this.sim.save(this.p); this.p.mustSave = 0; this.write('chars', this.chars().map(x => x.id === c.id ? c : x)); } const s = this.sim; this.write('world', { time: s.time, orgs: s.orgs, souls: s.souls, graves: s.graves, soulN: s.soulN, titles: s.titles, fallen: s.fallen, terrain: s.terrainSave() }); s.soulsDirty = 0; }
   leave() { if (this.soul) { const S = this.soul; this.soul = null; this.p = null; this.sim.leaveGuest(S); S.local = 1; this.save(); return; } if (this.p) { if (!this.p.wiped) this.sim.leave(this.p); this.p = null; this.save(); } }
   update(dt) { if (!this.p) return; this.acc = Math.min(this.acc + dt, .15); while (this.acc >= 1 / TICK) { this.acc -= 1 / TICK; this.sim.step1(); if (!this.p || this.p.wiped) { if (this.soul && this.sim.souls[this.soul.id]) { if (this.p?.wiped) this.p = null; return; } this.soul = null; this.p = null; this.save(); return; } } if (this.p.mustSave || this.sim.soulsDirty) this.save(); if ((this.saveT += dt) > 8) { this.saveT = 0; this.save(); } }
 }

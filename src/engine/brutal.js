@@ -46,5 +46,5 @@ export const SIGNATURE = {
 };
 /** Fist weapons fold people too, and leave something behind. */
 export const GLOVED = { knuckles: ['Loaded', (s, e, t) => { if (t.body) s.wear(t, 'torso', 14); s.addStatus(t, 'bleed', 6, e); }], wraps: ['Sealed Palm', (s, e, t) => { s.addStatus(t, 'silence', 4, e); if (t.maxCe) t.ce = Math.max(0, t.ce - t.maxCe * .3); }], demonfist: ['Ogre\'s Regards', (s, e, t, F) => { s.fx(t, { e: 'burst', x: t.x, y: t.y, r: 46, c: '#ff7a5a', s: 'quake' }); s.smash(t.zone, t.x, t.y, 30 + 20 * F, 26); s.addStatus(t, 'daze', 4, e); }] };
-const DEFAULT = { blade: 'katana', short: 'knife', polearm: 'spear', great: 'cleaver', blunt: 'hammer', chain: 'kusari', ranged: 'bow' };
+const DEFAULT = { blade: 'katana', short: 'knife', polearm: 'spear', great: 'cleaver', blunt: 'hammer', chain: 'kusari', ranged: 'bow', gun: 'hammer' };
 export const signature = w => w && (SIGNATURE[w.id] || SIGNATURE[DEFAULT[w.cat]]);

@@ -146,3 +146,5 @@ button{transition:background .12s,border-color .12s,transform .08s}button:active
 .touch .t-throw{right:204px;bottom:166px}.tb.t-throw{border-color:#c8a05a;font-size:13px}
 
 #poses{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:92vw;z-index:7}#poses button{padding:7px 12px;font-size:14px}.touch .t-pose{right:266px;bottom:166px}.tb.t-pose{border-color:#9ab0e0;font-size:13px}
+
+#ammo{position:fixed;right:18px;bottom:26px;z-index:4;font:800 34px/1 'Saira Condensed',sans-serif;color:#fff;text-shadow:0 2px 0 #0a0a14,0 0 8px #000;pointer-events:none}#ammo span{font-size:18px;color:#a9aec4}#ammo.dry b{color:#ff5a6a}.touch #ammo{right:auto;left:14px;bottom:auto;top:190px}.titles .ttl{padding:9px 11px;margin-bottom:8px;background:rgba(255,255,255,.045);border-left:3px solid #5a5f7a}.titles .ttl.top{border-color:var(--gold)}.titles .ttl>b{display:block;font-size:17px}.titles .ttl.top>b{color:var(--gold)}.titles .who{font-weight:700}.titles ol{margin:6px 0 0;padding-left:20px}.titles li{margin:3px 0}.titles summary{cursor:pointer;color:var(--dim);font-size:13px}

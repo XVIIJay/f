@@ -29,7 +29,8 @@ export const MOVES = {
   chain: { type: 'blunt', light: [m('slash1', 4, 4, 6, 1.05, 60, 2, { step: 10 }), m('slash2', 4, 4, 6, 1.05, 60, 2, { step: 10 }), m('raise', 5, 5, 8, 1.3, 56, 6.3, { knock: 70 })], heavy: { n: m('slash1', 10, 5, 13, 2.4, 78, 1, { pull: 160 }), f: m('axe', 9, 4, 13, 2.3, 70, 1.2, { step: 120, knock: 90 }), b: m('raise', 8, 8, 13, 2, 66, 6.3, { knock: 130 }) } },
   ranged: { type: 'pierce', light: [m('cast', 6, 2, 7, 1, 230, .3, { shot: 420 }), m('cast', 6, 2, 7, 1, 230, .3, { shot: 420 })], heavy: { n: m('cast2', 15, 2, 11, 2.6, 300, .3, { shot: 560, pierce: 3, knock: 100 }), f: m('cast2', 10, 2, 10, .8, 200, .3, { shot: 400, multi: 3 }), b: m('cast', 6, 2, 8, 1.2, 200, .3, { shot: 400, back: 220 }) } },
 };
-export const WEAPON_CATS = { fist: 'Unarmed & gauntlets', blade: 'Blades', short: 'Daggers', polearm: 'Polearms', great: 'Great weapons', blunt: 'Hammers & axes', chain: 'Chains & flails', ranged: 'Ranged' };
+MOVES.gun = { type: 'pierce', light: [m('cast', 3, 1, 5, .5, 180, .3, { shot: 1 })], heavy: { n: m('cast2', 13, 1, 9, .5, 240, .3, { shot: 1 }), f: m('cast', 5, 1, 8, .5, 200, .3, { shot: 1, multi: 3 }), b: m('cast', 4, 1, 7, .5, 180, .3, { shot: 1, back: 230 }) } };
+export const WEAPON_CATS = { fist: 'Unarmed & gauntlets', blade: 'Blades', short: 'Daggers', polearm: 'Polearms', great: 'Great weapons', blunt: 'Hammers & axes', chain: 'Chains & flails', ranged: 'Bows', gun: 'Firearms' };
 
 // ---- skill tree. mods are additive; `un` grants a named ability.
 const N = (br, id, tier, name, desc, mods, o = {}) => ({ id: br + '.' + id, br, tier, name, desc, mods, cost: o.cost || (tier > 3 ? 3 : tier > 1 ? 2 : 1), req: (o.req || []).map(r => r.includes('.') ? r : br + '.' + r), un: o.un, lv: o.lv ?? [0, 1, 5, 12, 22, 34][tier], excl: o.excl, trait: o.trait, attr: o.attr, mv: o.mv, train: o.train });

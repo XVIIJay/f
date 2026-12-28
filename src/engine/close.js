@@ -1,5 +1,6 @@
 // Up close, techniques become something else. Each skill may name a close form: a short choreographed string that uses
 // the same energy. How high, how far and how fast it goes depends on the two people involved. Also: cuts that stay cut.
+import { MOUNTS } from './throat.js'; import { ROUTES } from './routes.js';
 import { clamp, dist, angDiff } from './util.js';
 import { TICK } from './rules.js'; import { BRUTAL } from './brutal.js';
 import { has } from './combat.js';
@@ -48,7 +49,7 @@ const FORMS = {
   /** One of you is allowed to move. */
   ct_still: (s, e, t, { S, D, F, c }) => { const L = [[1, () => { s.pose(e, 'sign'); s.fx(t, { e: 'still', x: t.x, y: t.y - 14, c, t: 34 }); }]]; for (let i = 0; i < 8; i++) L.push([7 + i * 3, () => { s.around(e, t, i * .79, 21); s.pose(e, ['p1', 'p2', 'p3'][i % 3]); s.fx(t, { e: 'swingAt', x: t.x, y: t.y - 14, a: AIM(e, t), c }); }]); L.push([33, () => { s.pose(e, 'heavy'); for (let i = 0; i < 5; i++) s.strike(e, t, .62 * D, { tech: 1 }); s.strike(e, t, 1.2 * D, { heavy: 1, tech: 1 }); s.send(e, t, 340 + 220 * F); }]); return L; },
 };
-Object.assign(FORMS, BRUTAL);
+Object.assign(FORMS, BRUTAL, MOUNTS, ROUTES);
 export const CLOSE_FORMS = Object.keys(FORMS).filter(k => !/^b_|^c_|^ct_|relay|spike/.test(k)), ALL_FORMS = Object.keys(FORMS);
 export const close = {
   /** Somebody within arm's reach, in front of you, who can actually be caught. */
@@ -64,7 +65,7 @@ export const close = {
     const S = o.S ?? clamp(this.ratio(e, t, 'spd'), .55, 2.4), F = o.F ?? clamp(this.ratio(e, t, 'str'), .5, 3) * (t.boss ? .5 : 1), wait = o.wait || 0, c = o.c || e.techDef?.c || '#ffffff', L = FORMS[form](this, e, t, { O: this.outSize(e), D: 1, ang: e.face, shape: e.techDef?.skills.flatMap(k => k.do).find(d => /root|erupt|spark|hands|swirl/.test(d.shape))?.shape, ...o, S, F, c }).map(([k, f]) => [k + wait, f]), end = L[L.length - 1][0] + 9, id = this.nid++; e.act = { kind: 'F', t: 0, w: 1, a: 1, end, ang: e.face, anim: 'stance', m: {}, close: id }; e.warp = e.warp || 0; t.guard = false; t.act = t.channel = t.dash = null; t.cmbBy = e.id; t.cmbId = id; t.stagger = end + 4; t.vx = t.vy = 0; this.fx(e, { e: 'close', id: e.id, tid: t.id, x: t.x, y: t.y, n: name, c }, 500); this.count(e, 'closeform');
     for (const [at, f] of L) this.later(at, () => { if (e.act?.close !== id || t.cmbId !== id) return; if (t.dead || t.down || t.gone || t.finBy || t.zone !== e.zone || e.dead) return this.endForm(e, t, id); f(); }); this.later(end, () => this.endForm(e, t, id)); return true;
   },
-  endForm(e, t, id) { if (t.cmbId === id) { t.cmbBy = 0; t.cmbId = 0; t.zTo = 0; t.stagger = Math.min(t.stagger || 0, 14); } if (e.act?.close === id) e.act = null; e.zTo = 0; },
+  endForm(e, t, id) { t.pinned = 0; t.esc = null; if (t.cmbId === id) { t.cmbBy = 0; t.cmbId = 0; t.zTo = 0; t.stagger = Math.min(t.stagger || 0, 14); } if (e.act?.close === id) e.act = null; e.zTo = 0; },
   /** Keeps both honest: being hit out of it drops the other person. */
   tickForm(t) { const e = this.ents.get(t.cmbBy); if (!e || e.dead || e.act?.close !== t.cmbId) this.endForm(e || {}, t, t.cmbId); },
   tickHeight(e) { const to = e.zTo || 0; if (!e.z && !to) return; if (to > (e.z || 0)) e.z = Math.min(to, (e.z || 0) + Math.max(3, (to - (e.z || 0)) * .34)); else { e.vz = (e.vz || 0) + 1.5; e.z = Math.max(to, (e.z || 0) - e.vz); if (e.z <= to) e.vz = 0; } if (!e.cmbBy && e.zTo && !e.act?.close) e.zTo = 0; },
@@ -85,7 +86,7 @@ export const close = {
   addCut(t, p = 1) { if (t.spar) return; if (Math.random() > p || t.kind === 'c' || t.kind === 'n' || t.overwhelm) return; const L = t.kind === 'p' ? t.ch.cuts ||= [] : t.cuts ||= [], face = Math.random() < .24; const q = [face ? Math.floor(Math.random() * 7) - 3 : Math.floor(Math.random() * 7) - 3, face ? -1 - Math.floor(Math.random() * 7) : 2 + Math.floor(Math.random() * 11), Math.floor(Math.random() * 4), 1, this.tick]; if (L.length >= 9) { const i = L.findIndex(x => !x[3]); if (i < 0) return; L.splice(i, 1); } L.push(q); if (t.kind === 'p') { q[4] = t.ch.age || 0; if (!t.cutT || t.cutT < this.tick) { t.cutT = this.tick + 900; this.toast(t, 'That cut is deep. Get it treated soon or it will scar for good.', 'bad'); } this.refresh(t); } else this.gore(t); this.redescribe(t); },
   cutKey: L => L?.length ? L.map(q => q.slice(0, 4).join(' ')).join(';') : '',
   /** Treatment closes open cuts. What has already set stays forever. */
-  healCuts(p) { const L = p.ch?.cuts; if (!L?.some(q => q[3])) return; p.ch.cuts = L.filter(q => !q[3]); this.refresh(p); this.redescribe(p); },
+  healCuts(p) { this.mendFace(p); const L = p.ch?.cuts; if (!L?.some(q => q[3])) return; p.ch.cuts = L.filter(q => !q[3]); this.refresh(p); this.redescribe(p); },
   ageCuts(p) { const c = p.hostCh || p.ch, L = c.cuts; if (!L) return; let n = 0; for (const q of L) if (q[3] && (c.age || 0) - q[4] > SCAR_AGE) { q[3] = 0; n++; } if (n) { this.toast(p, 'The cut has closed on its own terms. That scar is yours now.', ''); this.refresh(p); this.redescribe(p); } },
   // ---- moves you have to earn
   knows(e, k) { return e.kind !== 'p' || !!e.hostCh || e.d.U.has('mv:' + k); },

@@ -3,7 +3,7 @@
 import { clamp, dist, angDiff } from './util.js';
 import { TICK } from './rules.js';
 import { has } from './combat.js';
-import { hurtMods } from './body.js';
+import { hurtMods } from './body.js'; import { AFTER, ROUTE_NAME } from './routes.js';
 const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 export const CHASE = 52;
 export const grapple = {
@@ -40,7 +40,7 @@ export const grapple = {
     const C = e.chase, n = C.n || 0, z = this.zones[e.zone], v = Math.hypot(t.vx, t.vy), a = v > 40 ? Math.atan2(t.vy, t.vx) : AIM(e, t), k = .84 ** n; let x = t.x + Math.cos(a) * 24, y = t.y + Math.sin(a) * 20; if (z.solid(x, y)) { x = t.x - Math.cos(a) * 18; y = t.y - Math.sin(a) * 14; } if (z.solid(x, y)) { const q = z.freeNear(t.x / 16 | 0, t.y / 16 | 0, 5); x = q.x; y = q.y; }
     this.fx(e, { e: 'chase', x: e.x, y: e.y, tx: x, ty: y, id: e.id, n: n + 1 }, 700); e.x = x; e.y = y; e.warp = (e.warp || 0) + 1; e.vx = e.vy = 0; e.act = e.dodge = e.dash = null; e.ifr = Math.max(e.ifr || 0, 6); e.face = AIM(e, t); this.setDir(e, e.face); t.thrown = null; t.vx *= .1; t.vy *= .1; t.stagger = Math.max(t.stagger || 0, 16); this.count(e, 'chase'); const lim = 2 + (this.ratio(e, t, 'spd') > 1.4 ? 1 : 0); e.chase = null; const again = n + 1 < lim ? n + 1 : 9;
     if (kind === 'grab') { t.ifr = 0; this.catchHold(e, t); return true; } if (kind === 'step') { e.stepT = this.tick; e.stepTgt = t.id; return true; }
-    if (kind === 'H') { this.runForm(e, t, 'spike', 'SPIKE', { D: k, chain: again, ang }); return true; } this.runForm(e, t, 'relay', 'RELAY', { D: k, chain: again, ang }); return true;
+    const L = t.wallT > this.tick - 70 ? AFTER.wall : AFTER[kind] || AFTER.L, f = L[Math.random() * L.length | 0]; if (L === AFTER.wall) this.count(e, 'wallroute'); this.runForm(e, t, f, ROUTE_NAME[f], { D: k, chain: again, ang, c: L === AFTER.wall ? '#ffb03a' : undefined }); return true;
   },
   /** Being launched is not the end: hit dodge in the air to land on your feet. */
   recover(p) { if (!p.thrown || p.thrown.far || p.thrown.t0 > this.tick - 5 || (p.cds.tech || 0) > this.tick || has(p, 'stun')) return false; if (p.stm < 18) return this.deny(p, 'Out of stamina'); p.stm -= 24; p.stWait = 24; p.cds.tech = this.tick + 150; p.thrown = null; p.stagger = 0; p.vx *= .2; p.vy *= .2; p.ifr = 11; p.techT = this.tick; this.fx(p, { e: 'txt', x: p.x, y: p.y - 48, s: 'RECOVERED', c: '#9af0d8' }); this.fx(p, { e: 'dodge', id: p.id }); this.count(p, 'recover'); return true; },
@@ -58,4 +58,4 @@ export const grapple = {
   },
 };
 /** What each kind of weapon does with an opening. */
-export const FISTS = { fist: ['c_fist', 'Slip, Rib, Chin'], blade: ['c_blade', 'Already Cut'], short: ['c_short', 'Up the Arm'], polearm: ['c_pole', 'Swept and Skewered'], great: ['c_great', 'Take It, Give It Back'], blunt: ['c_blunt', 'Break the Hand First'], chain: ['c_chain', 'Borrowed Wrist'], ranged: ['c_range', 'Three, Point Blank'] };
+export const FISTS = { fist: ['c_fist', 'Slip, Rib, Chin'], blade: ['c_blade', 'Already Cut'], short: ['c_short', 'Up the Arm'], polearm: ['c_pole', 'Swept and Skewered'], great: ['c_great', 'Take It, Give It Back'], blunt: ['c_blunt', 'Break the Hand First'], chain: ['c_chain', 'Borrowed Wrist'], ranged: ['c_range', 'Three, Point Blank'], gun: ['c_blunt', 'Pistol Whip'] };

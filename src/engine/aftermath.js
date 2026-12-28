@@ -12,7 +12,7 @@ export const aftermath = {
   // ---- hands, or whatever was in them
   stain(p, t, dmg, h) { if (p?.kind !== 'p' || !h.melee || t.spar || t.kind === 'o' || t.overwhelm || !(dmg > 0)) return; this.redden(p, clamp(dmg / (t.maxHp || 1) * 26, .6, 8) + (t.dead ? 7 : 0), !!t.app?.curse); },
   /** Armed, it is the weapon that gets wet. Each weapon remembers its own. */
-  redden(p, n, violet, bare) { const w = !bare && p.weapon && p.weapon.cat !== 'fist' ? p.weapon.id : 0, q = w ? (p.wet ||= {})[w] ||= { n: 0 } : { n: p.hb || 0, v: p.hbV, L: p.hbL }; q.n = Math.min(120, q.n + n); q.v = (q.v ?? +violet) * .85 + violet * .15; p.hbT = this.tick; p.shakeT = p.wipeT = 0; if (!w) { p.hb = q.n; p.hbV = q.v; return this.showHands(p, wetness(q.n)); } this.showBlade(p, q, wetness(q.n)); },
+  redden(p, n, violet, bare) { const w = !bare && p.weapon && !p.weapon.gun && p.weapon.cat !== 'fist' ? p.weapon.id : 0, q = w ? (p.wet ||= {})[w] ||= { n: 0 } : { n: p.hb || 0, v: p.hbV, L: p.hbL }; q.n = Math.min(120, q.n + n); q.v = (q.v ?? +violet) * .85 + violet * .15; p.hbT = this.tick; p.shakeT = p.wipeT = 0; if (!w) { p.hb = q.n; p.hbV = q.v; return this.showHands(p, wetness(q.n)); } this.showBlade(p, q, wetness(q.n)); },
   showHands(p, L) { const v = p.hbV > .5 ? 1 : 0; if (L === (p.hbL || 0) && (!L || v === p.hbC)) return; p.hbL = L; p.hbC = v; p.app = this.lookOf(p); this.redescribe(p); this.sheetDirty(p); },
   showBlade(p, q, L) { const c = q.v > .5 ? 1 : 0; if (L === (q.L || 0) && (!L || c === q.c)) return; q.L = L; q.c = c; this.redescribe(p); },
   /** Once it has gone quiet and they are standing still, they clean it off: the weapon first, then their hands. */
