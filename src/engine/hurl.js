@@ -4,7 +4,7 @@ import { TS } from './world.js'; import { clamp, dist, angDiff } from './util.js
 const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x), BLEED = ['bleed', 'hemorrhage', 'pierced'];
 export const FULL = 26, PULL = { need: 3, width: [.34, .27, .21], rate: [.95, 1.15, 1.35] };
 /** Anything held in the hand can be thrown. Only what has a point or an edge stays in. */
-export const throwable = w => !!w && !/^(fist|ranged|gun)$/.test(w.cat), pointed = w => throwable(w) && !/^(staff|hammer|nunchaku|broom)$/.test(w.shape);
+export const throwable = w => !!w && !/^(fist|ranged|gun)$/.test(w.cat), pointed = w => throwable(w) && !/^(staff|hammer|nunchaku|broom|threestaff|nailhammer|rope|longchain|wrapblade)$/.test(w.shape);
 /** Share of full health lost each second, in percent, for a wound this deep. */
 export const bleedRate = d => d > 0 ? .35 + d * .026 : 0;
 /** Where the marker is after t seconds: there and back again. */
