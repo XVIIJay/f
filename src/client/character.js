@@ -1,6 +1,6 @@
 // Composes a character sprite from an appearance + pose. No sprite sheets: every outfit, hairstyle,
 // weapon, injury and body type therefore works in every animation automatically.
-import { drawFauna } from './fauna.js';
+import { drawFauna } from './fauna.js'; import { Layer } from './layer.js';
 import { Buf, ramp, col } from './pixel.js';
 import { ANIMS, animFrame, between } from './anim.js';
 import { locks, CAPS } from './hair.js';
@@ -9,34 +9,6 @@ import { rnd2 } from '../engine/util.js'; import { headSpec, paintHead } from '.
 export const FW = 72, FH = 72, CX = 36, GY = 60;
 const D = Math.PI / 180;
 
-/** A part layer: material+tone per pixel; flush() auto-shades edges and composites with a dark contour. */
-class Layer {
-  constructor() { this.m = new Array(FW * FH); this.t = new Int8Array(FW * FH); this.clear(); }
-  clear() { this.m.fill(null); this.t.fill(-1); this.x0 = FW; this.x1 = 0; this.y0 = FH; this.y1 = 0; }
-  put(x, y, m, t = -1) { x = Math.round(x); y = Math.round(y); if (x < 1 || y < 1 || x >= FW - 1 || y >= FH - 1) return; const i = y * FW + x; this.m[i] = m; this.t[i] = t; if (x < this.x0) this.x0 = x; if (x > this.x1) this.x1 = x; if (y < this.y0) this.y0 = y; if (y > this.y1) this.y1 = y; }
-  has(x, y) { return this.m[(y | 0) * FW + (x | 0)]; }
-  row(x0, x1, y, m, t = -1) { for (let x = Math.round(x0); x <= Math.round(x1); x++) this.put(x, y, typeof m === 'function' ? m(x, y) : m, t); }
-  brush(x, y, r, m, t = -1) {
-    x = Math.round(x); y = Math.round(y);
-    if (r <= 1) this.put(x, y, m, t); else if (r === 2) { this.put(x, y, m, t); this.put(x + 1, y, m, t); this.put(x, y + 1, m, t); this.put(x + 1, y + 1, m, t); }
-    else { const h = r / 2; for (let j = -Math.ceil(h); j <= h; j++) for (let i = -Math.ceil(h); i <= h; i++) if (i * i + j * j <= h * h + .3) this.put(x + i, y + j, m, t); }
-  }
-  limb(pts, wid, matAt) { // pts projected polyline; matAt(t) material along 0..1
-    let L = 0; const seg = []; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(l); L += l; }
-    let acc = 0; for (let i = 0; i < seg.length; i++) { const n = Math.max(1, Math.ceil(seg[i] * 1.6)); for (let k = 0; k <= n; k++) { const t = (i + k / n) / seg.length; const x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k / n, y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k / n; const m = matAt(t); if (m) this.brush(x, y, typeof wid === 'function' ? wid(t) : wid, m); } acc += seg[i]; }
-  }
-  tri(a, b, c, f) {
-    const x0 = Math.floor(Math.min(a[0], b[0], c[0])), x1 = Math.ceil(Math.max(a[0], b[0], c[0])), y0 = Math.floor(Math.min(a[1], b[1], c[1])), y1 = Math.ceil(Math.max(a[1], b[1], c[1]));
-    const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (Math.abs(d) < .01) return;
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d, v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d, w = 1 - u - v; if (u >= -.03 && v >= -.03 && w >= -.03) f(x, y, w, u - v); }
-  }
-  flush(buf, shade = true, contour = true, ct = 0) {
-    const { m, t } = this, d = buf.d, y1 = Math.min(FH - 2, this.y1), x1 = Math.min(FW - 2, this.x1);
-    if (contour) for (let y = this.y0; y <= y1; y++) for (let x = this.x0; x <= x1; x++) { const i = y * FW + x, mm = m[i]; if (!mm) continue; const c = ramp(mm)[ct]; for (const j of [i - 1, i + 1, i - FW, i + FW]) if (!m[j] && d[j]) d[j] = c; }
-    for (let y = this.y0; y <= y1; y++) for (let x = this.x0; x <= x1; x++) { const i = y * FW + x, mm = m[i]; if (!mm) continue; let k = t[i]; if (k < 0) k = !shade ? 2 : !m[i + 1] || !m[i + FW] ? 1 : !m[i - 1] || !m[i - FW] ? 3 : 2; d[i] = ramp(mm)[k]; }
-    this.clear();
-  }
-}
 const LY = new Layer();
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
@@ -442,7 +414,7 @@ export function spriteFor(a, anim, frame, dir, opt = {}) {
   let c = sprites.get(k); if (c) return c;
   if (sprites.size > 6000) { let n = 2000; for (const q of sprites.keys()) { sprites.delete(q); if (!--n) break; } }
   const b = drawCharacter(a, anim, frame, d, opt);
-  if (flip) { for (let y = 0; y < FH; y++) for (let x = 0; x < FW / 2; x++) { const i = y * FW + x, j = y * FW + FW - 1 - x, t = b.d[i]; b.d[i] = b.d[j]; b.d[j] = t; } }
-  c = b.canvas(); const j = b.j || [CX, 40, CX, 34]; c.j = flip ? [FW - 1 - j[0], j[1], FW - 1 - j[2], j[3]] : j; sprites.set(k, c); return c;
+  const W = b.w; if (flip) { for (let y = 0; y < b.h; y++) for (let x = 0; x < W / 2; x++) { const i = y * W + x, j = y * W + W - 1 - x, t = b.d[i]; b.d[i] = b.d[j]; b.d[j] = t; } }
+  c = b.canvas(); const j = b.j || [CX, 40, CX, 34]; c.j = flip ? [W - 1 - j[0], j[1], W - 1 - j[2], j[3]] : j; c.ox = b.ox ?? CX; c.oy = b.oy ?? GY; c.hy = b.hy; c.own = b.own; sprites.set(k, c); return c;
 }
 export { animFrame };
