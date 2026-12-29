@@ -2,8 +2,8 @@
 import { TICK } from './rules.js';
 const LAPSE = 14 * 864e5;
 /** Records go to whoever has the most, once somebody has enough to count. */
-export const RECORDS = { flash: { stat: 'flash', min: 10 }, kill: { stat: 'kill', min: 100 }, arena: { stat: 'arena', min: 5 }, beatdowns: { stat: 'beatdowns', min: 10 }, clash: { stat: 'clash', min: 15 } };
-const WORDS = { strongest: ['The Strongest', 'Reach the top grade while nobody holds it, or defeat whoever does.'], first: ['Strongest in History', 'The first person who was ever The Strongest. This one cannot be taken.'], flash: ['Never Misses', 'Most flash strikes landed.'], kill: ['The Exterminator', 'Most enemies put down.'], arena: ['Pit Champion', 'Deepest run in the arena.'], beatdowns: ['Public Menace', 'Most people beaten into the pavement.'], clash: ['Immovable', 'Most blows met head on.'] };
+export const RECORDS = { flash: { stat: 'flash', min: 10 }, kill: { stat: 'kill', min: 100 }, arena: { stat: 'arena', min: 5 }, beatdowns: { stat: 'beatdowns', min: 10 } };
+const WORDS = { strongest: ['The Strongest', 'Reach the top grade while nobody holds it, or defeat whoever does.'], first: ['Strongest in History', 'The first person who was ever The Strongest. This one cannot be taken.'], flash: ['Never Misses', 'Most flash strikes landed.'], kill: ['The Exterminator', 'Most enemies put down.'], arena: ['Pit Champion', 'Deepest run in the arena.'], beatdowns: ['Public Menace', 'Most people beaten into the pavement.'] };
 export const titles = {
   setupTitles(saved) { this.titles = saved && typeof saved === 'object' ? saved : {}; for (const k of ['strongest', ...Object.keys(RECORDS)]) { const T = this.titles[k] ||= { now: null, hist: [] }; T.hist = Array.isArray(T.hist) ? T.hist : []; } },
   titleWord(k) { return this.pack.titles?.[k] || WORDS[k]; },

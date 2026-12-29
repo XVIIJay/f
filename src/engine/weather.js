@@ -3,11 +3,15 @@ import { hashStr } from './util.js';
 export const SPELL = 300, SEASON = 3 * 1440; // minutes: five real minutes a spell, three game days a season
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 export const SKY = { clear: ['Clear', .16], cloud: ['Overcast', .34], breeze: ['High wind', 1.05], rain: ['Rain', .5], storm: ['Thunderstorm', 1.3], fog: ['Fog', .05], snow: ['Snow', .3], blizzard: ['Blizzard', 1.45], heat: ['Heatwave', .08] };
-const ODDS = { spring: { clear: 40, cloud: 18, breeze: 12, rain: 22, fog: 6, storm: 2 }, summer: { clear: 38, cloud: 10, breeze: 6, rain: 12, storm: 14, heat: 18, fog: 2 }, autumn: { clear: 30, cloud: 18, breeze: 22, rain: 16, fog: 10, storm: 4 }, winter: { clear: 26, cloud: 18, breeze: 8, snow: 32, blizzard: 8, fog: 8 } };
+/** Weather comes in fronts: five spells that follow from one another and always end quietly enough for the next to begin. */
+export const FRONT = 5;
+const FRONTS = { fair: ['clear', 'clear', 'clear', 'clear', 'clear'], mild: ['clear', 'cloud', 'cloud', 'clear', 'clear'], windy: ['clear', 'breeze', 'breeze', 'breeze', 'clear'], wet: ['cloud', 'rain', 'rain', 'cloud', 'clear'], soak: ['cloud', 'rain', 'rain', 'rain', 'cloud'], tempest: ['cloud', 'rain', 'storm', 'rain', 'cloud'], murk: ['cloud', 'fog', 'fog', 'cloud', 'clear'], swelter: ['clear', 'heat', 'heat', 'heat', 'clear'], frost: ['cloud', 'snow', 'snow', 'snow', 'cloud'], whiteout: ['cloud', 'snow', 'blizzard', 'snow', 'cloud'] };
+const LIKELY = { spring: { fair: 30, mild: 20, windy: 10, wet: 22, soak: 9, murk: 6, tempest: 3 }, summer: { fair: 34, mild: 12, windy: 4, swelter: 24, wet: 10, tempest: 13, murk: 3 }, autumn: { fair: 22, mild: 20, windy: 24, wet: 15, soak: 8, murk: 8, tempest: 3 }, winter: { fair: 20, mild: 17, frost: 40, whiteout: 13, windy: 4, murk: 6 } };
 export const seasonAt = t => SEASONS[Math.floor(t / SEASON) % 4];
-export function spell(n) { if (n < 4) return 'clear'; const o = ODDS[seasonAt(n * SPELL)]; let r = hashStr('sky' + n) % 100; for (const k in o) if ((r -= o[k]) < 0) return k; return 'clear'; }
+function front(f) { if (f < 1) return 'fair'; const s = seasonAt(f * FRONT * SPELL), o = LIKELY[s]; let r = hashStr('front' + f) % 100, k = 'fair'; for (k in o) if ((r -= o[k]) < 0) break; return /frost|whiteout|swelter/.test(k) && seasonAt((f + 1) * FRONT * SPELL - 1) !== s ? 'mild' : k; }
+export function spell(n) { if (n < 0) return 'clear'; return FRONTS[front(Math.floor(n / FRONT))][n % FRONT]; }
 /** { k kind, i intensity 0..1, wind signed strength, season, next } */
-export function sky(t, force) { const n = Math.floor(t / SPELL), own = spell(n), k = force || own, u = t - n * SPELL, i = k !== own ? 1 : Math.min(1, spell(n - 1) === k ? 1 : u / 22, spell(n + 1) === k ? 1 : (SPELL - u) / 22), dir = hashStr('wind' + (n >> 2)) & 1 ? 1 : -1; return { k, i, season: seasonAt(t), next: spell(n + 1), left: SPELL - u, wind: dir * (.14 + (SKY[k][1] - .14) * i) * (1 + .32 * Math.sin(t * .37) + .2 * Math.sin(t * 1.13)) }; }
+export function sky(t, force) { const n = Math.floor(t / SPELL), own = spell(n), k = force || own, u = t - n * SPELL, i = k !== own ? 1 : Math.min(1, spell(n - 1) === k ? 1 : u / 22, spell(n + 1) === k ? 1 : (SPELL - u) / 22), dir = hashStr('wind' + Math.floor(n / FRONT)) & 1 ? 1 : -1; return { k, i, season: seasonAt(t), next: spell(n + 1), left: SPELL - u, wind: dir * (.14 + (SKY[k][1] - .14) * i) * (1 + .32 * Math.sin(t * .37) + .2 * Math.sin(t * 1.13)) }; }
 export const wet = k => k === 'rain' || k === 'storm', cold = k => k === 'snow' || k === 'blizzard';
 export const weather = {
   weather() { if (this.wxT === this.tick) return this.wxK; this.wxT = this.tick; return this.wxK = this.forceSky || spell(Math.floor(this.time / SPELL)); },

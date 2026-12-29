@@ -24,3 +24,10 @@ export function carSprite(v, ang, wreck) {
   if (wreck) for (let i = 0; i < 26; i++) { const x = (i * 37 % 60) - 30, y = (i * 23 % 26) - 13, p = P(x, y, h1 + (i % 3) * 3); if (b.get(p[0], p[1])) b.rect(p[0], p[1], 2 + i % 3, 2, i % 2 ? OUT : col('#8a4a2a')); }
   b.outline(OUT); s = { b, c: b.canvas(), ox, oy, lights }; cache.set(key, s); return s;
 }
+
+/** Whoever is at the wheel, seen through whichever window faces us: right-hand drive, hands at ten to two. */
+export function drawDriver(g, x, y, ang, v, a, T = 0) {
+  if (!a) return; const q = carStep(ang), A = q / STEPS * Math.PI * 2, C = Math.cos(A), S = Math.sin(A), side = Math.abs(C) > .62, away = !side && S < 0, h2 = KIND[((v | 0) % 12 + 12) % 12][3], cx = Math.round(x + (side ? C * 3 : -S * (away ? 5 : 6) + C * 4)), cy = Math.round(y - (side ? h2 - 14 : away ? h2 - 19 : h2 - 16) + (Math.sin(T * 9 + x * .1) > .93 ? 1 : 0)), R = (c, i, j, w, h) => { g.fillStyle = c; g.fillRect(cx + i, cy + j, w, h); }, hair = a.curse ? a.skin : a.hairC, sh = ramp(a.jk ? a.jkC : a.topC), hex = n => '#' + [n & 255, n >> 8 & 255, n >> 16 & 255].map(q => q.toString(16).padStart(2, '0')).join('');
+  R('#141a26', -5, -6, 11, 11); R(hex(sh[2]), -4, 3, 9, 3); R(hex(sh[1]), -4, 5, 9, 1); if (away) { R(hair, -3, -5, 7, 7); R(hex(ramp(hair)[3]), -2, -5, 4, 1); return; }
+  R(a.skin, -3, -3, 7, 6); R(hair, -3, -5, 7, 3); if (side) { const d = C > 0 ? 1 : -1; R(hair, d > 0 ? -3 : 2, -3, 2, 4); R('#1b1620', d > 0 ? 2 : -2, -1, 1, 2); R(a.skin, d > 0 ? 4 : -4, 4, 2, 1); } else { R(hair, -3, -3, 1, 2); R(hair, 3, -3, 1, 2); R('#1b1620', -1, -1, 1, 2); R('#1b1620', 2, -1, 1, 2); R(a.skin, -4, 5, 2, 1); R(a.skin, 4, 5, 2, 1); }
+}

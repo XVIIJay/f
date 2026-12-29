@@ -1,6 +1,8 @@
 // Hands round a throat, being held down and hit, and the scramble to get out of either.
 import { clamp, dist } from './util.js'; import { TICK } from './rules.js';
-const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x), dirOf = i => Math.hypot(i.mx, i.my) < .45 ? -1 : Math.abs(i.mx) > Math.abs(i.my) ? i.mx > 0 ? 3 : 1 : i.my > 0 ? 2 : 0;
+const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+/** Which of the four keys is being held: up, left, down, right, or -1. */
+export const dirOf = i => Math.hypot(i.mx, i.my) < .45 ? -1 : Math.abs(i.mx) > Math.abs(i.my) ? i.mx > 0 ? 3 : 1 : i.my > 0 ? 2 : 0;
 /** How long you get for each key, in ticks. The stronger they are, the less. */
 export const beatTime = r => Math.round(clamp(TICK * 1.15 / r, 8, 38)), beats = r => clamp(Math.round(2 + r * 1.4), 3, 7);
 export const throat = {

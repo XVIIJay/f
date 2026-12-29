@@ -14,8 +14,10 @@ const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
 export function drawCharacter(a, animName, frame, dir, opt = {}) {
   if (a.fauna) return drawFauna(a, animName, frame, (ANIMS[animName] || ANIMS.idle).f.length, dir);
-  const buf = new Buf(FW, FH), an = ANIMS[animName] || ANIMS.idle, p = opt.from ? between(opt.from[0], opt.from[1], animName, frame, .5) : an.f[Math.min(frame, an.f.length - 1)]; const sway = opt.sway || 0, ph = frame / (an.m || 1);
+  const buf = new Buf(FW, FH), an = ANIMS[animName] || ANIMS.idle; let p = opt.from ? between(opt.from[0], opt.from[1], animName, frame, .5) : an.f[Math.min(frame, an.f.length - 1)]; const sway = opt.sway || 0, ph = frame / (an.m || 1);
   const F = a.curse ? FORMS[a.form] : FORMS[0], side = dir === 2, up = dir === 1, lost = opt.lost || {};
+  { /* a broken leg is felt with every step: down on the bad side, a hitch, and the good leg hurrying to catch up */
+    const B = (opt.limp || []).filter(k => /leg/.test(k)); if (B.length && !an.lie) { const s = B.length > 1 ? 0 : B[0] === 'legL' ? 1 : -1, go = /^(walk|run|patrol)$/.test(animName), u = frame / an.f.length * 6.283, dip = go ? Math.max(0, Math.sin(u)) * 2.6 + (B.length > 1 ? 1.4 : .5) : B.length > 1 ? 2.2 : .8; p = { ...p, z: p.z - dip, ls: (p.ls || 0) + (go ? s * Math.max(0, Math.sin(u)) * 2.4 - s * .6 : -s * 1.5), lean: p.lean + (go ? 1.1 + Math.max(0, Math.sin(u)) * 1.2 : .5), hd: add(p.hd, [go ? .3 : 0, go ? -s * Math.max(0, Math.sin(u)) * .8 : s * .5, 0]) }; } }
   const jk = JACKETS[a.jk], top = TOPS[a.top], pt = PANTS[a.pt], sh = SHOES[a.sh], gl = GLOVES[a.gl], bl = BELTS[a.bl];
   const bulk = a.b + (F.hulk ? 3 : 0) - (F.thin ? 1 : 0), tall = a.h + (F.tall || 0) + (F.hulk ? 2 : 0);
   const legL = F.noLegs ? 8 : 8 + (tall > 0 ? Math.ceil(tall * .7) : Math.round(tall * .8)), T = 9 + (tall > 0 ? Math.floor(tall * .6) : 0) + (F.hulk ? 1 : 0) + (tall < -1 ? -1 : 0), armLen = 8.6 + tall * .5 + (F.hulk ? 2 : 0) + (F.thin ? 1.5 : 0);
@@ -36,16 +38,18 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   const VM = a.vm ? MARKSETS[a.vm] : null, VMA = VM ? armBands(a.vm) : [];
   const outer = a.jk ? jk : top.sleeve !== undefined ? top : null, sleeveC = a.jk ? a.jkC : a.topC, sl = a.jk ? jk.sleeve : (top.sleeve || 0), innerSl = a.jk && sl < .5 && top.sleeve > sl ? top.sleeve : 0;
   const armW = Math.max(2, Math.round(2.6 + bulk * .4)), sW = armW + (jk.wide ? 1 : 0);
-  const LP = opt.limp || []; const arm = (s, rest, isL, lostK, extra) => { const dead = !extra && LP.includes(lostK); if (dead) rest = [-.4 - p.lean * .5, (isL ? 1.6 : -1.6), -8.2];
+  const LP = opt.limp || []; const arm = (s, rest, isL, lostK, extra) => { const dead = !extra && LP.includes(lostK); 
     if (lost[lostK] && !extra) { part(depth(s) + .4, () => { LY.limb([pr(s), pr(add(s, [0, 0, -3]))], armW, () => a.jk ? a.jkC : sl > 0 ? sleeveC : '#e8e2d4'); LY.flush(buf); }); if (lost[lostK] !== 2) return; }
     let h = F.beast && !extra ? [s[0] + (isL ? p.lf[0] : p.rf[0]) + 1, s[1] * .9, Math.max(0, isL ? p.lf[2] : p.rf[2])] : add(s, rest.map((v, i) => i === 2 ? v * armLen / 8.6 : v));
     const dd = Math.hypot(h[0] - s[0], h[1] - s[1], h[2] - s[2]), b = Math.sqrt(Math.max(0, (armLen / 2 + .4) ** 2 - (dd / 2) ** 2));
     const el = [(s[0] + h[0]) / 2 - b * .35, (s[1] + h[1]) / 2 + b * .6 * (isL ? 1 : -1), (s[2] + h[2]) / 2 - b * .55];
+    /* nothing holds a broken arm up. It hangs, bends where it should not, and swings a moment behind everything else */
+    let bend = [el]; if (dead) { const o = isL ? 1 : -1, w = [0, 1, .3, -1, -.5, .6][(opt.wob || 0) % 6], fl_ = p.lean * .45; bend = [add(s, [-.2 - fl_ * .5 + w * .5, o * .9 + w * .3, -armLen * .4]), add(s, [-1 - fl_ - w * 1.1, o * 1.9 - w * .9, -armLen * .66])]; h = add(s, [.3 - fl_ + w * 2, o * .7 + w * 1.7, -armLen * (1.02 - Math.abs(w) * .05)]); }
     const prosthetic = lost[lostK] === 2, handD = Math.max(depth(h), depth(el));
     part((handD > depth(ch) + 1.2 ? 6 : depth(s) < -1 && side ? -6 : up && handD < -.5 ? -5 : 2.6) + handD * .05, () => {
       const g = a.gl && (!gl.left || isL) && !extra;
-      LY.limb([pr(s), pr(el), pr(h)], t => t < sl ? (t > sl * .6 ? sW : jk.puff && t < sl * .42 ? armW + 1 : armW) : armW - (t > .8 && armW > 2 ? 1 : 0), t => {
-        if (dead && t > .4 && t < .74) return (t * 40 | 0) & 1 ? '#e8e2d4' : '#a81c34'; if (prosthetic && t > .3) return Math.floor(t * 9) % 3 ? '#8a90a4' : '#c7a040';
+      LY.limb([pr(s), ...bend.map(pr), pr(h)], t => t < sl ? (t > sl * .6 ? sW : jk.puff && t < sl * .42 ? armW + 1 : armW) : armW - (t > .8 && armW > 2 ? 1 : 0), t => {
+        if (dead && t > .36 && t < .5 && t >= sl) return (t * 40 | 0) & 1 ? '#6a2a4a' : '#a8405a'; if (dead && t > .4 && t < .47) return shadeName(sleeveC || '#5a5464'); if (prosthetic && t > .3) return Math.floor(t * 9) % 3 ? '#8a90a4' : '#c7a040';
         if (a.bh && !extra && t > [1, .82, .64, .46][a.bh] && rnd2(t * 22 | 0, isL ? 1 : 0, 91) < (t > .84 ? .92 : .58)) { const dk = rnd2(t * 22 | 0, isL ? 3 : 2, 17) < .45; return a.bhv ? dk ? '#4a1f6a' : '#8a4ac0' : dk ? '#7a1220' : '#c0203a'; }
         if (t < sl && !extra && rent(isL ? 1 : 2, t / sl, isL ? 1 : 0)) return innerSl && t < innerSl ? a.topC : sk;
         if (t < sl && !extra) return (jk.stripeSleeve && t > .1 && t < .9 && !((t * 12 | 0) % 6)) ? a.jkC2 : t > sl - .08 && (jk.hem || top.hem) ? (a.jk ? a.jkC2 : a.topC2) : sleeveC;
@@ -69,13 +73,13 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   // --- legs
   const legW = Math.max(2, Math.round(2.9 + bulk * .35)) , pw = legW + (pt.wide ? 1 : 0);
   const leg = (sgn, off, k) => {
-    const bad = LP.includes(k), hip = add(pel, [0, sgn * (1.9 + bulk * .2), 0]); if (bad) off = [off[0] * .35 - .6, off[1] + sgn * .9, 0]; let ft = [pel[0] - p.f + p.f * 0 + off[0], sgn * (2 + bulk * .2) + off[1], Math.max(0, off[2])]; if (F.beast) ft[0] = pel[0] + off[0]; else if (p.z < -4) ft[0] += 0;
+    const bad = LP.includes(k), hip = add(pel, [0, sgn * (1.9 + bulk * .2), 0]); if (bad) off = [off[0] * .45 - 1.5, off[1] + sgn * 1.5, 0]; let ft = [pel[0] - p.f + p.f * 0 + off[0], sgn * (2 + bulk * .2) + off[1], Math.max(0, off[2])]; if (F.beast) ft[0] = pel[0] + off[0]; else if (p.z < -4) ft[0] += 0;
     if (lost[k]) { ft = add(hip, [0, 0, -legL * .45]); if (lost[k] === 2) ft = [ft[0], ft[1], 0]; }
     const dd = Math.hypot(ft[0] - hip[0], ft[1] - hip[1], ft[2] - hip[2]), b = Math.sqrt(Math.max(0, (legL / 2 + .3) ** 2 - (dd / 2) ** 2)), kn = [(hip[0] + ft[0]) / 2 + b * (F.bug ? -.8 : .9), (hip[1] + ft[1]) / 2 + sgn * b * .25, (hip[2] + ft[2]) / 2 + b * .3];
     part(-2 + depth(add(hip, [off[0] * .1, 0, 0])) * .1, () => {
       const A = pr(hip), B = pr(kn), C = pr(ft); C[1] -= .5; const L0 = pt.len || 0;
       LY.limb([A, B, C], t => t < L0 && a.pt !== undefined ? (pt.wide === 2 && t > .25 ? pw + 1 : pw) : legW - (t > .5 && legW > 2 ? 1 : 0), t => {
-        if (lost[k] === 2 && t > .5) return '#8a90a4'; if (bad && t > .42 && t < .6) return (t * 40 | 0) & 1 ? '#d8cbb0' : '#a81c34';
+        if (lost[k] === 2 && t > .5) return '#8a90a4'; if (bad && t > .44 && t < .56) return (t * 40 | 0) & 1 ? '#6a2a4a' : '#a8405a';
         if (a.sh && 1 - t < (sh.h || 0)) return sh.wrap ? ((t * 20 | 0) % 3 ? '#f1f1ee' : '#d8cbb0') : a.shC;
         const rl = sgn > 0 ? 3 : 4; if (t < L0 && t > .34 && rent(rl, t / L0, sgn + 3)) return sk;
         if (t >= L0 && pt.hose !== undefined && t > pt.hose && !(t > .3 && rent(rl, t, sgn + 6))) return '#1d1c26';
@@ -409,12 +413,12 @@ export function appKey(a) { let k = keyOf.get(a); if (!k) { k = JSON.stringify(a
 const loose = new Map(); export function weaponSprite(w, a, cut = 0) { const q = ((Math.round(a / 6.28319 * 24) % 24) + 24) % 24, k = w.id + (w.len | 0) + '|' + q + '|' + cut; let c = loose.get(k); if (c) return c; if (loose.size > 300) loose.clear(); const b = new Buf(FW, FH), t = q / 24 * 6.28319, u = Math.cos(t), v = Math.sin(t), n = w.len || 14, m = /^(spear|staff|axe|glaive)$/.test(w.shape) ? n * .3 : n * .5; const h = [36 - u * m, 36 - v * m]; drawWeapon(w, h, [h[0] + u * 2, h[1] + v * 2], null, b); if (cut) for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) if ((x - h[0]) * u + (y - h[1]) * v > n - cut) b.d[y * FW + x] = 0; b.outline(0xff1e141a); c = b.canvas(); c.tip = [36 + u * (n - m - cut), 36 + v * (n - m - cut)]; loose.set(k, c); return c; }
 /** Facing left is the right-facing drawing turned over, so whatever sits on one side only has to be told which side we are looking at. */
 const other = k => k.replace(/([LR])$/, m => m === 'L' ? 'R' : 'L'), swapLR = q => Array.isArray(q) ? q.map(other) : Object.fromEntries(Object.entries(q).map(([k, v]) => [other(k), v]));
-export function mirrored(opt) { const o = { ...opt, near: 'L' }; if (!opt.weapon) { if (opt.lost) o.lost = swapLR(opt.lost); if (opt.limp) o.limp = swapLR(opt.limp); } return o; }
+export function mirrored(opt) { const o = { ...opt, near: 'L' }; if (!opt.weapon) { if (opt.lost) o.lost = swapLR(opt.lost); if (opt.limp) o.limp = swapLR(opt.limp); } else if (opt.limp) o.limp = opt.limp.map(k => /leg/.test(k) ? other(k) : k); return o; }
 /** Cached canvas for a frame. dir: 0 down 1 up 2 left 3 right. */
 /** Does anything on this outfit move with the air? Decides whether wind needs its own frames. */
 const swy = new WeakMap(); function swayable(a) { let v = swy.get(a); if (v === undefined) swy.set(a, v = (JACKETS[a.jk]?.len || 0) > 3 || !!PANTS[a.pt]?.skirt || a.nk === 6 || !a.curse && locks(a).some(o => o.g !== 'f' && typeof o.l[0] === 'number' && o.l[2] > 6)); return v; }
 export function spriteFor(a, anim, frame, dir, opt = {}) {
-  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.limp ? opt.limp.join('') : '') + (opt.weapon ? opt.weapon.id + (opt.weapon.len | 0) + (opt.weapon.hot ? 'h' : '') + (opt.weapon.bl | 0) + (opt.weapon.bv | 0) : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.shout ? 'o' : '') + (opt.drag | 0) + (opt.cloth ? 'c' : '') + (opt.sway && swayable(a) ? 'w' + opt.sway : '') + (opt.from ? '<' + opt.from[0] + opt.from[1] : '');
+  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.limp?.length ? opt.limp.join('') + (opt.wob | 0) : '') + (opt.weapon ? opt.weapon.id + (opt.weapon.len | 0) + (opt.weapon.hot ? 'h' : '') + (opt.weapon.bl | 0) + (opt.weapon.bv | 0) : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.shout ? 'o' : '') + (opt.drag | 0) + (opt.cloth ? 'c' : '') + (opt.sway && swayable(a) ? 'w' + opt.sway : '') + (opt.from ? '<' + opt.from[0] + opt.from[1] : '');
   let c = sprites.get(k); if (c) return c;
   if (sprites.size > 6000) { let n = 2000; for (const q of sprites.keys()) { sprites.delete(q); if (!--n) break; } }
   const b = drawCharacter(a, anim, frame, d, flip ? mirrored(opt) : opt);

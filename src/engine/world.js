@@ -21,9 +21,11 @@ export class Zone {
   move(e, dx, dy, r = 5) {
     const hit = (x, y) => this.solid(x - r, y - 3) || this.solid(x + r, y - 3) || this.solid(x - r, y + 3) || this.solid(x + r, y + 3);
     let bumped = false; const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 6)); dx /= n; dy /= n;
-    for (let k = 0; k < n; k++) { const stuck = hit(e.x, e.y); const free = (x, y) => stuck ? this.solid(e.x, e.y) || !this.solid(x, y) : !hit(x, y); /* half in a wall: out is fine, further in is not */ if (dx) { if (free(e.x + dx, e.y)) e.x += dx; else bumped = true; } if (dy) { if (free(e.x, e.y + dy)) e.y += dy; else bumped = true; } }
+    for (let k = 0; k < n; k++) { const stuck = hit(e.x, e.y); const free = (x, y) => stuck ? this.solid(e.x, e.y) || !this.solid(x, y) : !hit(x, y); /* half in a wall: out is fine, further in is not */ if (dx) { if (free(e.x + dx, e.y)) e.x += dx; else { bumped = true; if (!stuck && Math.abs(dy) < Math.abs(dx) * .5) this.slip(e, hit, dx, 0); } } if (dy) { if (free(e.x, e.y + dy)) e.y += dy; else { bumped = true; if (!stuck && Math.abs(dx) < Math.abs(dy) * .5) this.slip(e, hit, 0, dy); } } }
     e.x = clamp(e.x, 8, this.w * TS - 8); e.y = clamp(e.y, 8, this.h * TS - 8); return bumped;
   }
+  /** Catching the last few pixels of a corner is not running into it: step round. */
+  slip(e, hit, dx, dy) { const v = Math.min(3, Math.abs(dx || dy)); for (let k = 1; k <= 8; k++) for (const s of [-1, 1]) { const x = dx ? e.x + dx : e.x + s * k, y = dy ? e.y + dy : e.y + s * k; if (hit(x, y)) continue; const n = Math.min(k, v), X = dx ? e.x : e.x + s * n, Y = dy ? e.y : e.y + s * n; if (hit(X, Y)) continue; e.x = X; e.y = Y; return; } }
   freeNear(tx, ty, max = 14) { for (let r = 0; r <= max; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; if (this.in(tx + i, ty + j) && !this.b(tx + i, ty + j) && !this.b(tx + i, ty + j + 1) | 0 && this.g(tx + i, ty + j)) return { x: (tx + i) * TS + 8, y: (ty + j) * TS + 8 }; } return { x: tx * TS + 8, y: ty * TS + 8 }; }
   los(a, b) { const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 10); for (let i = 1; i < n; i++) if (this.shotBlocked(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)) return false; return true; }
   obj(k, x, y, o) { const q = { k, x, y, ...o }; this.objs.push(q); return q; }
@@ -232,7 +234,7 @@ function landmark(z, L, r) {
   for (let j = 0; j < 2; j++) z.set(dx, y + d + j, null, 0); if (L.to) z.portals.push({ x: dx, y: y + d - 1, to: L.to, name: L.name, req: L.req });
 }
 function finish(z) { // object lookup by chunk for the renderer
-  z.objs.sort((a, b) => a.y - b.y); z.tallest = z.objs.reduce((m, o) => o.k === 'bld' ? Math.max(m, o.h) : m, 330); z.chunks = new Map(); for (const o of z.objs) { const k = (o.x >> 8) + ',' + (o.y >> 8); let c = z.chunks.get(k); if (!c) z.chunks.set(k, c = []); c.push(o); }
+  z.objs.sort((a, b) => a.y - b.y); z.tallest = z.objs.reduce((m, o) => o.k === 'bld' ? Math.max(m, o.h) : m, 330); z.widest = z.objs.reduce((m, o) => o.k === 'bld' ? Math.max(m, o.w) : m, 256); z.chunks = new Map(); for (const o of z.objs) { const k = (o.x >> 8) + ',' + (o.y >> 8); let c = z.chunks.get(k); if (!c) z.chunks.set(k, c = []); c.push(o); }
 }
 // ---------------------------------------------------------------- interiors
 /** What fills a room besides the things a pack asked for, by the look of its walls. */
