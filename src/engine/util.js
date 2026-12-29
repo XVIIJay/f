@@ -25,3 +25,5 @@ export function noise(x, y, s) {
   const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
   return lerp(lerp(rnd2(xi, yi, s), rnd2(xi + 1, yi, s), fx), lerp(rnd2(xi, yi + 1, s), rnd2(xi + 1, yi + 1, s), fx), fy);
 }
+/** A whole body fits here, not only the middle of one. The same corners that walking uses. */
+export const roomy = (z, x, y) => !z.solid(x, y) && !z.solid(x - 5, y - 3) && !z.solid(x + 5, y - 3) && !z.solid(x - 5, y + 3) && !z.solid(x + 5, y + 3);

@@ -21,7 +21,7 @@ export class Zone {
   move(e, dx, dy, r = 5) {
     const hit = (x, y) => this.solid(x - r, y - 3) || this.solid(x + r, y - 3) || this.solid(x - r, y + 3) || this.solid(x + r, y + 3);
     let bumped = false; const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 6)); dx /= n; dy /= n;
-    for (let k = 0; k < n; k++) { const stuck = hit(e.x, e.y); if (dx) { if (stuck || !hit(e.x + dx, e.y)) e.x += dx; else bumped = true; } if (dy) { if (stuck || !hit(e.x, e.y + dy)) e.y += dy; else bumped = true; } }
+    for (let k = 0; k < n; k++) { const stuck = hit(e.x, e.y); const free = (x, y) => stuck ? this.solid(e.x, e.y) || !this.solid(x, y) : !hit(x, y); /* half in a wall: out is fine, further in is not */ if (dx) { if (free(e.x + dx, e.y)) e.x += dx; else bumped = true; } if (dy) { if (free(e.x, e.y + dy)) e.y += dy; else bumped = true; } }
     e.x = clamp(e.x, 8, this.w * TS - 8); e.y = clamp(e.y, 8, this.h * TS - 8); return bumped;
   }
   freeNear(tx, ty, max = 14) { for (let r = 0; r <= max; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; if (this.in(tx + i, ty + j) && !this.b(tx + i, ty + j) && !this.b(tx + i, ty + j + 1) | 0 && this.g(tx + i, ty + j)) return { x: (tx + i) * TS + 8, y: (ty + j) * TS + 8 }; } return { x: tx * TS + 8, y: ty * TS + 8 }; }

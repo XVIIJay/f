@@ -1,6 +1,6 @@
 // Up close, techniques become something else. Each skill may name a close form: a short choreographed string that uses
 // the same energy. How high, how far and how fast it goes depends on the two people involved. Also: cuts that stay cut.
-import { MOUNTS } from './throat.js'; import { ROUTES } from './routes.js';
+import { HOLDS } from './beasts.js'; import { roomy } from './util.js'; import { MOUNTS } from './throat.js'; import { ROUTES } from './routes.js';
 import { clamp, dist, angDiff } from './util.js';
 import { TICK } from './rules.js'; import { BRUTAL } from './brutal.js';
 import { has } from './combat.js';
@@ -49,11 +49,11 @@ const FORMS = {
   /** One of you is allowed to move. */
   ct_still: (s, e, t, { S, D, F, c }) => { const L = [[1, () => { s.pose(e, 'sign'); s.fx(t, { e: 'still', x: t.x, y: t.y - 14, c, t: 34 }); }]]; for (let i = 0; i < 8; i++) L.push([7 + i * 3, () => { s.around(e, t, i * .79, 21); s.pose(e, ['p1', 'p2', 'p3'][i % 3]); s.fx(t, { e: 'swingAt', x: t.x, y: t.y - 14, a: AIM(e, t), c }); }]); L.push([33, () => { s.pose(e, 'heavy'); for (let i = 0; i < 5; i++) s.strike(e, t, .62 * D, { tech: 1 }); s.strike(e, t, 1.2 * D, { heavy: 1, tech: 1 }); s.send(e, t, 340 + 220 * F); }]); return L; },
 };
-Object.assign(FORMS, BRUTAL, MOUNTS, ROUTES);
-export const CLOSE_FORMS = Object.keys(FORMS).filter(k => !/^b_|^c_|^ct_|relay|spike/.test(k)), ALL_FORMS = Object.keys(FORMS);
+Object.assign(FORMS, BRUTAL, MOUNTS, ROUTES, HOLDS);
+export const CLOSE_FORMS = Object.keys(FORMS).filter(k => !/^b_|^c_|^ct_|^k_|relay|spike/.test(k)), ALL_FORMS = Object.keys(FORMS);
 export const close = {
   /** Somebody within arm's reach, in front of you, who can actually be caught. */
-  closeTarget(e, ang) { let t = null, b = 46; this.near(e.zone, e.x, e.y, 60, o => { if (!this.canHurt(e, o) || o.dead || o.down || o.finBy || o.cmbBy || o.heldBy || o.overwhelm || o.kind === 'c') return; const d = dist(e, o) - (o.r || 7) + 7; if (d < b && (d < 14 || Math.abs(angDiff(ang, AIM(e, o))) < 1.1)) { b = d; t = o; } }); return t; },
+  closeTarget(e, ang) { let t = null, b = 46; this.near(e.zone, e.x, e.y, 60, o => { if (!this.canHurt(e, o) || o.dead || o.down || o.finBy || o.cmbBy || o.heldBy || o.overwhelm || o.root < .5 || o.kind === 'c') return; const d = dist(e, o) - (o.r || 7) + 7; if (d < b && (d < 14 || Math.abs(angDiff(ang, AIM(e, o))) < 1.1)) { b = d; t = o; } }); return t; },
   /** Begins the string. Guarding, dodging or an untouchable barrier stops it at the first blow. */
   closeForm(e, t, sk) {
     const [form, name] = sk.close, S = clamp(this.ratio(e, t, 'spd'), .55, 2.4), F = clamp(this.ratio(e, t, 'str'), .5, 3) * (t.boss ? .5 : 1), O = this.outSize(e), D = (e.kind !== 'p' && t.kind === 'p' ? .5 : 1) * Math.max(1, Math.min(2.6, (sk.do.find(d => d.dmg)?.dmg || 1.4) * .62)) * (this.mast?.(e, sk) || 1), c = sk.c || '#8ac4ff'; e.face = AIM(e, t); this.setDir(e, e.face);
@@ -65,7 +65,7 @@ export const close = {
     const S = o.S ?? clamp(this.ratio(e, t, 'spd'), .55, 2.4), F = o.F ?? clamp(this.ratio(e, t, 'str'), .5, 3) * (t.boss ? .5 : 1), wait = o.wait || 0, c = o.c || e.techDef?.c || '#ffffff', L = FORMS[form](this, e, t, { O: this.outSize(e), D: 1, ang: e.face, shape: e.techDef?.skills.flatMap(k => k.do).find(d => /root|erupt|spark|hands|swirl/.test(d.shape))?.shape, ...o, S, F, c }).map(([k, f]) => [k + wait, f]), end = L[L.length - 1][0] + 9, id = this.nid++; e.act = { kind: 'F', t: 0, w: 1, a: 1, end, ang: e.face, anim: 'stance', m: {}, close: id }; e.warp = e.warp || 0; t.guard = false; t.act = t.channel = t.dash = null; t.cmbBy = e.id; t.cmbId = id; t.stagger = end + 4; t.vx = t.vy = 0; this.fx(e, { e: 'close', id: e.id, tid: t.id, x: t.x, y: t.y, n: name, c }, 500); this.count(e, 'closeform');
     for (const [at, f] of L) this.later(at, () => { if (e.act?.close !== id || t.cmbId !== id) return; if (t.dead || t.down || t.gone || t.finBy || t.zone !== e.zone || e.dead) return this.endForm(e, t, id); f(); }); this.later(end, () => this.endForm(e, t, id)); return true;
   },
-  endForm(e, t, id) { t.pinned = 0; t.esc = null; if (t.cmbId === id) { t.cmbBy = 0; t.cmbId = 0; t.zTo = 0; t.stagger = Math.min(t.stagger || 0, 14); } if (e.act?.close === id) e.act = null; e.zTo = 0; },
+  endForm(e, t, id) { for (const q of [e, t]) if (q?.zone && !q.fly && !q.overwhelm && !roomy(this.zones[q.zone], q.x, q.y)) this.land(q, 1); t.pinned = 0; t.esc = null; if (t.cmbId === id) { t.cmbBy = 0; t.cmbId = 0; t.zTo = 0; t.stagger = Math.min(t.stagger || 0, 14); } if (e.act?.close === id) e.act = null; e.zTo = 0; },
   /** Keeps both honest: being hit out of it drops the other person. */
   tickForm(t) { const e = this.ents.get(t.cmbBy); if (!e || e.dead || e.act?.close !== t.cmbId) this.endForm(e || {}, t, t.cmbId); },
   tickHeight(e) { const to = e.zTo || 0; if (!e.z && !to) return; if (to > (e.z || 0)) e.z = Math.min(to, (e.z || 0) + Math.max(3, (to - (e.z || 0)) * .34)); else { e.vz = (e.vz || 0) + 1.5; e.z = Math.max(to, (e.z || 0) - e.vz); if (e.z <= to) e.vz = 0; } if (!e.cmbBy && e.zTo && !e.act?.close) e.zTo = 0; },

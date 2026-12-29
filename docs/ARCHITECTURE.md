@@ -28,6 +28,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `uniform.js` | Uniform cuts and who must wear them; tearing and mending clothes |
 | `brawl.js` | Gut punches, footing and stagger, dazes and short knockouts |
 | `aftermath.js` | Blood on hands, bodies and when they are cleared, spirits feeding, and the squads sent after them |
+| `beasts.js` | Creatures with a kit of their own: moves, passives, adaptation, fighting back while pinned |
 | `variants.js` | The second form of each technique, used with a modifier key |
 | `builders.js` | Construction crews, staged rebuilding, and sites that cave in |
 | `edge.js` | What particular weapons do that others of their kind cannot, driven by data on the item |
