@@ -1,6 +1,8 @@
 // Setting-agnostic game rules. Anything with a proper noun belongs in a content pack.
 import { clamp } from './util.js'; import { ceilLvl, soft, shown } from './potential.js';
 /** How much there is to get through before somebody falls. Raise these for longer fights. */
+/** What a story boss brings against one person on their own. */
+export const SOLO = { hp: .5, dmg: .5 };
 export const HEALTH = { player: 1.9, named: 1.85, common: 1.5 };
 export const TICK = 30, LEVEL_CAP = 60;
 /** One life at a time: a new one may begin when every living character has reached the cap. The sealed do not count as living. */

@@ -5,7 +5,7 @@ import { Buf, col } from './pixel.js';
 import { Layer } from './layer.js';
 import { rnd2, TAU } from '../engine/util.js';
 const K = '#1b1620', W = '#f4f4fb', sin = Math.sin, cos = Math.cos, layers = new Map();
-class Pen {
+export class Pen {
   constructor(w, h, foot = 12) { this.w = w; this.h = h; this.ox = w >> 1; this.oy = h - foot; this.b = new Buf(w, h); const k = w + 'x' + h; this.L = layers.get(k) || (layers.set(k, new Layer(w, h)), layers.get(k)); this.L.clear(); }
   /** Finish a part. */
   end() { this.L.flush(this.b); return this; }

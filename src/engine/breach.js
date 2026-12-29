@@ -14,7 +14,7 @@ export const breach = {
     if (!T.length) return null; if (!land && (v < OUTSIDE || !this.mayLeave(e, z))) return null; return { T, wall, land, floor, out: !land, a };
   },
   /** Story fights, spars and contests stay where they are being held. */
-  mayLeave(e, z) { return !(z.id === 'arena' || e.quest || e.bossOf || e.exam || e.ritual || e.raid || e.duel || e.spar || e.owner || e.boss) && !!this.outsideOf(z, 0); },
+  mayLeave(e, z) { const by = e.thrown?.by && this.ents.get(e.thrown.by); if (by && (by.boss || by.bossOf || by.quest || by.raid || by.exam || by.ritual)) return false; /* and neither does whoever came to fight them */ return !(z.id === 'arena' || e.quest || e.bossOf || e.exam || e.ritual || e.raid || e.duel || e.spar || e.owner || e.boss) && !!this.outsideOf(z, 0); },
   /** The street on the side of the building you left by. */
   outsideOf(z, a) {
     const q = z.portals.find(p => p.exit && p.to), P = q && this.zones[q.to], D = P?.portals.find(p => p.to === z.id); if (!D) return null; const dx = D.x * TS + 8, dy = D.y * TS + 8, ca = Math.cos(a), sa = Math.sin(a), o = P.objs.find(o => o.k === 'bld' && dx >= o.x - 4 && dx <= o.x + o.w + 4 && dy >= o.y - o.d - TS && dy <= o.y + TS); let x = dx + ca * 40, y = dy + sa * 40, wx = dx, wy = dy;
