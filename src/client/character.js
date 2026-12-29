@@ -1,5 +1,6 @@
 // Composes a character sprite from an appearance + pose. No sprite sheets: every outfit, hairstyle,
 // weapon, injury and body type therefore works in every animation automatically.
+import { drawFauna } from './fauna.js';
 import { Buf, ramp, col } from './pixel.js';
 import { ANIMS, animFrame, between } from './anim.js';
 import { locks, CAPS } from './hair.js';
@@ -40,6 +41,7 @@ const LY = new Layer();
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
 export function drawCharacter(a, animName, frame, dir, opt = {}) {
+  if (a.fauna) return drawFauna(a, animName, frame, (ANIMS[animName] || ANIMS.idle).f.length, dir);
   const buf = new Buf(FW, FH), an = ANIMS[animName] || ANIMS.idle, p = opt.from ? between(opt.from[0], opt.from[1], animName, frame, .5) : an.f[Math.min(frame, an.f.length - 1)]; const sway = opt.sway || 0, ph = frame / (an.m || 1);
   const F = a.curse ? FORMS[a.form] : FORMS[0], side = dir === 2, up = dir === 1, lost = opt.lost || {};
   const jk = JACKETS[a.jk], top = TOPS[a.top], pt = PANTS[a.pt], sh = SHOES[a.sh], gl = GLOVES[a.gl], bl = BELTS[a.bl];
@@ -407,6 +409,7 @@ function drawWeapon(w, h, t, h2, buf) {
     case 'hammer': line(-1, 7, 1, g, 2); { const q = P(8); for (let i = -2; i <= 2; i += .7) L.brush(q[0] - uy * i, q[1] + ux * i, 2, wet(len + 1 + i, c)); } break;
     case 'axe': line(-4, len, 1, g, 2); { for (let i = len - 5; i < len; i += .6) { const q = P(i), r = 4 - Math.abs(i - len + 2.5); for (let k = 0; k < r; k += .7) L.put(q[0] - uy * k, q[1] + ux * k, wet(i + k, c)); } } break;
     case 'bow': for (let i = -9; i <= 9; i++) { const b = 4 - (i * i) / 20; L.put(h[0] + ux * b - uy * i, h[1] + uy * b + ux * i, wet(len * .4 + Math.abs(i), c)); L.put(h[0] - uy * i - ux * .5, h[1] + ux * i, '#e8e2d4', 3); } break;
+    case 'brick': for (let j = 0; j < 3; j++) for (let i = -3; i <= 3; i++) for (let k = 0; k < 2; k++) L.put(h[0] + i, h[1] - 1 - j * 2.4 - k, j & 1 ? '#8f4632' : c, i === (j & 1 ? 0 : -1) ? 0 : k ? 3 : 2); break;
     case 'magnum': line(-1, 2, 2, c, 2); line(2, 9, 2, c, 3); for (let i = 3; i < 9; i += 1.5) { const q = P(i); L.put(q[0], q[1], '#2a2c36', 1); } { const q = P(2.4); L.brush(q[0], q[1], 4, c); L.put(q[0], q[1], '#2a2c36', 0); } for (let i = 0; i < 4; i++) L.put(h[0] - ux * (.6 + i * .5), h[1] + 1 + i, g, 2); break;
     case 'pistol': case 'revolver': { const r = w.shape === 'revolver'; line(-1, 2, 2, c); line(2, r ? 7 : 6, r ? 1 : 2, c, 3); if (r) { const q = P(2.4); L.brush(q[0], q[1], 3, c); } for (let i = 0; i < 3; i++) L.put(h[0] - ux * .6 - uy * i * (ux < 0 ? 1 : -1) * -1, h[1] + Math.abs(ux) * i + (Math.abs(ux) < .3 ? 0 : 0) + 1, g); break; }
     case 'smg': line(-3, 6, 3, c); line(6, 9, 1, c, 3); { const q = P(3); for (let i = 1; i < 6; i++) L.put(q[0], q[1] + i, g); } break; case 'shotgun': line(-5, 0, 2, g); line(0, 11, 2, c, 3); line(3, 8, 3, g); break; case 'rifle': line(-6, 1, 2, g); line(1, 15, 1, c, 3); line(1, 8, 2, g); { const q = P(3); for (let i = -1; i < 4; i++) { const k = P(2 + i); L.put(k[0], k[1] - 2, '#1c1e26', 1); } void q; } break;
