@@ -1,6 +1,10 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.20.2', name: 'Small Wings', date: '29 December 2026', lead: 'The winged toads are what they should have been: tiny, many, and never on the ground.',
+    New: ['They arrive as a flock of six and stay airborne on little white wings.', 'When one catches somebody the whole flock joins in: they fly up, all pull together and fling. More toads means a higher throw and a harder landing.', 'The flock lifts you together too, and if the one holding you is shot down another takes over.'],
+    Changed: ['Each winged toad is much smaller and easier to swat.'],
+    Fixed: ['Summoning a group again while some of it was still out could leave you with more than the limit.'] },
   { v: '0.20.1', name: 'Open Wide', date: '29 December 2026', lead: 'A pass over every creature, move and effect, looking for anything the body was not really doing.',
     New: ['Toads that swallow somebody visibly bulge with them, and spit them back out of the same mouth.', 'Anyone caught by the great serpent is wrapped in its coils with their head sticking out.', 'Swats, stomps, tail sweeps, backhands and howls each have their own movement now.'],
     Changed: ['Shouting, howling, coughing, choking and spoken techniques all open the mouth, for people and creatures alike.', 'Summoning the elephant from above drops it on the spot you aimed at.', 'Names and damage numbers move out of each other\'s way.'],
