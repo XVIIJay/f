@@ -36,6 +36,9 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `throat.js` | Choking, ground beatings, and the key prompts for getting out |
 | `routes.js` | Follow-ups to a launch, including the ones that need a wall |
 | `titles.js` | Server-wide titles and their history, saved with the world |
+| `arts.js` | Fighting styles as data: 28 styles, one row per move, the moments that choose between them (`SLOTS`), what a landed move does beyond damage, and mastery. Poses are in `client/poses.js` |
+| `ways.js` | Growth: daily and weekly lists, long roads, strangers' errands (`ASKS`), rest, party bonus and the experience rate |
+| `streets.js` | Road grids, signals as a pure function of the clock, stop signs, crossings, and walking by pavement (`walkTo`, `stroll`) |
 | `flair.js` | Hit counts, second wind, unleashing, poses, energy natures, entrances and last blows. `client/drama.js` draws the overlays |
 | `hurl.js` | Wound depth and bleeding, throwing weapons, blades left in people, walls and ground, and getting them back |
 | `traffic.js` | Cars: lanes and junctions, who is driving, taking a car from somebody (`JACK`), damage, lifting and throwing |
@@ -46,7 +49,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `brutal.js` | A finisher for every weapon: shared choreography plus what each one adds |
 | `maxout.js` | Builds each technique's Maximum Output from its most direct attack |
 | `evolve.js` | How a spirit's design grows with rank |
-| `weather.js` | The sky as a pure function of world time, so server and clients agree; fronts of five spells that follow from one another; wind; `client/trees.js` draws the one tree every tree is, by season and weather; what weather does to sight and afflictions |
+| `weather.js` | The sky as a pure function of world time, so server and clients agree; fronts of five spells that follow from one another; wind; `client/detail.js` adds seams, folds and hair light; `client/trees.js` draws the one tree every tree is, by season and weather; what weather does to sight and afflictions |
 | `grapple.js` | Everything done while holding someone, chasing a launched target, recovering in the air, counters |
 | `body.js` | What each injury does. The simulation, HUD and character sheet all read this one table |
 | `moves.js` | Flash step, blitz, grabs, throws, barrages, impaling, bloodied faces, disarming |

@@ -3,7 +3,7 @@ import { TS, footOf } from './world.js';
 import { clamp, dist } from './util.js'; import { mendAll } from './breach.js';
 const MIN = 60000;                                  // real milliseconds, not game time
 export const REBUILD = { hurt: 12 * MIN, down: 8 * MIN, clear: 2.5 * MIN, prop: 10 * MIN, scar: 10 * MIN };
-const HP = { rock: 60, boulder: 80, car: 55, carv: 55, torii: 90, lantern: 18, lamp: 16, vend: 30, bench: 14, bush: 8, stump: 30, bin: 10, planter: 14, signpost: 12, mail: 12, bike: 8, pot: 6 };
+const HP = { rock: 60, boulder: 80, car: 55, carv: 55, torii: 90, lantern: 18, lamp: 16, vend: 30, bench: 14, bush: 8, stump: 30, bin: 10, planter: 14, signpost: 12, signal: 26, stopsign: 12, mail: 12, bike: 8, pot: 6 };
 const FIXED = new Set(['board', 'altar', 'forge', 'dummy', 'weights', 'ticket', 'gate', 'stairs', 'wardrobe', 'locker']); // things people need
 /** Which tiles an object occupies. */
 export function footprint(o) { if (o.k === 'bld') { const x = o.x / TS | 0, y = (o.y - o.d) / TS | 0, L = []; for (let j = 0; j < o.d / TS; j++) for (let i = 0; i < o.w / TS; i++) L.push([x + i, y + j]); return L; } const [fw, fh] = footOf(o.k), ty = Math.floor((o.y - 14) / TS), x0 = Math.round(o.x / TS - fw / 2), L = []; for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) L.push([x0 + i, ty - j]); return L; }

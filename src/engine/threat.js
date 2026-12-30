@@ -6,6 +6,8 @@ import { TICK } from './rules.js';
 export const THREAT = [0, 6, 13, 24, 38, 58], PREY = THREAT[1];
 const NAMES = ['Unnoticed', 'Low', 'Raised', 'Serious', 'Severe', 'Catastrophic'];
 export const levelOf = n => { let l = 0; for (let i = 1; i < THREAT.length; i++) if (n >= THREAT[i]) l = i; return l; };
+/** Seconds without a victim before the threat starts to fall. */
+export const QUIET = 45;
 const WAIT = [0, 150, 140, 125, 110, 95];                      // seconds of quiet between one answer and the next
 export const threat = {
   threatName(l) { return (this.pack.threat?.names || NAMES)[l]; },
@@ -22,10 +24,17 @@ export const threat = {
   /** Who comes, how many, and how good they are: your own strength first, then what you have done. */
   squadFor(p) { const c = p.hostCh || p.ch, r = clamp(c.rank || 0, 0, 5), l = Math.max(1, this.threatOf(p)), top = Math.max(r, l - 1), G = this.pack.paths.guardian.ranks; return { l, r, top, n: clamp([1, 2, 2, 3, 3, 4][r] + (l > 1 ? 1 : 0) + (l > 3 ? 1 : 0), 1, 6), lvl: Math.max(1, p.lvl + [-1, 0, 0, 1, 1, 2][r] + (l - 1)), tier: p.tier + [-.25, -.15, -.05, 0, .1, .2][r] + (l - 1) * .09, grade: G[Math.min(G.length - 1, [0, 1, 3, 5, 6, 6][top])] }; },
   stalk(p) {
-    const c = p.hostCh || p.ch, T = this.tick; if (!c.prey) return; if (T % 1800 === 0 && T - (p.preyT || 0) > 100 * TICK) { const was = levelOf(c.prey); c.prey = Math.max(0, c.prey - 1 - c.prey * .06); if (levelOf(c.prey) < was) this.toast(p, `Threat level lowered: ${this.threatName(levelOf(c.prey))}.`, ''); this.sheetDirty(p); }
+    const c = p.hostCh || p.ch, T = this.tick; if (!c.prey) return; this.coolOff(p, c);
     const l = levelOf(c.prey), z = this.zones[p.zone]; if (p.huntAt) { if (T < p.huntAt || p.down || p.dead || p.duel || z.indoor && l < 4) return; p.huntAt = 0; return this.sendHunters(p); }
-    if (!l || p.duel || p.huntT > T || this.huntersOf(p).length) return; const q = this.squadFor(p); p.huntAt = T + (l >= 4 ? 12 : 9) * TICK; p.send({ t: 'news', big: 1, k: 'hunt', text: l >= 5 ? 'They are sending the strongest' : 'You are being hunted' }); this.toast(p, `${q.n === 1 ? 'A sorcerer has' : q.n + ' sorcerers have'} been sent ${c.path === 'spirit' ? 'to exorcise you' : 'to carry out your sentence'}. Threat: ${this.threatName(l)}.`.replace('sorcerer', this.pack.threat?.who || 'sorcerer'), 'bad');
+    if (!l || p.cool || p.duel || p.huntT > T || this.huntersOf(p).length) return; const q = this.squadFor(p); p.huntAt = T + (l >= 4 ? 12 : 9) * TICK; p.send({ t: 'news', big: 1, k: 'hunt', text: l >= 5 ? 'They are sending the strongest' : 'You are being hunted' }); this.toast(p, `${q.n === 1 ? 'A sorcerer has' : q.n + ' sorcerers have'} been sent ${c.path === 'spirit' ? 'to exorcise you' : 'to carry out your sentence'}. Threat: ${this.threatName(l)}.`.replace('sorcerer', this.pack.threat?.who || 'sorcerer'), 'bad');
   },
+  /** Lie low and the noise dies down: slowly at first sight, steadily after, until nobody is looking at all. Killing again starts it over; so does fighting. */
+  coolOff(p, c) {
+    const T = this.tick; p.preyT ??= T; const quiet = T - Math.max(p.preyT ?? -1e9, (p.combatT ?? -1e9) + (QUIET - 15) * TICK) > QUIET * TICK && !p.down && !p.dead; if (!quiet) { p.cool = 0; return; } const was = levelOf(c.prey); if (!p.cool) { p.cool = 1; if (was) this.toast(p, 'It has been quiet for a while. They are starting to lose interest.', ''); this.sheetDirty(p); }
+    c.prey = Math.max(0, c.prey - (.1 + c.prey * .0022)); /* called twice a second */ const l = levelOf(c.prey); if (l < was) { if (l) this.toast(p, `Threat level lowered: ${this.threatName(l)}.`, 'good'); else { this.toast(p, 'Nobody is looking for you any more.', 'good'); c.prey = Math.min(c.prey, PREY * .5); p.huntAt = 0; p.spree = []; } this.sheetDirty(p); }
+  },
+  /** How far through the current level it still is, for the meter: 1 just reached, 0 about to drop. */
+  threatLeft(p) { const n = (p.hostCh || p.ch).prey || 0, l = levelOf(n); return l ? clamp((n - THREAT[l]) / ((THREAT[l + 1] || 90) - THREAT[l]), 0, 1) : 0; },
   huntersOf(p) { return [...this.ents.values()].filter(e => e.hunter === p.id && !e.dead && !e.gone); },
   sendHunters(p) {
     const q = this.squadFor(p), S = this.pack.mobs.filter(m => m.faction === 'society' && !m.boss && !m.summon).sort((a, b) => a.lvl - b.lvl); if (!S.length) return; const top = Math.round(q.top / 5 * (S.length - 1)), z = this.zones[p.zone], a0 = Math.random() * 6.28, spot = i => { const a = a0 + i * .5, d = z.indoor ? 70 : 230; return z.freeNear((p.x + Math.cos(a) * d) / TS | 0, (p.y + Math.sin(a) * d * .75) / TS | 0, 8); };

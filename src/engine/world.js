@@ -1,6 +1,6 @@
 // Deterministic world builder. A content pack describes regions/landmarks/routes; this turns them into tiles.
 // Server and every client run it from the same pack + seed, so maps never travel over the wire.
-import { Rng, noise, rnd2, clamp, hashStr } from './util.js'; import { carsOf } from './trains.js';
+import { buildStreets } from './streets.js'; import { Rng, noise, rnd2, clamp, hashStr } from './util.js'; import { carsOf } from './trains.js';
 export const TS = 16;
 export const G = { VOID: 0, GRASS: 1, FOREST: 2, DIRT: 3, ROAD: 4, WALK: 5, PLAZA: 6, SAND: 7, WATER: 8, WOOD: 9, TATAMI: 10, TILE: 11, CONC: 12, CURSED: 13, STONE: 14, GRAVEL: 15, BRIDGE: 16, RAIL: 17, FLESH: 18, DRY: 19, ROCK: 20, MOSS: 21 };
 export const B = { FREE: 0, SOLID: 1, WATER: 2, CLIFF: 3, LOW: 4, WALL: 5 };
@@ -41,12 +41,12 @@ export class Zone {
     const W = this.w, out = []; let x = a.x / TS | 0, y = a.y / TS | 0; if (!(F[y * W + x] < 65535)) { const f = this.freeNear(x, y, 6); x = f.x / TS | 0; y = f.y / TS | 0; }
     while (out.length < steps) { let b = F[y * W + x], g = null; if (b === 65535 || !b) break; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const nx = x + i, ny = y + j; if (nx < 0 || ny < 0 || nx >= W || ny >= this.h || i && j && (this.b(nx, y) || this.b(x, ny))) continue; const v = F[ny * W + nx]; if (v < b) { b = v; g = [nx, ny]; } } if (!g) break; [x, y] = g; out.push({ x: x * TS + 8, y: y * TS + 8 }); } return out;
   }
-  path(a, b, limit = 1400) {
+  path(a, b, limit = 1400, kerb = 0) {
     const W = this.w, sx = a.x / TS | 0, sy = a.y / TS | 0, t = this.freeNear(b.x / TS | 0, b.y / TS | 0, 4), gx = t.x / TS | 0, gy = t.y / TS | 0; if (sx === gx && sy === gy) return [];
     const open = [[0, sy * W + sx]], cost = new Map([[sy * W + sx, 0]]), from = new Map(); let n = 0, best = sy * W + sx, bh = 1e9;
     const push = q => { open.push(q); let i = open.length - 1; while (i) { const p = (i - 1) >> 1; if (open[p][0] <= open[i][0]) break; [open[p], open[i]] = [open[i], open[p]]; i = p; } };
     const pop = () => { const r = open[0], l = open.pop(); if (open.length) { open[0] = l; let i = 0; for (;;) { let c = i * 2 + 1; if (c >= open.length) break; if (c + 1 < open.length && open[c + 1][0] < open[c][0]) c++; if (open[i][0] <= open[c][0]) break; [open[c], open[i]] = [open[i], open[c]]; i = c; } } return r; };
-    while (open.length && n++ < limit) { const c = pop()[1], x = c % W, y = c / W | 0; const h0 = Math.abs(x - gx) + Math.abs(y - gy); if (h0 < bh) { bh = h0; best = c; } if (x === gx && y === gy) break; const g0 = cost.get(c); for (const [i, j, w] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.41], [1, -1, 1.41], [-1, 1, 1.41], [-1, -1, 1.41]]) { const nx = x + i, ny = y + j; if (this.b(nx, ny) || (i && j && (this.b(x + i, y) || this.b(x, y + j)))) continue; const k = ny * W + nx, g = g0 + w; if (g < (cost.get(k) ?? 1e9)) { cost.set(k, g); from.set(k, c); push([g + Math.hypot(nx - gx, ny - gy), k]); } } }
+    while (open.length && n++ < limit) { const c = pop()[1], x = c % W, y = c / W | 0; const h0 = Math.abs(x - gx) + Math.abs(y - gy); if (h0 < bh) { bh = h0; best = c; } if (x === gx && y === gy) break; const g0 = cost.get(c); for (const [i, j, w] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.41], [1, -1, 1.41], [-1, 1, 1.41], [-1, -1, 1.41]]) { const nx = x + i, ny = y + j; if (this.b(nx, ny) || (i && j && (this.b(x + i, y) || this.b(x, y + j)))) continue; const k = ny * W + nx, g = g0 + w * (kerb && this.ground[k] === G.ROAD ? 6 : 1); if (g < (cost.get(k) ?? 1e9)) { cost.set(k, g); from.set(k, c); push([g + Math.hypot(nx - gx, ny - gy), k]); } } }
     const out = []; let c = best; while (from.has(c)) { out.push({ x: (c % W) * TS + 8, y: (c / W | 0) * TS + 8 }); c = from.get(c); } return out.reverse();
   }
 }
@@ -234,7 +234,7 @@ function landmark(z, L, r) {
   for (let j = 0; j < 2; j++) z.set(dx, y + d + j, null, 0); if (L.to) z.portals.push({ x: dx, y: y + d - 1, to: L.to, name: L.name, req: L.req });
 }
 function finish(z) { // object lookup by chunk for the renderer
-  z.objs.sort((a, b) => a.y - b.y); z.tallest = z.objs.reduce((m, o) => o.k === 'bld' ? Math.max(m, o.h) : m, 330); z.widest = z.objs.reduce((m, o) => o.k === 'bld' ? Math.max(m, o.w) : m, 256); z.chunks = new Map(); for (const o of z.objs) { const k = (o.x >> 8) + ',' + (o.y >> 8); let c = z.chunks.get(k); if (!c) z.chunks.set(k, c = []); c.push(o); }
+  z.objs.sort((a, b) => a.y - b.y); z.tallest = z.objs.reduce((m, o) => o.k === 'bld' ? Math.max(m, o.h) : m, 330); z.widest = z.objs.reduce((m, o) => o.k === 'bld' ? Math.max(m, o.w) : m, 256); if (!z.indoor && z.regions?.some(R => R?._sw)) buildStreets(z); z.chunks = new Map(); for (const o of z.objs) { const k = (o.x >> 8) + ',' + (o.y >> 8); let c = z.chunks.get(k); if (!c) z.chunks.set(k, c = []); c.push(o); }
 }
 // ---------------------------------------------------------------- interiors
 /** What fills a room besides the things a pack asked for, by the look of its walls. */

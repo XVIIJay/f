@@ -110,5 +110,9 @@ export const dashK = sp => 1 + clamp((sp - 78) / 19, 0, 1.4);
 export const WILD = { 'move.grab': { kill: 10 }, 'phys.barrage': { kill: 25, eaten: 3 }, 'def.counterm': { parry: 6, kill: 30 }, 'phys.charge': { kill: 40, eaten: 10 }, 'move.step': { prowl: 30, pdodge: 6 }, 'move.chase': { prowl: 70, launched: 20 }, 'move.blitz': { steps: 100, eaten: 25 }, 'phys.impale': { charged: 45, eaten: 40 } };
 export const RANKS = { guardian: 7, rogue: 7, spirit: 6 };
 /** Power tier drives the soft wall between ordinary fighters and overwhelming ones. */
+/** One spirit in this many is born holding a technique. Those are Special Grade from the first breath; nobody else ever grows one. */
+export const BORN = 8, bornHolding = c => c.path === 'spirit' && c.inn === 1;
+/** What somebody's standing is called. Spirits are named for what they were born as, as well as how far they have come. */
+export const ranksOf = (pack, c) => { const P = pack.paths[c.path]; return c.path === 'spirit' && c.inn !== undefined ? (c.inn ? P.born : P.plain) || P.ranks : P.ranks; };
 export const tierOf = ch => clamp(1 + (ch.rank || 0) * .72 + (soft(ch.lvl, ceilLvl(ch.pot)) - 1) / 22, 1, 7.5);
 export function tierFactor(att, def) { const d = def - att; return d <= .8 ? 1 : Math.max(.02, .5 ** ((d - .8) * 1.25)); }
