@@ -103,7 +103,7 @@ Anyone who gives or advances a quest is anchored to the first entry in their sch
 
 ### Drawn heads
 
-`client/heads.js` holds complete hairstyles as small polygons for the front, side and back. A pack may export `heads` with its own, including entirely inhuman ones (`whole: 1`), and refer to them with `hd: 'name'` in an appearance.
+`client/hair.js` holds every hairstyle. A style is a few masses per view: locks (`L`, a spine with a width that tapers), sheets (`C`, an outline) and buns (`O`). Nobody picks tones by hand: `onHead` lights the head as a whole, so neighbouring locks share one band of light, and `ramp(colour + '~')` gives hair seven steps of its own. Shapes are rasterised once per style, view and sway (`drawn`) and coloured when painted. `client/heads.js` paints what packs bring: masks, creatures, beards. A pack may export `heads` with its own, including entirely inhuman ones (`whole: 1`), and refer to them with `hd: 'name'` in an appearance. A pack head may name hair to go with it: `base` (a style number) or `hair` (parts, such as `{ hb: 18 }`).
 
 Quest steps are `goto`, `kill`, `boss`, `talk`, `find`, `survive`, `spar`, `collect`, `flash`, `nest`, `finish` and `choice`. A choice can set flags, change reputation or relationships, raise wanted level or grant a permanent perk. Mark a quest `fixed: 1` when its outcome cannot change, so the journal can say so.
 

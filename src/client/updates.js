@@ -1,6 +1,10 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.25.0', name: 'Fresh Cuts', date: '31 December 2026', lead: 'We threw out every hairstyle in the game and drew them all again.',
+    New: ['All 26 complete styles, and every fringe, back and side piece you can combine, redrawn for front, side and back.', 'Hair shines. A band of light runs round the head from strand to strand, tips fall into shade, and every colour has its own way of doing it: red burns to gold, black gleams blue, white cools into shadow.', 'Long hair and tails stream out behind you when you run, and swing back down when you stop.'],
+    Changed: ['Rounder, cleaner outlines that sit on the head, each in the darkest shade of its own colour.', 'Hair that covers one eye covers the same eye from every side. Turn around and the other side of the face is clear.', 'Two-colour hair blends along the strand: dipped tips, long fades, streaks, split halves and dark roots.', 'Curls are made of curls.'],
+    Fixed: ['Buns, topknots and raised hair tuck away under hats.'] },
   { v: '0.24.1', name: 'Good Side', date: '31 December 2026', lead: 'Everybody sat for a new portrait.',
     New: ['Hair and hems have some weight: they trail when you set off, and swing past before they settle when you stop.', 'People ease from one pose into the next, and still snap into a punch.'],
     Changed: ['Shoulders slope out of the neck and belong to the chest. Bent arms show a crease at the elbow.', 'Where one thing lies on another, sleeve on shirt or fringe on forehead, there is a soft shadow in place of a hard black line.', 'The window that opens when you stand behind a building is clear all the way through.'],

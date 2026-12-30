@@ -9,7 +9,7 @@ const cache = new Map(), tones = new Map();
 export const toneOf = c => tones.get(c);
 /** 5-tone ramp (0 darkest .. 4 lightest). Shadows drift to violet, lights to yellow. */
 export function ramp(h) {
-  let r = cache.get(h); if (r) return r;
+  let r = cache.get(h); if (r) return r; if (h.length === 8) { r = strands(h.slice(0, 7)); cache.set(h, r); r.forEach((c, i) => tones.has(c) || tones.set(c, [r, i])); return r; }
   const [hh, s, l] = rgb2hsl(...hex(h));
   const toward = (t, k) => { let d = ((t - hh + 540) % 360) - 180; return hh + d * k; };
   // keep chroma roughly constant so pale colours do not turn neon when darkened
@@ -17,6 +17,13 @@ export function ramp(h) {
   const mk = (k, dl, cs, t) => { dl = Math.min(.98, Math.max(.035, dl)); const room = 1 - Math.abs(2 * dl - 1); let ns = Math.min(.82, (ch * cs + (k && s < .08 ? .035 : 0)) / Math.max(.04, room)); return pack(...hsl2rgb(s < .08 && k ? t : toward(t, k), ns, dl)); };
   r = [mk(.18, l * .4, .75, 265), mk(.1, l * .7 + .01, 1.02, 265), pack(...hex(h)), mk(.06, l + (1 - l) * .2 + .025, .95, 52), mk(.12, l + (1 - l) * .48 + .03, .8, 52)];
   cache.set(h, r); r.forEach((c, i) => tones.has(c) || tones.set(c, [r, i])); return r;
+}
+/** Hair: seven steps, 0 its own outline .. 3 the colour that was picked .. 6 a glint. Warm hair burns down to red and up to gold,
+ *  black hair shines blue, pale hair falls into cool shade. Asked for with a '~' after the colour. */
+function strands(h) {
+  const [hh, s, l] = rgb2hsl(...hex(h)), grey = s < .1, warm = !grey && (hh < 72 || hh > 325), cool = hh > 165 && hh < 265, to = (t, k) => hh + (((t - hh + 540) % 360) - 180) * k, ch = s * (1 - Math.abs(2 * l - 1));
+  const D = l < .17 ? [.05, .075, .105, Math.max(.13, l), .23, .36, .52] : [Math.max(.075, l * .27), l * .5, l * .75, l, l + (1 - l) * .2, l + (1 - l) * .42, l + (1 - l) * .68];
+  return D.map((v, i) => { const lo = i < 3 ? (3 - i) / 3 : 0, hi = i > 3 ? (i - 3) / 3 : 0, hue = grey || l < .17 && s < .25 ? 232 : lo ? warm ? to(352, lo * .4) : to(262, lo * .22) : hi ? warm ? to(47, hi * .55) : cool ? to(192, hi * .3) : to(60, hi * .2) : hh; const room = Math.max(.05, 1 - Math.abs(2 * v - 1)), c = grey || l < .17 && s < .25 ? .035 + hi * .05 + lo * .02 : ch * (1 + lo * .12 + hi * .1); return pack(...hsl2rgb(hue, Math.min(.9, c / room), Math.min(.985, v))); });
 }
 export class Buf {
   constructor(w, h) { this.w = w; this.h = h; this.d = new Uint32Array(w * h); }
