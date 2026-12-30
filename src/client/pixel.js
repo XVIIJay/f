@@ -4,7 +4,9 @@ export const pack = (r, g, b, a = 255) => ((a << 24) | (b << 16) | (g << 8) | r)
 export const col = h => { const [r, g, b] = hex(h); return pack(r, g, b); };
 export function rgb2hsl(r, g, b) { r /= 255; g /= 255; b /= 255; const M = Math.max(r, g, b), m = Math.min(r, g, b), l = (M + m) / 2, d = M - m; if (!d) return [0, 0, l]; const s = d / (1 - Math.abs(2 * l - 1)); let h = M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, s, l]; }
 export function hsl2rgb(h, s, l) { h = ((h % 360) + 360) % 360; const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2; const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]; return [r, g, b].map(v => Math.round((v + m) * 255)); }
-const cache = new Map();
+const cache = new Map(), tones = new Map();
+/** Which ramp a finished pixel belongs to, and where on it: [ramp, step]. Undefined for ink, eyes and other flat colours. */
+export const toneOf = c => tones.get(c);
 /** 5-tone ramp (0 darkest .. 4 lightest). Shadows drift to violet, lights to yellow. */
 export function ramp(h) {
   let r = cache.get(h); if (r) return r;
@@ -14,7 +16,7 @@ export function ramp(h) {
   const ch = s * (1 - Math.abs(2 * l - 1));
   const mk = (k, dl, cs, t) => { dl = Math.min(.98, Math.max(.035, dl)); const room = 1 - Math.abs(2 * dl - 1); let ns = Math.min(.82, (ch * cs + (k && s < .08 ? .035 : 0)) / Math.max(.04, room)); return pack(...hsl2rgb(s < .08 && k ? t : toward(t, k), ns, dl)); };
   r = [mk(.18, l * .4, .75, 265), mk(.1, l * .7 + .01, 1.02, 265), pack(...hex(h)), mk(.06, l + (1 - l) * .2 + .025, .95, 52), mk(.12, l + (1 - l) * .48 + .03, .8, 52)];
-  cache.set(h, r); return r;
+  cache.set(h, r); r.forEach((c, i) => tones.has(c) || tones.set(c, [r, i])); return r;
 }
 export class Buf {
   constructor(w, h) { this.w = w; this.h = h; this.d = new Uint32Array(w * h); }

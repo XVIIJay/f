@@ -1,4 +1,4 @@
-import { ramp } from './pixel.js';
+import { ramp, toneOf } from './pixel.js';
 /** A part layer: material+tone per pixel; flush() auto-shades edges and composites with a dark contour. */
 export class Layer {
   constructor(w = 72, h = 72) { this.w = w; this.h = h; this.m = new Array(w * h); this.t = new Int8Array(w * h).fill(-1); this.m.fill(null); this.x0 = 0; this.x1 = w - 1; this.y0 = 0; this.y1 = h - 1; this.clear(); }
@@ -21,10 +21,13 @@ export class Layer {
     const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (Math.abs(d) < .01) return;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d, v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d, w = 1 - u - v; if (u >= -.03 && v >= -.03 && w >= -.03) f(x, y, w, u - v); }
   }
-  flush(buf, shade = true, contour = true, ct = 0) {
-    const { m, t } = this, d = buf.d, y1 = Math.min(this.h - 2, this.y1), x1 = Math.min(this.w - 2, this.x1);
-    if (contour) for (let y = this.y0; y <= y1; y++) for (let x = this.x0; x <= x1; x++) { const i = y * this.w + x, mm = m[i]; if (!mm) continue; const c = ramp(mm)[ct]; for (const j of [i - 1, i + 1, i - this.w, i + this.w]) if (!m[j] && d[j]) d[j] = c; }
-    for (let y = this.y0; y <= y1; y++) for (let x = this.x0; x <= x1; x++) { const i = y * this.w + x, mm = m[i]; if (!mm) continue; let k = t[i]; if (k < 0) k = !shade ? 2 : !m[i + 1] || !m[i + this.w] ? 1 : !m[i - 1] || !m[i - this.w] ? 3 : 2; d[i] = ramp(mm)[k]; }
+  /** Lay this part on the picture. Where it covers another part it leaves a shadow there, in that part's own colours, rather than a black line.
+   *  o.soft: [x, y, r], a place where the part grows out of what is beneath it (a shoulder, a hip), so there is no edge there at all.
+   *  o.own: the old way, an edge in the part's own dark: for eyes, teeth and markings, which need it to be read. */
+  flush(buf, shade = true, contour = true, ct = 0, o = null) {
+    const { m, t, w } = this, d = buf.d, y1 = Math.min(this.h - 2, this.y1), x1 = Math.min(this.w - 2, this.x1), S = o?.soft, own = o?.own || !this.ease, near = S ? (x, y) => (x - S[0]) ** 2 + (y - S[1]) ** 2 <= S[2] * S[2] : () => false;
+    if (contour) for (let y = this.y0; y <= y1; y++) for (let x = this.x0; x <= x1; x++) { const i = y * w + x, mm = m[i]; if (!mm) continue; const R = ramp(mm), sf = near(x, y); for (const j of [i - 1, i + 1, i - w, i + w]) { if (m[j] || !d[j]) continue; if (own) { d[j] = R[ct]; continue; } let u = toneOf(d[j]); if (!u) { if (!ct) d[j] = R[0]; continue; } if (u[0] !== R) { const q = 2 * j - i, v = toneOf(d[q]); /* a chink between two locks is not worth showing */ if (ct && (m[q] || v?.[0] === R)) { d[j] = R[1]; continue; } /* a button or a stitch in the shade is lost in the cloth round it */ if (v && v[0] !== u[0] && !m[q]) u = [v[0], Math.min(2, v[1])]; } if (sf) { if (u[0] !== R && u[1] > 1) d[j] = u[0][u[1] - 1]; } else d[j] = u[0] === R ? R[!m[2 * j - i] && !d[2 * j - i] ? Math.min(u[1], 1) : Math.min(u[1], ct)] : u[0][ct ? Math.max(Math.min(u[1], 1), u[1] - 1) : Math.max(0, u[1] - 2)]; } }
+    for (let y = this.y0; y <= y1; y++) for (let x = this.x0; x <= x1; x++) { const i = y * w + x, mm = m[i]; if (!mm) continue; let k = t[i]; if (k < 0) { const sf = S && near(x, y), low = j => !m[j] && !(sf && d[j]), high = j => !m[j] && !(S && d[j]); k = !shade ? 2 : low(i + 1) || low(i + w) ? 1 : high(i - 1) || high(i - w) ? 3 : 2; } d[i] = ramp(mm)[k]; }
     this.clear();
   }
 }

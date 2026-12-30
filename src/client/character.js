@@ -9,12 +9,12 @@ import { rnd2 } from '../engine/util.js'; import { headSpec, paintHead } from '.
 export const FW = 72, FH = 72, CX = 36, GY = 60;
 const D = Math.PI / 180;
 
-const LY = new Layer();
+const LY = new Layer(); LY.ease = 1;
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
 export function drawCharacter(a, animName, frame, dir, opt = {}) {
   if (a.fauna) return drawFauna(a, animName, frame, (ANIMS[animName] || ANIMS.idle).f.length, dir);
-  const buf = new Buf(FW, FH), an = ANIMS[animName] || ANIMS.idle; let p = opt.from ? between(opt.from[0], opt.from[1], animName, frame, .5) : an.f[Math.min(frame, an.f.length - 1)]; const sway = opt.sway || 0, ph = frame / (an.m || 1);
+  const buf = new Buf(FW, FH), an = ANIMS[animName] || ANIMS.idle; let p = opt.from ? between(opt.from[0], opt.from[1], animName, frame, opt.from[2] ?? .5) : an.f[Math.min(frame, an.f.length - 1)]; const sway = opt.sway || 0, ph = frame / (an.m || 1);
   const F = a.curse ? FORMS[a.form] : FORMS[0], side = dir === 2, up = dir === 1, lost = opt.lost || {};
   { /* a broken leg is felt with every step: down on the bad side, a hitch, and the good leg hurrying to catch up */
     const B = (opt.limp || []).filter(k => /leg/.test(k)); if (B.length && !an.lie) { const s = B.length > 1 ? 0 : B[0] === 'legL' ? 1 : -1, go = /^(walk|run|patrol)$/.test(animName), u = frame / an.f.length * 6.283, dip = go ? Math.max(0, Math.sin(u)) * 2.6 + (B.length > 1 ? 1.4 : .5) : B.length > 1 ? 2.2 : .8; p = { ...p, z: p.z - dip, ls: (p.ls || 0) + (go ? s * Math.max(0, Math.sin(u)) * 2.4 - s * .6 : -s * 1.5), lean: p.lean + (go ? 1.1 + Math.max(0, Math.sin(u)) * 1.2 : .5), hd: add(p.hd, [go ? .3 : 0, go ? -s * Math.max(0, Math.sin(u)) * .8 : s * .5, 0]) }; } }
@@ -28,7 +28,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   let pel = [p.f, 0, legL + p.z + fl], ch = [p.f + p.lean, p.ls, legL + p.z + fl + T];
   if (F.beast) { pel = [p.f - 4, 0, legL + p.z * .5 + 1]; ch = [p.f + 6 + p.lean * .5, 0, legL + p.z * .5 + 4]; }
   const sw = 4 + bulk * (bulk > 0 ? .8 : .5) - (bulk > 3 ? (bulk - 3) * .3 : 0), tw = p.tw || 0;
-  const shR = add(ch, [tw * .8, -sw, -1.4]), shL = add(ch, [-tw * .8, sw, -1.4]);
+  const shD = bulk < -1 ? 1.7 : bulk < 2 ? 2.2 : bulk < 4 ? 2.6 : 3, shX = sw - (bulk < 0 ? .2 : .5), shF = side ? .8 : 0, shR = add(ch, [shF + tw * .7, -shX, -shD]), shL = add(ch, [-tw * .7, shX, -shD]); /* shoulders sit a little below the collar and inside the chest, and slope */
   const headC = add(ch, add(p.hd, [side ? .6 : 0, 0, 4.6 + (F.hulk ? -1.5 : 0)])); if (F.beast) headC[0] += 4;
   const parts = [], part = (z, fn) => parts.push([z, fn, parts.length]);
   const EV = a.curse ? a.ev || 0 : 0; const pat = (x, y, m) => a.curse && m === sk ? EV > 2 && Math.abs(Math.sin(x * .7 + Math.sin(y * .5) * 2.2) + Math.sin(y * .9 + x * .2)) < .05 + EV * .025 ? a.evC : a.pat ? patternAt(a, x, y, m) : m : m;
@@ -44,12 +44,13 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
     let h = F.beast && !extra ? [s[0] + (isL ? p.lf[0] : p.rf[0]) + 1, s[1] * .9, Math.max(0, isL ? p.lf[2] : p.rf[2])] : add(s, rest.map(v => v * AK)); if (!extra && isL && p.tg && opt.weapon && !dead && hR) { /* the other hand is on the shaft */ const m = Math.hypot(...p.w) || 1, u = Math.min(1, Math.abs(p.tg) / 2.5), q = p.w.map((v, i) => hR[i] + v / m * p.tg); h = h.map((v, i) => v + (q[i] - v) * u); } { /* arms do not stretch */ const v = [h[0] - s[0], h[1] - s[1], h[2] - s[2]], m = Math.hypot(...v), top = armLen * 1.08; if (m > top && !(F.beast && !extra)) h = s.map((q, i) => q + v[i] * top / m); }
     const dd = Math.hypot(h[0] - s[0], h[1] - s[1], h[2] - s[2]), b = Math.sqrt(Math.max(0, (armLen / 2 + .15) ** 2 - (dd / 2) ** 2));
     const el = [(s[0] + h[0]) / 2 - b * .5, (s[1] + h[1]) / 2 + b * .42 * (isL ? 1 : -1), (s[2] + h[2]) / 2 - b * .6];
+    if (side && isL && !extra && Math.abs(h[0] - s[0]) < 2.2 && h[2] < s[2]) { h[0] -= 1.3; el[0] -= .8; } /* the far arm hangs behind the body, not out of its front */
     /* nothing holds a broken arm up. It hangs, bends where it should not, and swings a moment behind everything else */
     let bend = [el]; if (dead) { const o = isL ? 1 : -1, w = [0, 1, .3, -1, -.5, .6][(opt.wob || 0) % 6], fl_ = p.lean * .45; bend = [add(s, [-.2 - fl_ * .5 + w * .5, o * .9 + w * .3, -armLen * .4]), add(s, [-1 - fl_ - w * 1.1, o * 1.9 - w * .9, -armLen * .66])]; h = add(s, [.3 - fl_ + w * 2, o * .7 + w * 1.7, -armLen * (1.02 - Math.abs(w) * .05)]); }
     const prosthetic = lost[lostK] === 2, handD = Math.max(depth(h), depth(el));
     part((handD > depth(ch) + 1.2 ? 6 : depth(s) < -1 && side ? -6 : up && handD < -.5 ? -5 : 2.6) + handD * .05, () => {
       const g = a.gl && (!gl.left || isL) && !extra;
-      LY.limb([pr(s), ...bend.map(pr), pr(h)], t => t < sl ? (t > sl * .6 ? sW : jk.puff && t < sl * .42 ? armW + 1 : t > .58 && !jk.wide ? foreW : armW) : t > .86 ? Math.min(foreW, 2) + (bulk > 3 ? 1 : 0) : t > .5 ? foreW : armW, t => {
+      const pts = [pr(s), ...bend.map(pr), pr(h)], wide = t => t < sl ? (t > sl * .6 ? sW : jk.puff && t < sl * .42 ? armW + 1 : t > .58 && !jk.wide ? foreW : armW) : t > .86 ? Math.min(foreW, 2) + (bulk > 3 ? 1 : 0) : t > .5 ? foreW : armW, mat = t => {
         if (dead && t > .36 && t < .5 && t >= sl) return (t * 40 | 0) & 1 ? '#6a2a4a' : '#a8405a'; if (dead && t > .4 && t < .47) return shadeName(sleeveC || '#5a5464'); if (prosthetic && t > .3) return Math.floor(t * 9) % 3 ? '#8a90a4' : '#c7a040';
         if (a.bh && !extra && t > [1, .82, .64, .46][a.bh] && rnd2(t * 22 | 0, isL ? 1 : 0, 91) < (t > .84 ? .92 : .58)) { const dk = rnd2(t * 22 | 0, isL ? 3 : 2, 17) < .45; return a.bhv ? dk ? '#4a1f6a' : '#8a4ac0' : dk ? '#7a1220' : '#c0203a'; }
         if (t < sl && !extra && rent(isL ? 1 : 2, t / sl, isL ? 1 : 0)) return innerSl && t < innerSl ? a.topC : sk;
@@ -59,8 +60,9 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
         if (VM && VMA.some(([p, q]) => t >= p && t < q)) return a.vmC;
         if (a.bmark) { const k = a.bmark; if ((k === 1 && (t > .6 && t < .7 || t > .8 && t < .86)) || (k === 2 && ((t * 17 | 0) % 2)) || (k === 4 && ((t * 11 | 0) % 3 === 0)) || (k === 7 && ((t * 8 | 0) % 2))) return a.markC; if (k === 5) return (t * 16 | 0) % 4 ? '#f1f1ee' : '#d8cbb0'; if (k === 6 && (t * 13 | 0) % 5 === 0) return shadeName(sk); }
         return a.pat === 8 ? a.patC : a.curse && a.pat && rnd2(t * 10 | 0, isL ? 1 : 0, a.pat) > .6 ? a.patC : sk;
-      });
-      LY.flush(buf);
+      };
+      const root = { soft: extra ? [0, 0, 0] : [...pr(s), armW * .5 + 1.3] };
+      if (!dead && dd < armLen * .8) { /* bent: the forearm lies over the upper arm, with a crease between them */ LY.limb(pts, wide, t => t <= .54 ? mat(t) : null); LY.flush(buf, true, true, 0, root); LY.limb(pts, wide, t => t > .5 ? mat(t) : null); LY.flush(buf, true, true, 0, { soft: [...pts[1], foreW * .5 + .3] }); } else { LY.limb(pts, wide, mat); LY.flush(buf, true, true, 0, root); }
       if (F.bug || a.ch === 5) { const q = pr(h); LY.put(q[0], q[1] + 1, a.patC, 1); LY.flush(buf, false, false); }
     });
     return h;
@@ -69,7 +71,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   if (a.curse) for (let i = 0; i < a.limbs; i++) { arm(add(shR, [-.8, .4, -2.5 - i * 2]), [p.R[0] * .7 + 1.5 + i, p.R[1] - 3 - i, p.R[2] * .6 + 2 - i * 2], false, 'x', 1); arm(add(shL, [-.8, -.4, -2.5 - i * 2]), [p.L[0] * .7 + 1.5 + i, p.L[1] + 3 + i, p.L[2] * .6 + 2 - i * 2], true, 'x', 1); }
 
   // --- weapon
-  if (opt.weapon && hR && !lost.armR) { const w = p.w; part((up && w[0] > .3 ? -6 : w[2] < -.5 && !side && opt.weapon.shape !== 'fist' ? -4.5 : 6.5), () => drawWeapon(opt.weapon, pr(hR), pr(add(hR, w)), hL && pr(hL), buf)); }
+  if (opt.weapon && hR && !lost.armR) { const w = p.w; part((up && w[0] > .3 ? -6 : w[2] < -.5 && !side && opt.weapon.shape !== 'fist' ? -4.5 : 6.5), () => { LY.ease = 0; drawWeapon(opt.weapon, pr(hR), pr(add(hR, w)), hL && pr(hL), buf); LY.ease = 1; }); }
 
   // --- legs
   const legW = bulk < -1 ? 2 : bulk < 2 ? 3 : bulk < 4 ? 4 : 5, pw = legW + (pt.wide ? 1 : 0);
@@ -88,7 +90,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
         if (sh.sock && 1 - t < sh.sock) return '#f1f1ee';
         return a.pat === 8 ? a.patC : a.curse && a.pat && rnd2(t * 8 | 0, sgn, a.pat + 9) > .6 ? a.patC : sk;
       });
-      LY.flush(buf); if (a.pt !== undefined && !pt.skirt && !bad) { press(buf, a.ptC, A, B, C, L0, side, pt.wide); if (pt.stripe) for (let t = .06; t < L0; t += .06) { const q = t < .5 ? [A[0] + (B[0] - A[0]) * t * 2, A[1] + (B[1] - A[1]) * t * 2] : [B[0] + (C[0] - B[0]) * (t - .5) * 2, B[1] + (C[1] - B[1]) * (t - .5) * 2], x = Math.round(q[0] + (side ? 0 : (up ? -sgn : sgn) * (pw / 2 - .4))), y = Math.round(q[1]); if (tone(buf, x, y, a.ptC, 0)) buf.set(x, y, ramp(a.topC2)[2]); } } if (!lost[k]) { const fx = side ? 1 : 0, m = a.sh && !sh.open ? a.shC : a.pat === 8 ? a.patC : sk; const y = C[1]; for (let i = -1; i <= 1 + fx; i++) LY.put(C[0] + i, y, m); if (up || !side) { LY.put(C[0], y + (up ? 0 : 1), m); LY.put(C[0] + 1, y + (up ? 0 : 1), m); LY.put(C[0] - 1, y + (up ? 0 : 1), m); } if (sh.sole) for (let i = -1; i <= 1 + fx; i++) LY.put(C[0] + i, y + 1, sh.sole === 2 ? '#6b4a35' : sh.sole === 3 ? '#1b1620' : '#f1f1ee'); if (sh.plat) for (let i = -1; i <= 1 + fx; i++) LY.put(C[0] + i, y, '#f1f1ee'); if (sh.lace && !up) LY.put(C[0] + (side ? 1 : 0), y - 1, '#d8cbb0', 3); if (sh.open && a.sh) LY.put(C[0], y, a.shC); }
+      LY.flush(buf, true, true, 0, { soft: [A[0], A[1], 2.4] }); if (a.pt !== undefined && !pt.skirt && !bad) { press(buf, a.ptC, A, B, C, L0, side, pt.wide); if (pt.stripe) for (let t = .06; t < L0; t += .06) { const q = t < .5 ? [A[0] + (B[0] - A[0]) * t * 2, A[1] + (B[1] - A[1]) * t * 2] : [B[0] + (C[0] - B[0]) * (t - .5) * 2, B[1] + (C[1] - B[1]) * (t - .5) * 2], x = Math.round(q[0] + (side ? 0 : (up ? -sgn : sgn) * (pw / 2 - .4))), y = Math.round(q[1]); if (tone(buf, x, y, a.ptC, 0)) buf.set(x, y, ramp(a.topC2)[2]); } } if (!lost[k]) { const fx = side ? 1 : 0, m = a.sh && !sh.open ? a.shC : a.pat === 8 ? a.patC : sk; const y = C[1]; for (let i = -1; i <= 1 + fx; i++) LY.put(C[0] + i, y, m); if (up || !side) { LY.put(C[0], y + (up ? 0 : 1), m); LY.put(C[0] + 1, y + (up ? 0 : 1), m); LY.put(C[0] - 1, y + (up ? 0 : 1), m); } if (sh.sole) for (let i = -1; i <= 1 + fx; i++) LY.put(C[0] + i, y + 1, sh.sole === 2 ? '#6b4a35' : sh.sole === 3 ? '#1b1620' : '#f1f1ee'); if (sh.plat) for (let i = -1; i <= 1 + fx; i++) LY.put(C[0] + i, y, '#f1f1ee'); if (sh.lace && !up) LY.put(C[0] + (side ? 1 : 0), y - 1, '#d8cbb0', 3); if (sh.open && a.sh) LY.put(C[0], y, a.shC); }
       LY.flush(buf);
     });
   };
@@ -164,7 +166,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   });
 
   // --- head
-  { const q = headSpec(a); if (q && !up) part(-4.8, () => { const c = pr(headC); paintHead(side ? q.s : q.f, '<', LY, buf, a, Math.round(c[0]), Math.round(c[1]) - 5); }); }
+  /* hair that falls past the chin hangs behind the body, not down the front of it */ if (!up) part(-4.8, () => { const q = headSpec(a), c = pr(headC), cx = Math.round(c[0]), y0 = Math.round(c[1]) - 5; if (q) { paintHead(side ? q.s : q.f, '<', LY, buf, a, cx, y0); if (side && !q.whole && !q.free) paintHead(q.s, '', LY, buf, a, cx, y0, (x, y) => y > 7 && x < 2); } else drawHead(a, c, side, up, buf, { ...opt, only: 'behind' }, ph); });
   part(side ? 3 : up ? 3 : 3.5, () => drawHead(a, pr(headC), side, up, buf, opt, ph));
   // --- neckwear
   if (a.nk) part(up ? 2.8 : 3.8, () => { // sits on the collar, over the chin's shadow, the same height from every side
@@ -221,12 +223,12 @@ function drawHead(a, c, side, up, buf, opt, ph) { const frame = ph, sway = opt.s
   const faceD = side ? -2.2 : up ? 99 : 1.5; // locks behind this depth go under the skull
   const behind = drawn.filter(q => up ? q.d < -1 : q.d < faceD && q.o.g !== 'f' && !(side && q.o.g === 'x')), front = drawn.filter(q => !behind.includes(q));
   const longF = a.hf === 8 || a.hf === 11;
-  const clip = g => { // keep the face readable from the front and side
-    if (up) return; for (let y = y0 + 3; y <= y0 + 10; y++) for (let x = cx - 6; x <= cx + 7; x++) { const i = y * FW + x; if (!L.m[i]) continue; const j = y - y0;
-      if (side) { if (x > cx + (g === 'f' ? (longF ? 2 : j < 5 ? 9 : 0) : 0)) L.m[i] = null; }
-      else if (g === 'b' && Math.abs(x - cx) < 5) L.m[i] = null; else if (g === 'f' && !longF && j > 5 && Math.abs(x - cx) < 4) L.m[i] = null; } };
-  const run = l => { l.sort((x, y) => x.d - y.d); for (const q of l) { if (a.hat === 6 && q.o.g !== 'f') continue; if (hatHide && q.o.g !== 's' && q.o.l[1] > 30 && typeof q.o.l[0] === 'number') continue; q.f(); if (l === front) clip(q.o.g); L.flush(buf, false, true, 1); } };
-  const HD = headSpec(a), ops = HD && (side ? HD.s : up ? HD.b : HD.f); if (HD) { if (up) paintHead(ops, '<', L, buf, a, cx, y0); } else if (showHair) run(behind);
+  const clip = (g, back) => { if (up) return; for (let y = L.y0; y <= L.y1; y++) for (let x = L.x0; x <= L.x1; x++) { const i = y * FW + x; if (!L.m[i]) continue; const X = x - cx, Y = y - y0; let ok; if (back) ok = side ? Y < 11 && X < 1 : Y < 11; else if (side) ok = Y > 10 ? X < -1 - (Y - 10) * .6 : Y > 4 ? X < (g === 'f' && longF && Y < 9 ? 3 : Y > 5 ? -1 : 0) : true; else ok = Y > 10 ? Math.abs(X) > 3 : Y > 4 ? Math.abs(X) > 4 || g === 'f' && longF && X > (Y > 7 ? 2 : 0) : true; if (!ok) L.m[i] = null; } };
+  const run = (l, back) => { l.sort((x, y) => x.d - y.d); for (const q of l) { if (a.hat === 6 && q.o.g !== 'f') continue; if (hatHide && q.o.g !== 's' && q.o.l[1] > 30 && typeof q.o.l[0] === 'number') continue; q.f(); if (l === front) clip(q.o.g); else if (back) clip(q.o.g, 1); L.flush(buf, false, true, 1); } };
+  const HD = headSpec(a), veil = HD ? HD.veil || HD.n === 'Over one eye' || HD.n === 'Braid across the face' : longF; if (opt.only === 'behind') { if (showHair && !HD && a.hat !== 6) run(behind); return; }
+  /* Where hair may go, from the crown down: never over the eyes, nose and mouth, and below the chin only behind the shoulder line or as a lock beside the neck. */
+  const keep = up ? null : side ? (x, y, o) => o?.strand ? true : y > 10 ? x < -1 - (y - 10) * .6 : y > 4 ? x < (veil && !HD ? 1 : 0) : true : (x, y) => y > 4 && y < 10 ? Math.abs(x) > 4 || veil && x > 0 : true;
+  const ops = HD && (side ? HD.s : up ? HD.b : HD.f), lid = HD && !HD.whole && hatHide && a.hat !== 12, under = f => lid ? (x, y, o) => y > 0 && (!f || f(x, y, o)) : f; /* and nothing pokes out through a hat */ if (HD) { if (up) paintHead(ops, '<', L, buf, a, cx, y0); } else if (showHair) run(behind, 1);
   // skull
   if (HD?.whole) { /* the drawn head replaces the skull */ } else if (ch === 0 || ch === 5 || ch === 6 || ch === 9) for (let i = 0; i < 11; i++) { const w = rows[i]; if (side) L.row(cx - Math.min(4.6, w), cx + Math.min(4.4, w - (i > 8 ? .2 : .6)), y0 + i, (x, y) => C ? patternAt(a, x, y, sk) : sk); else L.row(cx - w + (w % 1 ? .5 : 0), cx + w - (w % 1 ? .5 : 0), y0 + i, (x, y) => C ? patternAt(a, x, y, sk) : sk); }
   else drawCurseHead(a, ch, cx, cy, y0, side, up, frame);
@@ -235,17 +237,17 @@ function drawHead(a, c, side, up, buf, opt, ph) { const frame = ph, sway = opt.s
     if (!side) { for (const s of [-1, 1]) { const x = cx + s * Math.round(rows[5] + .4); L.put(x, y0 + 5, sk, s > 0 ? 1 : 2); L.put(x, y0 + 6, sk, 1); L.flush(buf, false, false); if (a.er) earring(a, buf, x, y0 + 7); } }
     else { for (const [x, y, k] of [[-2, 4, 2], [-1, 4, 3], [-2, 5, 2], [-1, 5, 1], [0, 5, 3], [-1, 6, 2], [-2, 6, 1], [-1, 7, 1]]) buf.set(cx + x, y0 + y, ramp(sk)[k]); if (a.er) earring(a, buf, cx - 1, y0 + 7); }
   }
-  if (HD) { paintHead(ops, '', L, buf, a, cx, y0); if (HD.whole) paintHead(ops, '=', L, buf, a, cx, y0); }
+  if (HD) { paintHead(ops, '', L, buf, a, cx, y0, under(HD.whole || HD.free ? null : keep)); if (HD.whole) paintHead(ops, '=', L, buf, a, cx, y0); }
   if (!HD && showHair && a.hb !== 21 && a.hat !== 6 && !hatHide) { shine(buf, a.hairC, cx, y0, side, up, a.hv); if (a.hg) shine(buf, a.hairC2, cx, y0, side, up, a.hv); }
   if (!up) { if (!HD?.whole) drawFace(a, cx, y0, side, buf, ex, ch, opt); if (a.vm) vesselFace(a, cx, y0, side, buf); if (a.bz || a.fs) beatenFace(a, cx, y0, side, buf, opt.near); if (a.fb) bloodyFace(a, cx, y0, side, buf); }
   // cap + front hair
   const cap = CAPS[a.hb];
-  if (HD && !HD.whole) paintHead(ops, '=', L, buf, a, cx, y0); if (!HD && showHair && cap !== 'none') {
+  if (HD && !HD.whole) paintHead(ops, '=', L, buf, a, cx, y0, under(HD.free ? null : keep)); if (!HD && showHair && cap !== 'none') {
     const hx = a.hg === 5 ? a.hairC2 : a.hairC, bald = cap === 'buzz', mo = cap === 'mohawk';
     for (let i = -1; i < 10; i++) {
       const w = i < 0 ? 3.4 : rows[i] + (bald || mo ? 0 : .5); if (i < 0 && (bald || mo)) continue;
       if (up) { if (i > (cap === 'high' ? 6 : 8)) continue; L.row(cx - w, cx + w, y0 + i, mo ? (Math.abs(0)) || hx : hx, -1); }
-      else if (side) { const fr = i < 2 ? w - .6 : i < 3 ? w - 1.6 : i < 4 ? 2 : i < 6 ? 1 : i < 8 ? -2.4 : -9; if (fr < -8 && i > 7) continue; L.row(cx - w + .4, cx + fr, y0 + i, hx); }
+      else if (side) { const fr = i < 2 ? w - .6 : i < 3 ? w - 1.6 : i < 4 ? 2 : i < 5 ? .4 : i < 6 ? -1 : i < 8 ? -2.6 : -9; if (fr < -8 && i > 7) continue; L.row(cx - w + .4, cx + fr, y0 + i, hx); }
       else { if (i < 2) L.row(cx - w, cx + w, y0 + i, hx); else if (i < (cap === 'high' ? 3 : 6)) { L.put(cx - Math.round(w), y0 + i, hx, 2); L.put(cx + Math.round(w), y0 + i, hx, 1); if (i < 4) { L.put(cx - Math.round(w) + 1, y0 + i, hx, 2); L.put(cx + Math.round(w) - 1, y0 + i, hx, 1); } } }
     }
     if (bald || mo) for (let j = 0; j < L.t.length; j++) if (L.m[j] && L.t[j] < 0) L.t[j] = 1; L.flush(buf, true, false);
@@ -423,7 +425,7 @@ const swy = new WeakMap(); function swayable(a) { let v = swy.get(a); if (v === 
 /** Milliseconds that may still go into drawing new character frames before this frame is late. The view fills it up. */
 export const art = { left: Infinity };
 export function spriteFor(a, anim, frame, dir, opt = {}) {
-  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.limp?.length ? opt.limp.join('') + (opt.wob | 0) : '') + (opt.weapon ? opt.weapon.id + (opt.weapon.len | 0) + (opt.weapon.hot ? 'h' : '') + (opt.weapon.bl | 0) + (opt.weapon.bv | 0) : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.shout ? 'o' : '') + (opt.drag | 0) + (opt.cloth ? 'c' : '') + (opt.sway && swayable(a) ? 'w' + opt.sway : '') + (opt.from ? '<' + opt.from[0] + opt.from[1] : '');
+  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.limp?.length ? opt.limp.join('') + (opt.wob | 0) : '') + (opt.weapon ? opt.weapon.id + (opt.weapon.len | 0) + (opt.weapon.hot ? 'h' : '') + (opt.weapon.bl | 0) + (opt.weapon.bv | 0) : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.shout ? 'o' : '') + (opt.drag | 0) + (opt.cloth ? 'c' : '') + (opt.sway && swayable(a) ? 'w' + opt.sway : '') + (opt.from ? '<' + opt.from[0] + opt.from[1] + '/' + (opt.from[2] ?? '') : '');
   let c = sprites.get(k); if (c) return c; c = older.get(k); if (c) { sprites.set(k, c); return c; }
   /* too much new to draw in this one frame: hold the last picture for another sixtieth of a second */ if (opt.old && art.left <= 0) return opt.old; const t0 = performance.now();
   if (sprites.size > 1700) { older = sprites; sprites = new Map(); }
