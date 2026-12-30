@@ -7,7 +7,7 @@ export const has = (e, s) => (e.st[s] || 0) > 0;
 const F1 = MOVES.fist, re = (m, anim, o = {}) => ({ ...m, anim, ...o }), kick = re(F1.light[3], 'p3', { dmg: 1.35, w: 6 });
 const ONE = { left: { light: [re(F1.light[0], 'p2'), re(F1.light[1], 'p2'), kick], heavy: { n: re(F1.heavy.f, 'p2', { step: 70, dmg: 2.1 }), b: F1.heavy.b } }, right: { light: [re(F1.light[0], 'p1'), re(F1.light[1], 'p1'), kick], heavy: { n: F1.heavy.n, b: F1.heavy.b } }, none: { light: [kick, re(F1.heavy.b, 'sweep', { dmg: 1.1, w: 5 })], heavy: { n: re(F1.heavy.c3, 'p3', { dmg: 2.2 }), b: F1.heavy.b } } };
 /** Things that hit rather than cut. Nothing with one of these shapes stabs, impales or bleeds anybody by itself. */
-const R0 = Math.random;
+const R0 = () => Math.random();
 export const BLUNT = /^(staff|hammer|nunchaku|broom|threestaff|nailhammer|rope|longchain|chain|wrapblade)$/;
 export const combat = {
   // ---- statuses ------------------------------------------------------

@@ -1,7 +1,7 @@
 // Creatures that fight like what they are. A mob with a `kit` never throws a punch: everything it does, everything it is good
 // at simply by being itself, and what happens to anybody who gets hold of it, is here. Ground, walls and buildings feel all of it.
 import { clamp, dist, angDiff, roomy } from './util.js'; import { TICK } from './rules.js';
-const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x), R = Math.random, HOUNDS = new Set(['hound', 'totality']);
+const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x), R = () => Math.random(), HOUNDS = new Set(['hound', 'totality']);
 /** What the player is told. [passives, moves] */
 export const KIT_NOTES = {
   hound: ['Hits 35% harder while the other dog is on the same target. If one falls, the other goes berserk. Blood makes it faster, and hiding from it does not work.', 'Lunge, rake, and maul: it drags them down and does not stop.'],
