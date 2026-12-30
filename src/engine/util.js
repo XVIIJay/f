@@ -25,5 +25,7 @@ export function noise(x, y, s) {
   const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
   return lerp(lerp(rnd2(xi, yi, s), rnd2(xi + 1, yi, s), fx), lerp(rnd2(xi, yi + 1, s), rnd2(xi + 1, yi + 1, s), fx), fy);
 }
+/** A car takes up room. Where somebody at (x, y) has to stand so as not to be inside it, or null if they are not. */
+export function besideCar(x, y, cx, cy, a) { const hx = 20 + 16 * Math.abs(Math.cos(a)), hy = 11 + 13 * Math.abs(Math.sin(a)), dx = x - cx, dy = y - (cy - 3), ox = hx - Math.abs(dx), oy = hy - Math.abs(dy); if (ox <= 0 || oy <= 0) return null; return ox < oy ? [Math.min(ox, 5) * (dx < 0 ? -1 : 1), 0] : [0, Math.min(oy, 5) * (dy < 0 ? -1 : 1)]; }
 /** A whole body fits here, not only the middle of one. The same corners that walking uses. */
 export const roomy = (z, x, y) => !z.solid(x, y) && !z.solid(x - 5, y - 3) && !z.solid(x + 5, y - 3) && !z.solid(x - 5, y + 3) && !z.solid(x + 5, y + 3);

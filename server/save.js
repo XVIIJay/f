@@ -6,7 +6,15 @@ export class Store {
   constructor(dir, id) { this.dir = dir; this.id = id; this.file = path.join(dir, id + '.json'); this.bak = path.join(dir, 'backups'); fs.mkdirSync(this.bak, { recursive: true }); }
   copies() { return fs.readdirSync(this.bak).filter(f => f.startsWith(this.id + '-') && f.endsWith('.json')).sort().reverse(); }
   load() { const had = fs.existsSync(this.file); if (had) try { return read(this.file); } catch (e) { fs.renameSync(this.file, this.file + '.damaged-' + Date.now()); console.error('save file was damaged and has been set aside:', e.message); } for (const f of this.copies()) try { const d = read(path.join(this.bak, f)); console.error('restored', f); return d; } catch { /* try the one before */ } return { accounts: {}, world: {} }; }
-  save(db) { const s = JSON.stringify(db), tmp = this.file + '.tmp', fd = fs.openSync(tmp, 'w'); try { fs.writeSync(fd, s); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } fs.renameSync(tmp, this.file); const h = new Date().toISOString().slice(0, 13); if (h !== this.hour) { this.hour = h; fs.copyFileSync(this.file, path.join(this.bak, `${this.id}-${h}.json`)); this.thin(); } }
+  save(db) { this.n = (this.n || 0) + 1; this.again = null; const s = JSON.stringify(db), tmp = this.file + '.tmp', fd = fs.openSync(tmp, 'w'); try { fs.writeSync(fd, s); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } fs.renameSync(tmp, this.file); this.copy(); }
+  /** The same without holding anybody up: gathered a few people at a time between two ticks of the world, written in the background. */
+  async saveSoon(db) {
+    if (this.busy) return this.again = db; this.busy = true; const n = this.n = (this.n || 0) + 1; try {
+      const parts = [], rest = JSON.stringify({ ...db, accounts: undefined }); let t = performance.now(); for (const k of Object.keys(db.accounts)) { if (!db.accounts[k]) continue; parts.push(JSON.stringify(k) + ':' + JSON.stringify(db.accounts[k])); if (performance.now() - t > 4) { await new Promise(r => setImmediate(r)); t = performance.now(); } }
+      const tmp = this.file + '.next', f = await fs.promises.open(tmp, 'w'); try { await f.writeFile('{"accounts":{' + parts.join(',') + '}' + (rest === '{}' ? '' : ',' + rest.slice(1, -1)) + '}'); await f.sync(); } finally { await f.close(); } if (this.n !== n) { fs.rmSync(tmp, { force: true }); return; } /* somebody saved outright in the meantime */ fs.renameSync(tmp, this.file); this.copy();
+    } finally { this.busy = false; const a = this.again; this.again = null; if (a) this.saveSoon(a).catch(e => console.error('save failed', e.message)); }
+  }
+  copy() { const h = new Date().toISOString().slice(0, 13); if (h !== this.hour) { this.hour = h; fs.copyFileSync(this.file, path.join(this.bak, `${this.id}-${h}.json`)); this.thin(); } }
   /** The last 24 hourly copies, and one a day for 30 days before that. */
   thin() { const days = new Set(); this.copies().forEach((f, i) => { if (i < 24) return; const d = f.slice(this.id.length + 1, this.id.length + 11); if (days.has(d) || days.size >= 30) fs.rmSync(path.join(this.bak, f), { force: true }); else days.add(d); }); }
   /** False when saves sit on the same disk as the program, which many hosts wipe on restart. */

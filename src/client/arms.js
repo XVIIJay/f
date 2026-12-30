@@ -3,7 +3,8 @@
 const S2 = { rf: [-2.6, -.8, 0], lf: [2.8, .8, 0], z: -1.4 };
 /** Second hand further down the same shaft. */
 const two = (R, w, k = -3.2) => { const m = Math.hypot(...w) || 1; return R.map((v, i) => v + w[i] / m * k + (i === 1 ? .5 : 0)); };
-const g = (R, w, o = {}, k) => ({ R, w, L: k === 0 ? [2, 2, -4] : two(R, w, k), ...o });
+/** tg: how far along the shaft the other hand holds it. The drawing puts that hand exactly there, whatever the build of the person. */
+const g = (R, w, o = {}, k) => ({ R, w, L: k === 0 ? [2, 2, -4] : two(R, w, k), tg: k === 0 ? 0 : k ?? -3.2, ...o });
 const step = (P, base, s, l, run) => P({ ...base, z: (base.z || 0) + (s ? -.6 : run ? .7 : 0), rf: [s * l, 0, s > 0 ? 0 : s ? run ? 2.6 : 1 : 0], lf: [-s * l, 0, s < 0 ? 0 : s ? run ? 2.6 : 1 : run ? 2.2 : 1.8], tw: (base.tw || 0) + s * .6 });
 const gait = (P, b, run) => run ? { fps: 12, f: [step(P, b, 1, 4.8, 1), step(P, b, 0, 0, 1), step(P, b, .35, 3, 1), step(P, b, -1, 4.8, 1), step(P, b, 0, 0, 1), step(P, b, -.35, 3, 1)] } : { fps: 8, f: [step(P, b, 1, 3), step(P, b, 0, 0), step(P, b, -1, 3), step(P, b, 0, 0)] };
 const breathe = (P, b, d = .5) => ({ fps: 2.2, f: [P(b), P(b), P({ ...b, z: (b.z || 0) - d * .4, R: [b.R[0], b.R[1], b.R[2] + d], L: b.L && [b.L[0], b.L[1], b.L[2] + d], hd: [0, 0, -.5] }), P({ ...b, hd: [0, 0, -.5] })] });

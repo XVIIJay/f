@@ -1,8 +1,9 @@
 import { ramp } from './pixel.js';
 /** A part layer: material+tone per pixel; flush() auto-shades edges and composites with a dark contour. */
 export class Layer {
-  constructor(w = 72, h = 72) { this.w = w; this.h = h; this.m = new Array(w * h); this.t = new Int8Array(w * h); this.clear(); }
-  clear() { this.m.fill(null); this.t.fill(-1); this.x0 = this.w; this.x1 = 0; this.y0 = this.h; this.y1 = 0; }
+  constructor(w = 72, h = 72) { this.w = w; this.h = h; this.m = new Array(w * h); this.t = new Int8Array(w * h).fill(-1); this.m.fill(null); this.x0 = 0; this.x1 = w - 1; this.y0 = 0; this.y1 = h - 1; this.clear(); }
+  /** Wipes only what was painted. */
+  clear() { const { w, m, t } = this; for (let y = this.y0, a = this.x0, b = this.x1 + 1; y <= this.y1; y++) { m.fill(null, y * w + a, y * w + b); t.fill(-1, y * w + a, y * w + b); } this.x0 = this.w; this.x1 = 0; this.y0 = this.h; this.y1 = 0; }
   put(x, y, m, t = -1) { x = Math.round(x); y = Math.round(y); if (x < 1 || y < 1 || x >= this.w - 1 || y >= this.h - 1) return; const i = y * this.w + x; this.m[i] = m; this.t[i] = t; if (x < this.x0) this.x0 = x; if (x > this.x1) this.x1 = x; if (y < this.y0) this.y0 = y; if (y > this.y1) this.y1 = y; }
   has(x, y) { return this.m[(y | 0) * this.w + (x | 0)]; }
   row(x0, x1, y, m, t = -1) { for (let x = Math.round(x0); x <= Math.round(x1); x++) this.put(x, y, typeof m === 'function' ? m(x, y) : m, t); }

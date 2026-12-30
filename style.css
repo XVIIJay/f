@@ -162,3 +162,5 @@ button{transition:background .12s,border-color .12s,transform .08s}button:active
 .thm{display:inline-block;width:46px;height:5px;margin-left:7px;background:rgba(0,0,0,.5);vertical-align:middle}.thm s{display:block;height:100%;background:currentColor}.thm.cool s{background:#8af0b0}
 @media(max-width:760px){.artv canvas{width:120px;height:105px}.moms{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}}
 .p-arts .side .tabs button{width:auto;flex:1 1 44%;padding:6px 8px;margin:0;font-size:14px}.p-arts .side .sty{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch}.p-arts .side .sty small{font-size:12px;margin:0;float:none;text-align:left}.arts .card small,.roads .card small{display:block}
+
+.opt .hint{grid-column:1/-1;flex-basis:100%;opacity:.7;font-size:12px;line-height:1.3}

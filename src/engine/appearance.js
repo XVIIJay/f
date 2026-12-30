@@ -84,7 +84,7 @@ export const MARKSETS = [
 const N = a => a.length;
 /** [path, count, kind] – kind 'c' = colour index list. Drives UI, randomiser and validation at once. */
 export const FIELDS = {
-  h: [-2, 2], b: [-1, 2], face: N(FACES), eye: N(EYES), brow: N(BROWS), nose: N(NOSES), mouth: N(MOUTHS), expr: N(EXPRS), mark: N(MARKS), mark2: N(MARKS), bmark: N(BODYMARKS),
+  h: [-2, 3], b: [-2, 3], face: N(FACES), eye: N(EYES), brow: N(BROWS), nose: N(NOSES), mouth: N(MOUTHS), expr: N(EXPRS), mark: N(MARKS), mark2: N(MARKS), bmark: N(BODYMARKS),
   hd: N(HAIR_STYLE), hf: N(HAIR_FRONT), hb: N(HAIR_BACK), hs: N(HAIR_SIDE), hx: N(HAIR_EXTRA), hg: N(HAIR_GRAD), hv: [-2, 3],
   top: N(TOPS), jk: N(JACKETS), pt: N(PANTS), sh: N(SHOES), gl: N(GLOVES), bl: N(BELTS), hat: N(HATS), fw: N(FACEWEAR), nk: N(NECK), bk: N(BACK), er: N(EARS),
   form: N(FORMS), ch: N(CHEADS), ce: N(CEYES), hn: N(HORNS), cm: N(CMASKS), cmo: N(CMOUTHS), tl: N(TAILS), sp: N(SPIKES), pat: N(PATTERNS), limbs: [0, 2],

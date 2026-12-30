@@ -41,28 +41,31 @@ const NAT = [G.GRASS, G.FOREST, G.DRY, G.MOSS];
 const mul = (c, m) => pack(Math.min(255, (c & 255) * m) | 0, Math.min(255, (c >> 8 & 255) * m) | 0, Math.min(255, (c >> 16 & 255) * m) | 0);
 const mix = (a, b, t) => pack(((a & 255) * (1 - t) + (b & 255) * t) | 0, ((a >> 8 & 255) * (1 - t) + (b >> 8 & 255) * t) | 0, ((a >> 16 & 255) * (1 - t) + (b >> 16 & 255) * t) | 0);
 const FACE = { rock: ['#4a332a', '#6b4a38', '#855d45', '#9d7355', '#b98d6a'], plaster: ['#4c4038', '#a8987f', '#b9a98e', '#c9ba9f', '#dccfb6'], concrete: ['#2f3138', '#545863', '#626671', '#6f737e', '#858994'], brick: ['#3b2320', '#6d3c33', '#7f483c', '#925647', '#a86a58'], tile: ['#4a5560', '#93a4ad', '#a6b6be', '#b9c7cd', '#d5dfe3'], wood: ['#33201a', '#5c3a26', '#6d4730', '#7e543a', '#956748'], organic: ['#2c121d', '#4f1f2f', '#66293b', '#7d3749', '#a05566'], cave: ['#1e1c28', '#363447', '#454257', '#565268', '#737089'], shrine: ['#3a1816', '#7c2c22', '#98372a', '#b04634', '#cf6a50'] };
-/** Render one 256px chunk. */
-export function renderChunk(z, cx, cy) {
+/** Render one 256px chunk in one go. */
+export function renderChunk(z, cx, cy) { const J = paintChunk(z, cx, cy); for (;;) { const q = J.next(); if (q.done) return q.value; } }
+/** The same, a little at a time: every yield is a place to stop until the next frame. */
+export function* paintChunk(z, cx, cy) {
   textures(); const N = 256, out = new Uint32Array(N * N), W = z.w, ox = cx * N, oy = cy * N, grd = z.ground, blk = z.block;
   const gt = (tx, ty) => tx < 0 || ty < 0 || tx >= W || ty >= z.h ? 0 : grd[ty * W + tx], bt = (tx, ty) => tx < 0 || ty < 0 || tx >= W || ty >= z.h ? (z.indoor ? B.WALL : 0) : blk[ty * W + tx];
   const ty0 = new Uint8Array((N + 2) * (N + 2));
-  for (let y = -1; y <= N; y++) for (let x = -1; x <= N; x++) { const wx = ox + x, wy = oy + y; let g = gt(wx >> 4, wy >> 4); if (!z.indoor) { const j = ((wy & M) * S + (wx & M)), g2 = gt((wx + J[0][j]) >> 4, (wy + J[1][j]) >> 4); if (g2 !== g && !HARD.has(g2) && !HARD.has(g)) g = g2; else if (g2 !== g && (NAT.includes(g2) && (g === G.STONE || g === G.PLAZA || g === G.WALK)) && ((J[0][j] + 8) >> 2) === 0) g = g2; } ty0[(y + 1) * (N + 2) + x + 1] = g; }
+  for (let y = -1; y <= N; y++) { if ((y & 31) === 31) yield; for (let x = -1; x <= N; x++) { const wx = ox + x, wy = oy + y; let g = gt(wx >> 4, wy >> 4); if (!z.indoor) { const j = ((wy & M) * S + (wx & M)), g2 = gt((wx + J[0][j]) >> 4, (wy + J[1][j]) >> 4); if (g2 !== g && !HARD.has(g2) && !HARD.has(g)) g = g2; else if (g2 !== g && (NAT.includes(g2) && (g === G.STONE || g === G.PLAZA || g === G.WALK)) && ((J[0][j] + 8) >> 2) === 0) g = g2; } ty0[(y + 1) * (N + 2) + x + 1] = g; } }
   const bright = z.id === 'world' ? 34 : 0;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+  for (let y = 0; y < N; y++) { if ((y & 7) === 0) yield; for (let x = 0; x < N; x++) {
     const i = (y + 1) * (N + 2) + x + 1, g = ty0[i], wx = ox + x, wy = oy + y; let c = T[g][(wy & M) * S + (wx & M)];
     if (bright && (NAT.includes(g) || g === G.DIRT || g === G.ROCK)) { const n = noise(wx / 90, wy / 70, 77) * .65 + noise(wx / 24, wy / 20, 78) * .35, k = Math.round((n - .5) * 9) / 9; c = mul(c, 1 + k * .34); if (n < .34 && g !== G.DIRT) c = mix(c, 0xff2f4a5c, .22); }
     if (g !== G.WATER) { const u = ty0[i - N - 2], d = ty0[i + N + 2], l = ty0[i - 1], r = ty0[i + 1]; if (u === G.WATER && !HARD.has(g)) c = mul(c, .7); else if (NAT.includes(g) && (d !== g || r !== g || l !== g) && !NAT.includes(d !== g ? d : r !== g ? r : l)) c = mul(c, d !== g ? .6 : .74); else if ((g === G.WALK || g === G.PLAZA) && (d === G.ROAD || u === G.ROAD || l === G.ROAD || r === G.ROAD)) c = mul(c, d === G.ROAD ? .72 : 1.12); }
     else { let e = 9; for (let k = 1; k <= 8; k++) if (y - k >= -1 && ty0[i - k * (N + 2)] !== G.WATER) { e = k; break; } if (e <= 3) c = mix(c, 0xff5a3a22, .55); else if (e <= 5) c = mix(c, 0xfff6e2c4, .5); const sh = ty0[i + N + 2] !== G.WATER || ty0[i + 1] !== G.WATER || ty0[i - 1] !== G.WATER; if (sh) c = mix(c, 0xfffff0d8, .55); }
     out[y * N + x] = c;
-  }
+  } }
   const P = (x, y, c) => { if (x >= 0 && y >= 0 && x < N && y < N) out[y * N + x] = c; }, A = (x, y, c, t) => { if (x >= 0 && y >= 0 && x < N && y < N) out[y * N + x] = mix(out[y * N + x], c, t); };
   const t0x = (ox >> 4) - 2, t0y = (oy >> 4) - 3;
   for (let ty = t0y; ty < t0y + 21; ty++) for (let tx = t0x; tx < t0x + 20; tx++) { if (tx < 0 || ty < 0 || tx >= W || ty >= z.h) continue; const k = ty * W + tx, d = z.deco[k], px = tx * 16 - ox, py = ty * 16 - oy, h = hash2(tx, ty, 5); if (d) deco(d, px, py, h, P, A, grd[k]); }
   // sleepers and two steel rails down the middle of any track, and the raised yellow strip nobody should stand past
   for (let ty = t0y; ty < t0y + 21; ty++) for (let tx = t0x; tx < t0x + 20; tx++) { if (tx < 0 || ty < 0 || tx >= W || ty >= z.h) continue; const k = ty * W + tx, px = tx * 16 - ox, py = ty * 16 - oy, dot = (x, y, w, h, c) => { for (let j = Math.max(0, py + y); j < Math.min(N, py + y + h); j++) for (let i = Math.max(0, px + x); i < Math.min(N, px + x + w); i++) out[j * N + i] = c; }; if (z.deco[k] === DC.EDGE) { dot(0, 2, 16, 11, pack(232, 190, 60)); for (let j = 4; j < 12; j += 4) for (let i = 1; i < 16; i += 4) { dot(i, j, 2, 2, pack(250, 222, 120)); dot(i, j + 2, 2, 1, pack(176, 138, 40)); } continue; } if (grd[k] !== G.RAIL) continue; let u = 0, d = 0; while (gt(tx, ty - u - 1) === G.RAIL) u++; while (gt(tx, ty + d + 1) === G.RAIL) d++; const n = u + d + 1, r = u - ((n - 2) >> 1); if (r !== 0 && r !== 1) continue; for (const x of [1, 9]) { dot(x, r ? 0 : 2, 5, r ? 14 : 14, pack(74, 56, 44)); dot(x, r ? 0 : 2, 1, 14, pack(98, 76, 60)); } const y = r ? 8 : 5; dot(0, y, 16, 3, pack(70, 74, 84)); dot(0, y, 16, 1, pack(206, 212, 222)); }
+  yield;
   // rock faces & interior walls: a solid cell with open ground below shows its front
   const face = FACE[z.indoor ? z.wall : 'rock'] || FACE.concrete, fr = pal(face), solidT = z.indoor ? B.WALL : B.CLIFF, FH = z.indoor ? 32 : 30;
-  for (let ty = t0y; ty < t0y + 22; ty++) for (let tx = t0x; tx < t0x + 20; tx++) {
+  for (let ty = t0y; ty < t0y + 22; ty++) for (let tx = t0x; tx < t0x + 20; tx++) { if (tx === t0x) yield;
     if (bt(tx, ty) !== solidT) continue; const px = tx * 16 - ox, py = ty * 16 - oy, below = bt(tx, ty + 1) !== solidT, below2 = bt(tx, ty + 2) !== solidT, top = bt(tx, ty - 1) !== solidT, lf = bt(tx - 1, ty) !== solidT, rt = bt(tx + 1, ty) !== solidT;
     const base = below ? 16 : below2 ? 32 : 99; // px from cell top to the foot of the wall
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {

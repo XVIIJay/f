@@ -39,6 +39,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `arts.js` | Fighting styles as data: 28 styles, one row per move, the moments that choose between them (`SLOTS`), what a landed move does beyond damage, and mastery. Poses are in `client/poses.js` |
 | `ways.js` | Growth: daily and weekly lists, long roads, strangers' errands (`ASKS`), rest, party bonus and the experience rate |
 | `streets.js` | Road grids, signals as a pure function of the clock, stop signs, crossings, and walking by pavement (`walkTo`, `stroll`) |
+| `tidy.js` | Last pass over the map: street furniture off the carriageway and never drawn across it, parking bays, man-made things only near paths, buildings or camps |
 | `flair.js` | Hit counts, second wind, unleashing, poses, energy natures, entrances and last blows. `client/drama.js` draws the overlays |
 | `hurl.js` | Wound depth and bleeding, throwing weapons, blades left in people, walls and ground, and getting them back |
 | `traffic.js` | Cars: lanes and junctions, who is driving, taking a car from somebody (`JACK`), damage, lifting and throwing |
@@ -116,3 +117,9 @@ Quest steps are `goto`, `kill`, `boss`, `talk`, `find`, `survive`, `spar`, `coll
 - Interiors are enlarged by `GROW`; use `grow: 0` to keep the written size. `gen: 'mall'` builds shops around a hall.
 - Raise `world.v` whenever a map changes shape. Saved wreckage is dropped and characters are moved to the same spot, multiplied by `world.grew`.
 - `skyline.js` paints towers. They are large, so the view paints at most one new tower a frame.
+
+## Keeping it fast
+
+- **Simulation.** `Ents` (in `sim.js`) files every entity by square and refiles only what moved. Passers-by with nothing going on take the short turn in `passBy`; out of sight they take four steps at once. `wire(e)` works out what is sent about an entity once per tick, however many people are watching. `load` thins the crowd on a struggling machine.
+- **Drawing.** `View.ahead` paints ground in slices (`paintChunk` is a generator) and buildings one at a time before they come into view. `art.left` limits how much new character art one frame may draw; past it the last picture is held.
+- **Saving.** `Store.saveSoon` gathers and writes between ticks. `Store.save` is only for shutting down.

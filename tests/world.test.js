@@ -13,4 +13,4 @@ for (const P of packs) {
       const left = mine.filter(q => !c.done[q.id]); assert.deepEqual(left.map(q => q.id), [], path); } });
 }
 test('character creator exceeds 100,000 distinct silhouettes before any colour choice', () => assert.ok(countShapes() > 1e8));
-test('appearance input from clients is sanitised', () => { const a = sanitizeAppearance({ hf: 9999, skin: 'url(x)', horns: 1, hn: 4, eye: -3, h: 99 }, false); assert.equal(a.hf, FIELDS.hf - 1); assert.match(a.skin, /^#/); assert.equal(a.hn, 0); assert.equal(a.h, 2); for (let i = 0; i < 200; i++) assert.deepEqual(sanitizeAppearance(randomAppearance(i, i & 1), i & 1), randomAppearance(i, i & 1)); });
+test('appearance input from clients is sanitised', () => { const a = sanitizeAppearance({ hf: 9999, skin: 'url(x)', horns: 1, hn: 4, eye: -3, h: 99 }, false); assert.equal(a.hf, FIELDS.hf - 1); assert.match(a.skin, /^#/); assert.equal(a.hn, 0); assert.equal(a.h, FIELDS.h[1]); for (let i = 0; i < 200; i++) assert.deepEqual(sanitizeAppearance(randomAppearance(i, i & 1), i & 1), randomAppearance(i, i & 1)); });

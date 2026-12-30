@@ -1,6 +1,6 @@
 // Deterministic world builder. A content pack describes regions/landmarks/routes; this turns them into tiles.
 // Server and every client run it from the same pack + seed, so maps never travel over the wire.
-import { buildStreets } from './streets.js'; import { Rng, noise, rnd2, clamp, hashStr } from './util.js'; import { carsOf } from './trains.js';
+import { tidy } from './tidy.js'; import { buildStreets } from './streets.js'; import { Rng, noise, rnd2, clamp, hashStr } from './util.js'; import { carsOf } from './trains.js';
 export const TS = 16;
 export const G = { VOID: 0, GRASS: 1, FOREST: 2, DIRT: 3, ROAD: 4, WALK: 5, PLAZA: 6, SAND: 7, WATER: 8, WOOD: 9, TATAMI: 10, TILE: 11, CONC: 12, CURSED: 13, STONE: 14, GRAVEL: 15, BRIDGE: 16, RAIL: 17, FLESH: 18, DRY: 19, ROCK: 20, MOSS: 21 };
 export const B = { FREE: 0, SOLID: 1, WATER: 2, CLIFF: 3, LOW: 4, WALL: 5 };
@@ -153,9 +153,9 @@ function wild(z, R, r, o) {
 }
 /** What belongs on each kind of ground. The first of a set is its centrepiece, the rest gather round it. */
 const SPOTS = {
-  green: [['oak', 'bush', 'bush', 'log'], ['cherry', 'bench', 'bush'], ['rock', 'rock', 'bush', 'stump'], ['hay', 'cart', 'crate'], ['log', 'stump', 'stump'], ['maple', 'bush', 'rock'], ['lantern', 'statue', 'bush'], ['crate', 'barrel', 'cart'], ['gold', 'bush', 'bush']],
+  green: [['oak', 'bush', 'bush', 'log'], ['cherry', 'bush', 'bush'], ['rock', 'rock', 'bush', 'stump'], ['pine', 'rock', 'bush'], ['log', 'stump', 'stump'], ['maple', 'bush', 'rock'], ['oak', 'log', 'bush'], ['cherry', 'bush', 'rock'], ['gold', 'bush', 'bush']],
   paved: [['bench', 'planter', 'bin'], ['kiosk', 'bike', 'bike'], ['vend', 'vend', 'bin'], ['cherry', 'bench', 'planter'], ['stall', 'crate', 'signpost'], ['bike', 'bike', 'bike', 'signpost'], ['oak', 'bench', 'bench'], ['mail', 'vend', 'planter'], ['gold', 'planter', 'planter']],
-  yard: [['crate', 'crate', 'barrel'], ['cart', 'crate', 'bin'], ['barrel', 'barrel', 'pipe'], ['bin', 'bike', 'crate'], ['vend', 'crate', 'planter']], bare: [['rock', 'rock', 'stump'], ['stump', 'log', 'bush'], ['rock', 'pine', 'bush'], ['barrel', 'crate', 'log']], sand: [['palm', 'rock', 'crate'], ['crate', 'barrel', 'barrel'], ['rock', 'rock', 'log'], ['tent', 'fire', 'crate']], dark: [['curseTree', 'growth', 'rock'], ['bonepile', 'rock', 'growth'], ['grave', 'grave', 'lantern']],
+  yard: [['crate', 'crate', 'barrel'], ['cart', 'crate', 'bin'], ['barrel', 'barrel', 'pipe'], ['bin', 'bike', 'crate'], ['vend', 'crate', 'planter']], bare: [['rock', 'rock', 'stump'], ['stump', 'log', 'bush'], ['rock', 'pine', 'bush'], ['pine', 'log', 'rock']], sand: [['palm', 'rock', 'bush'], ['palm', 'palm', 'rock'], ['rock', 'rock', 'log'], ['tent', 'fire', 'crate']], dark: [['curseTree', 'growth', 'rock'], ['bonepile', 'rock', 'growth'], ['grave', 'grave', 'lantern']],
 };
 const SPOT = { [G.GRASS]: 'green', [G.FOREST]: 'green', [G.PLAZA]: 'paved', [G.STONE]: 'paved', [G.WALK]: 'paved', [G.CONC]: 'yard', [G.GRAVEL]: 'yard', [G.DIRT]: 'bare', [G.ROCK]: 'bare', [G.DRY]: 'bare', [G.SAND]: 'sand', [G.CURSED]: 'dark' };
 /** Last pass over the whole map: any stretch of open ground with nothing on it gets something to look at. */
@@ -213,7 +213,7 @@ export function buildOverworld(def) {
   // props: chests, altars, crafting etc. are entities; here only reserve free ground around marks
   for (const m in z.marks) { const q = z.marks[m], p = z.freeNear(q.x, q.y); q.px = p.x; q.py = p.y; }
   for (const p of z.portals) for (let j = 0; j < 2; j++) if (z.b(p.x, p.y + 1 + j) && z.b(p.x, p.y + 1 + j) !== B.WATER) z.set(p.x, p.y + 1 + j, null, 0);
-  delete z._route; delete z._keep; finish(z); return z;
+  tidy(z, z._route); delete z._route; delete z._keep; finish(z); return z;
 }
 function carve(z, pts, w, f, wob = 3) {
   for (let k = 0; k < pts.length - 1; k++) { const [x0, y0] = pts[k], [x1, y1] = pts[k + 1], n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.5), px = -(y1 - y0), py = x1 - x0, m = Math.hypot(px, py) || 1; for (let i = 0; i <= n; i++) { const t = i / n, s = Math.sin(t * Math.PI) * (noise(t * n / 26, k, 31) - .5) * wob * 5, cx = x0 + (x1 - x0) * t + px / m * s, cy = y0 + (y1 - y0) * t + py / m * s; for (let j = -w; j <= w; j++) for (let q = -w; q <= w; q++) if (q * q + j * j <= w * w / 4 + .6) { const x = Math.round(cx + q), y = Math.round(cy + j); if (z.in(x, y)) f(z.i(x, y), x, y); } } }
