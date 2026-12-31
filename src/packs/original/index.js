@@ -1,4 +1,4 @@
-import { addMax } from '../../engine/maxout.js';
+import { setLimbs } from '../../engine/limbs.js'; import { addMax } from '../../engine/maxout.js';
 // LANTERN TIDE – the original-content pack. Own setting, cast, powers and places; free to ship.
 // Premise: every sound that is cut short leaves an Echo. Lamplighters finish them. Not everyone wants them finished.
 import * as C from '../common.js';
@@ -16,6 +16,7 @@ const techniques = {
   stillness: { counter: ['ct_still', 'Between', 'You step into the gap and take your time.'], name: 'The Held Breath', paths: A3, rar: 3, c: '#f0e8c8', c2: '#c8a84a', desc: 'Between one moment and the next there is a gap. Your family has always known how to stand in it.', skills: [S('gap', 'Stand in the Gap', 1, 6, 2, 4, 'sign', 'Toggle. What would hit you arrives a moment too late, at a steep price.', { k: 'toggle', st: 'untouch' }), S('skip', 'Skipped Beat', 1, 12, 5, 2, 'dodge', 'Be elsewhere, already finished.', { k: 'blink', rng: 220, behind: 1 }, { k: 'burst', d: 2, r: 38, dmg: 1.8, knock: 90, c: '#f0e8c8' }), S('pause', 'Fermata', 12, 26, 14, 8, 'raise', 'Hold everyone exactly where they are.', { k: 'burst', r: 110, dmg: .6, st: [['frozen', 1.6]], c: '#f0e8c8' }), S('after', 'Afterwards', 24, 34, 15, 8, 'slash2', 'The wounds appear once time notices.', { k: 'plan', n: 5, dist: 120, dmg: 1.7 }), S('end', 'The Last Second', 38, 84, 48, 32, 'cast2', 'There is only one, and you are taking it.', { k: 'proj', spd: 420, r: 32, rng: 560, dmg: 12, pierce: 99, bypass: 1, c: '#e8c86a', shape: 'void' })], domain: { name: 'Noon, Forever', theme: 'film', r: 170, dur: 10, cost: 110, cast: 40, every: 30, desc: 'The clock over the station stopped, and so did everyone under it.', do: [{ k: 'burst', r: 170, dmg: .5, st: [['frozen', 1]], quiet: 1, c: '#f0e8c8' }] } },
 };
 for (const id in techniques) { const t = techniques[id]; t.id = id; t.skills.forEach(s => { s.tech = id; s.c ||= t.c; }); addMax(t); }
+setLimbs(techniques, { ferryman: { cross: 'hh' }, loomhand: { cinch: 'hh', tangle: 'hh' }, inkbound: { colophon: 'hh' }, murmuration: { turn: 'f' } });
 const N = (id, name, title, faction, tier, lvl, app, o = {}) => ({ id, name, title, faction, tier, lvl, app: mk(app), sched: [[0, o.at || 'academy:yard', 'idle']], ...o });
 const COAT = '#2a4a4a', BR = '#d8a84a';
 const npcs = [

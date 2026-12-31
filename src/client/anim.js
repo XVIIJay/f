@@ -76,6 +76,11 @@ const REC = { test: n => /^(p\d|slash\d|thrust|heavy|axe|sweep|cast2?|slam|clap)
 for (const name in ANIMS) { const a = ANIMS[name], n = a.f.length; a.n = n; a.keys = a.f; if (a.fps) { const m = n < 2 || a.fps > 14 ? 1 : a.fps > 6 ? 2 : 4; if (m < 2) continue; const out = []; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const u = j / m; out.push(lerpPose(a.f[i], a.f[(i + 1) % n], u * u * (3 - 2 * u))); } a.f = out; a.fps *= m; a.m = m; } else { const out = [], rec = REC.test(name.split(':').pop()); for (let i = 0; i < n; i++) { const q = a.f[i + 1] || (rec ? home : a.f[i]); for (const u of i === n - 1 && rec ? [0, .12, .4, .72] : i === n - 1 ? [0] : [0, .1, .34, .68]) { out.push(lerpPose(a.f[i], q, u)); (a.at ||= []).push((i + (u ? [.1, .34, .68, .12, .4, .72].indexOf(u) % 3 * .22 + .34 : 0)) / n); } } a.f = out; } }
 /** The pose a frame number stands for, and one halfway between two of them. */
 export const poseOf = (name, frame) => { const a = ANIMS[name] || ANIMS.idle; return a.f[Math.min(frame, a.f.length - 1)]; };
+/** The same thing done with the other side of the body. */
+const over = v => [v[0], -v[1], v[2]];
+export const flipPose = p => ({ ...p, R: over(p.L), L: over(p.R), rf: over(p.lf), lf: over(p.rf), w: over(p.w), hd: over(p.hd), ls: -(p.ls || 0), tw: -(p.tw || 0) });
+/** Which arm does the work in this animation: 1 the right, -1 the left, 0 both alike. Read off the poses, so new ones need nothing extra. */
+const lead = new Map(); export function leads(name) { let v = lead.get(name); if (v === undefined) { const a = ANIMS[name] || ANIMS.idle, r = s => Math.max(...(a.keys || a.f).map(p => p[s][0] + Math.max(0, p[s][2]))), d = a.lie ? 0 : r('R') - r('L'); lead.set(name, v = d > 1.2 ? 1 : d < -1.2 ? -1 : 0); } return v; }
 export const between = (n0, f0, n1, f1, k) => lerpPose(poseOf(n0, f0), poseOf(n1, f1), k);
 /** First frame of a key pose, for portraits and previews. */
 export const keyFrame = (name, i) => { const a = ANIMS[name] || ANIMS.idle; return a.at ? a.at.findIndex(v => v >= i / a.n - 1e-6) : i * (a.m || 1); };

@@ -1,6 +1,10 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.27.0', name: 'Make Do', date: '31 December 2026', lead: 'Losing an arm used to be a number. Now it changes how you fight.',
+    New: ['Every move and technique knows what it takes from your body: both hands, one hand, both legs, or nothing but will. If you have not got it, it does not happen, and it costs you nothing to find out.', 'What you cannot do right now goes dark in your skill bar, with a crossed-out hand or leg on it. The Skills page says what each technique takes, and your Character page lists everything out of reach.', 'The arm you have left does the work. Punches, casts and grabs change sides, and a sword, knife or pistol moves to the other hand. It is a clumsier hand, so expect to hit a little softer.', 'No arms? You kick. No legs to kick with either? You still have a forehead.'],
+    Changed: ['Claps, shadow signs, hammer and nail, big weapons and most domains need two working hands. Words, reinforcement and healing need none.', 'One bad arm no longer takes your whole fighting style away, only the moves that needed it.', 'Opponents live by the same rules. Take their arm and watch what stops.', 'Prosthetics count as the real thing.'],
+    Fixed: ['Nobody swings, blocks or claps with an arm that is not there.', 'Two prosthetic arms can guard.', 'Weapons too big for one arm are put away, and stop adding to your punches.'] },
   { v: '0.26.1', name: 'Clear Road', date: '31 December 2026', lead: 'Smoother streets, less nagging, and one delivery that finally has an address.',
     New: ['People, buildings and street furniture are drawn on a separate processor core, before they come into view. Crowded streets run faster, and slower devices gain the most.'],
     Changed: ['Other people move at an even pace online, even when the server or your connection stumbles for a moment.', 'Your backup key has a button of its own in System and stays put until you press it.'],

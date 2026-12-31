@@ -131,3 +131,9 @@ Quest steps are `goto`, `kill`, `boss`, `talk`, `find`, `survive`, `spar`, `coll
 `shelf.n` in `client/props.js` goes up when pictures are dropped to save memory, so what was prepared once is prepared again.
 
 Movement of others is timed by the sender's tick (`App.heard`), not by when a message arrives, with a margin that follows the latest arrivals of the last few seconds. A server that has fallen behind plays the missed ticks first and sends one update (`sim.behind`).
+
+## What a body can still do
+
+`engine/limbs.js` is the one table for it, shared by the rules, the sprites and the skill bar. `USE` lists what each pose takes, `limbsOf(skill)` what a technique takes, `artNeed` what a fighting move takes. `can(body, lost, need)` answers for a body: broken and missing limbs are out, prosthetics count, a technique can still be shaped through a broken arm if it needs only one, and spirits with spare arms never run out.
+
+`sim.able` gates every action before it costs anything; `attack` falls back from the wanted blow to a plain one, to a kick, to the head. `animOf` passes every pose through `fitPose` last, so a scripted string can never move a limb that is gone. In the drawing, `leads(anim)` reads off the poses which arm does the work, and `drawCharacter` turns the pose over (`flipPose`) when that arm is out; `grip` says which hand holds the weapon.

@@ -2,7 +2,7 @@
 // weapon, injury and body type therefore works in every animation automatically.
 import { tailor, press, cut, tone } from './detail.js'; import { drawFauna } from './fauna.js'; import { Layer } from './layer.js';
 import { Buf, ramp, col, toneOf } from './pixel.js';
-import { ANIMS, animFrame, between } from './anim.js';
+import { ANIMS, animFrame, between, flipPose, leads } from './anim.js';
 import { hairOf, paintHair, flowing, overNape } from './hair.js';
 import { MARKSETS, TOPS, JACKETS, PANTS, SHOES, GLOVES, BELTS, FORMS, EYES } from '../engine/appearance.js';
 import { rnd2 } from '../engine/util.js'; import { headSpec, paintHead } from './heads.js'; import { studio } from './studio.js';
@@ -15,6 +15,8 @@ const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export function drawCharacter(a, animName, frame, dir, opt = {}) {
   if (a.fauna) return drawFauna(a, animName, frame, (ANIMS[animName] || ANIMS.idle).f.length, dir);
   const buf = new Buf(FW, FH), an = ANIMS[animName] || ANIMS.idle; let p = opt.from ? between(opt.from[0], opt.from[1], animName, frame, opt.from[2] ?? .5) : an.f[Math.min(frame, an.f.length - 1)]; const sway = opt.sway || 0, ph = frame / (an.m || 1);
+  /* the arm that would have done it is no use: the other one does it instead, with everything the other way round. A weapon goes with it */
+  const noR = opt.lost?.armR === 1 || !!opt.limp?.includes('armR'), noL = opt.lost?.armL === 1 || !!opt.limp?.includes('armL'), lefty = noR && !noL, armed = opt.weapon && opt.weapon.cat !== 'fist'; if (noR !== noL && !FORMS[a.form | 0]?.beast && !an.lie && (armed ? noR : leads(animName) === (noR ? 1 : -1))) p = flipPose(p);
   const F = a.curse ? FORMS[a.form] : FORMS[0], side = dir === 2, up = dir === 1, lost = opt.lost || {};
   { /* a broken leg is felt with every step: down on the bad side, a hitch, and the good leg hurrying to catch up */
     const B = (opt.limp || []).filter(k => /leg/.test(k)); if (B.length && !an.lie) { const s = B.length > 1 ? 0 : B[0] === 'legL' ? 1 : -1, go = /^(walk|run|patrol)$/.test(animName), u = frame / an.f.length * 6.283, dip = go ? Math.max(0, Math.sin(u)) * 2.6 + (B.length > 1 ? 1.4 : .5) : B.length > 1 ? 2.2 : .8; p = { ...p, z: p.z - dip, ls: (p.ls || 0) + (go ? s * Math.max(0, Math.sin(u)) * 2.4 - s * .6 : -s * 1.5), lean: p.lean + (go ? 1.1 + Math.max(0, Math.sin(u)) * 1.2 : .5), hd: add(p.hd, [go ? .3 : 0, go ? -s * Math.max(0, Math.sin(u)) * .8 : s * .5, 0]) }; } }
@@ -71,7 +73,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   if (a.curse) for (let i = 0; i < a.limbs; i++) { arm(add(shR, [-.8, .4, -2.5 - i * 2]), [p.R[0] * .7 + 1.5 + i, p.R[1] - 3 - i, p.R[2] * .6 + 2 - i * 2], false, 'x', 1); arm(add(shL, [-.8, -.4, -2.5 - i * 2]), [p.L[0] * .7 + 1.5 + i, p.L[1] + 3 + i, p.L[2] * .6 + 2 - i * 2], true, 'x', 1); }
 
   // --- weapon
-  if (opt.weapon && hR && !lost.armR) { const w = p.w; part((up && w[0] > .3 ? -6 : w[2] < -.5 && !side && opt.weapon.shape !== 'fist' ? -4.5 : 6.5), () => { LY.ease = 0; drawWeapon(opt.weapon, pr(hR), pr(add(hR, w)), hL && pr(hL), buf); LY.ease = 1; }); }
+  const hW = lefty ? hL : hR, hO = lefty ? hR : hL; if (opt.weapon && hW && !(noR && noL)) { const w = p.w; part((up && w[0] > .3 ? -6 : w[2] < -.5 && !side && opt.weapon.shape !== 'fist' ? -4.5 : 6.5), () => { LY.ease = 0; drawWeapon(opt.weapon, pr(hW), pr(add(hW, w)), hO && pr(hO), buf); LY.ease = 1; }); }
 
   // --- legs
   const legW = bulk < -1 ? 2 : bulk < 2 ? 3 : bulk < 4 ? 4 : 5, pw = legW + (pt.wide ? 1 : 0);
@@ -180,7 +182,7 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
     else if (a.nk === 6) { LY.row(x - w + 1, x + w - 1, y + 1, shadeName(c)); if (!up) for (let i = 0; i < 8; i++) { const X = x + (side ? 2.4 : .3 + Math.sin(ph + i * .5) * .3 + sway * i * .08); LY.put(X, y + 2 + i, c); if (i > 1 && i < 7 && !side) LY.put(X + 1, y + 2 + i, c); } }
     else { LY.row(x - w + 1, x + w - 1, y, '#f1f1ee'); LY.row(x - w + .6, x + w - .6, y + 1, '#d8cbb0'); LY.row(x - w + 1.4, x + w - 1.4, y + 2, '#f1f1ee'); } LY.flush(buf); });
 
-  { const n = pr(add(ch, [side ? -2 : 0, 0, 0])), hd = pr(headC); buf.j = [n[0], n[1], hd[0], hd[1] - 1.5]; const q = hR && pr(hR), l = hL && pr(hL), reachR = q ? hR[0] + Math.max(0, hR[2] - ch[2]) * .8 : 0, reachL = l ? hL[0] + Math.max(0, hL[2] - ch[2]) * .8 : 0, far = q && l ? Math.abs(reachR - reachL) < 2.5 ? [(q[0] + l[0]) / 2, (q[1] + l[1]) / 2] : reachR > reachL ? q : l : q || l || pr(ch), wd = opt.weapon && q && !lost.armR ? pr(add(hR, p.w)) : null, wl = wd ? Math.hypot(wd[0] - q[0], wd[1] - q[1]) || 1 : 1, gl_ = opt.weapon ? Math.max(.35, Math.min(1, wl)) * (/smg/.test(opt.weapon.shape) ? 9 : /shotgun|rifle/.test(opt.weapon.shape) ? 13 : 8) : 0; buf.at = { mouth: [Math.round(hd[0]) + (side ? 4 : 0), Math.round(hd[1]) + (up ? 1 : 4)], eye: [Math.round(hd[0]) + (side ? 3 : 3), Math.round(hd[1]) + 1], crown: [hd[0], hd[1] - 10], hands: far, muzzle: wd ? [q[0] + (wd[0] - q[0]) / wl * gl_, q[1] + (wd[1] - q[1]) / wl * gl_] : far }; }
+  { const n = pr(add(ch, [side ? -2 : 0, 0, 0])), hd = pr(headC); buf.j = [n[0], n[1], hd[0], hd[1] - 1.5]; const q = hR && pr(hR), l = hL && pr(hL), reachR = q ? hR[0] + Math.max(0, hR[2] - ch[2]) * .8 : 0, reachL = l ? hL[0] + Math.max(0, hL[2] - ch[2]) * .8 : 0, far = q && l ? Math.abs(reachR - reachL) < 2.5 ? [(q[0] + l[0]) / 2, (q[1] + l[1]) / 2] : reachR > reachL ? q : l : q || l || pr(ch), wq = lefty ? l : q, wd = opt.weapon && wq && !(noR && noL) ? pr(add(hW, p.w)) : null, wl = wd ? Math.hypot(wd[0] - wq[0], wd[1] - wq[1]) || 1 : 1, gl_ = opt.weapon ? Math.max(.35, Math.min(1, wl)) * (/smg/.test(opt.weapon.shape) ? 9 : /shotgun|rifle/.test(opt.weapon.shape) ? 13 : 8) : 0; buf.at = { mouth: [Math.round(hd[0]) + (side ? 4 : 0), Math.round(hd[1]) + (up ? 1 : 4)], eye: [Math.round(hd[0]) + (side ? 3 : 3), Math.round(hd[1]) + 1], crown: [hd[0], hd[1] - 10], hands: far, muzzle: wd ? [wq[0] + (wd[0] - wq[0]) / wl * gl_, wq[1] + (wd[1] - wq[1]) / wl * gl_] : far }; }
   parts.sort((x, y) => x[0] - y[0] || x[2] - y[2]); for (const q of parts) q[1]();
   if (a.hole && !F.blob && !F.beast) { // straight through: daylight in the middle, wet all round it, and a long run down the front
     const q = pr([(ch[0] + pel[0]) / 2, side ? 0 : -.4, pel[2] + (ch[2] - pel[2]) * .58]), hx = Math.round(q[0]), hy = Math.round(q[1]), rd = (a.curse ? ['#1c0830', '#50208a', '#8a3ecc', '#c49af4'] : ['#2a0408', '#7a0e1e', '#c81c32', '#ff6a78']).map(col), W = side ? 2.2 : 3.1;
@@ -404,7 +406,7 @@ export function appKey(a) { let k = keyOf.get(a); if (!k) { k = JSON.stringify(a
 const loose = new Map(); export function weaponSprite(w, a, cut = 0) { const q = ((Math.round(a / 6.28319 * 24) % 24) + 24) % 24, k = w.id + (w.len | 0) + '|' + q + '|' + cut; let c = loose.get(k); if (c) return c; if (loose.size > 300) loose.clear(); const b = new Buf(FW, FH), t = q / 24 * 6.28319, u = Math.cos(t), v = Math.sin(t), n = w.len || 14, m = /^(spear|staff|axe|glaive)$/.test(w.shape) ? n * .3 : n * .5; const h = [36 - u * m, 36 - v * m]; drawWeapon(w, h, [h[0] + u * 2, h[1] + v * 2], null, b); if (cut) for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) if ((x - h[0]) * u + (y - h[1]) * v > n - cut) b.d[y * FW + x] = 0; b.outline(0xff1e141a); c = b.canvas(); c.tip = [36 + u * (n - m - cut), 36 + v * (n - m - cut)]; loose.set(k, c); return c; }
 /** Facing left is the right-facing drawing turned over, so whatever sits on one side only has to be told which side we are looking at. */
 const other = k => k.replace(/([LR])$/, m => m === 'L' ? 'R' : 'L'), swapLR = q => Array.isArray(q) ? q.map(other) : Object.fromEntries(Object.entries(q).map(([k, v]) => [other(k), v]));
-export function mirrored(opt) { const o = { ...opt, near: 'L' }; if (!opt.weapon) { if (opt.lost) o.lost = swapLR(opt.lost); if (opt.limp) o.limp = swapLR(opt.limp); } else if (opt.limp) o.limp = opt.limp.map(k => /leg/.test(k) ? other(k) : k); return o; }
+export function mirrored(opt) { const o = { ...opt, near: 'L' }; /* a whole body shows its weapon hand to whoever is looking; one with an arm out of use has to be shown as it is */ if (!opt.weapon || opt.lost?.armL || opt.lost?.armR || opt.limp?.some(k => k[0] === 'a')) { if (opt.lost) o.lost = swapLR(opt.lost); if (opt.limp) o.limp = swapLR(opt.limp); } else if (opt.limp) o.limp = opt.limp.map(k => /leg/.test(k) ? other(k) : k); return o; }
 /** Cached canvas for a frame. dir: 0 down 1 up 2 left 3 right. */
 /** Does anything on this outfit move with the air? Decides whether wind needs its own frames. */
 const swy = new WeakMap(); function swayable(a) { let v = swy.get(a); if (v === undefined) swy.set(a, v = (JACKETS[a.jk]?.len || 0) > 3 || !!PANTS[a.pt]?.skirt || a.nk === 6 || !a.fauna && !headSpec(a)?.whole && flowing(hairOf(a, headSpec(a)?.hair || headSpec(a)?.base || a.hd))); return v; }

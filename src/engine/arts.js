@@ -1,7 +1,7 @@
 // Fighting styles. Each one answers the same questions differently: what do you do with a quick blow, a heavy one, running, out of
 // a dodge, from behind a guard, right after reading an attack, against a wall, to somebody on the floor, or surrounded?
 // A row is: level, moment, name | pose, wind-up, active, recovery, damage, reach, arc | what else it does.
-import { MOVES, TICK } from './rules.js'; import { TS } from './world.js'; import { clamp, dist, angDiff } from './util.js'; import { hurtMods } from './body.js';
+import { MOVES, TICK } from './rules.js'; import { TS } from './world.js'; import { clamp, dist, angDiff } from './util.js'; import { needOf } from './limbs.js';
 const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 /** The moments, what each is called, and how to get there. */
 export const SLOTS = {
@@ -550,6 +550,8 @@ const SRC = [
 const parse = s => { const o = {}; for (const t of (s || '').trim().split(/\s+/)) { if (!t) continue; const [k, v] = t.split(':'); if (k === 'st') { const [a, b] = v.split('/'); (o.st ||= []).push([a, +b]); } else if (k === 'wave') { const [n, d] = v.split('/'); o.wave = [+n, +d]; } else if (k === 'air') { const [r, d, sh] = v.split('/'); o.air = [+r, +d, sh]; } else o[k] = v === undefined ? 1 : isNaN(+v) ? v : +v; } if (o.sev) { o.sever = o.sev; delete o.sev; } return o; };
 const LEG = /^(knee|fknee|teep|sidek|round|lowk|hookk|spink|axek|cresc|heeld|cart|handk|dropk|sciss|slidek|trip|dstomp|stomp|sweep|p3)$/;
 export const STYLES = {}, ARTS = {};
+/** What a move takes from a body: kicks need legs, grips and throws need a hand on top of whatever the pose says. */
+export const artNeed = a => { const n = a.m.leg && !needOf(a.m.anim).includes('f') ? needOf(a.m.anim) + 'f' : needOf(a.m.anim); return (a.m.toss || a.m.hold) && !n.includes('h') ? 'h' + n : n; };
 for (const s of SRC) { const L = []; for (const line of s.rows.trim().split('\n')) { const [head, move, extra] = line.split('|'), [, lv, slot, name] = head.match(/^(\d+) (\w+) (.+)$/), [anim, w, a, r, dmg, range, arc] = move.trim().split(' '), x = parse(extra), long = x.reps ? (x.reps - 1) * x.every + 1 : 0, id = s.id + '.' + slot; const A = { id, style: s.id, slot, name: name.trim(), lv: +lv, m: { anim, w: +w, a: Math.max(+a, long), r: +r, dmg: +dmg, range: +range, arc: +arc, ...x, art: id, ...(s.cat !== 'fist' && x.noedge ? { type: 'blunt' } : {}), ...(x.claw ? { type: 'slash' } : {}), ...(LEG.test(anim) ? { leg: 1 } : {}) } }; ARTS[id] = A; L.push(A); } STYLES[s.id] = { id: s.id, name: s.name, cat: s.cat, desc: s.desc, only: s.only, arts: L }; }
 export const STYLE_CAP = 10, ART_COUNT = Object.keys(ARTS).length;
 /** Landed blows needed to go from this level to the next. */
@@ -581,8 +583,8 @@ export const arts = {
   },
   walled(e, t) { const a = AIM(e, t), z = this.zones[t.zone]; for (const d of [16, 28]) { const b = z.b(Math.floor((t.x + Math.cos(a) * d) / TS), Math.floor((t.y + Math.sin(a) * d) / TS)); if (b === 1 || b === 2) return true; } return false; },
   /** Pick a move, or null to swing the plain way. */
-  artFor(e, kind, dir, n, cat, HM) {
-    const legs = HM && (HM.s.legL % 4 >= 2 || HM.s.legR % 4 >= 2), arms = HM && (HM.noL || HM.noR), fits = a => a && !((e.artCd?.[a.id] || 0) > this.tick) && !(a.m.leg && legs) && !(!a.m.leg && arms) && !(a.m.shot && e.weapon?.gun);
+  artFor(e, kind, dir, n, cat) {
+    const fits = a => a && !((e.artCd?.[a.id] || 0) > this.tick) && this.able(e, artNeed(a)) && !(a.m.shot && e.weapon?.gun);
     if (e.kind === 'p') { const c = e.ch; if (!c.load || e.hostCh) return null; for (const s of this.moments(e, kind, dir, n)) { const a = this.artIn(c, cat, s); if (fits(a)) return a; if (/^(l\d|h[nfb]|c\d)$/.test(s)) return null; } return null; }
     if (e.lvl < 5 || Math.random() > (e.boss || e.def ? .72 : .5)) return null; const id = this.styleOf(e); if (!id || STYLES[id].cat !== cat) return null; const top = clamp(Math.round(e.lvl / 5), 1, 10), H = kind === 'H', T = this.moments(e, kind, dir, n), pool = STYLES[id].arts.filter(a => a.lv <= top && fits(a) && (H ? /^(h|c|r?h|dh|gh|pr|pd|wl|dn|sr)/.test(a.slot) && a.slot !== 'hb' || T.includes(a.slot) : /^(l|fl|dl|gl)/.test(a.slot)) && (!/^(wl|dn|sr|pr|pd)$/.test(a.slot) || T.includes(a.slot))); return pool[Math.random() * pool.length | 0] || null;
   },
@@ -639,4 +641,4 @@ export const arts = {
     this.sheetDirty(p);
   },
 };
-const WCAT = k => MOVES[k] ? k : 'fist'; void angDiff; void hurtMods;
+const WCAT = k => MOVES[k] ? k : 'fist'; void angDiff;

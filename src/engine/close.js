@@ -1,7 +1,7 @@
 // Up close, techniques become something else. Each skill may name a close form: a short choreographed string that uses
 // the same energy. How high, how far and how fast it goes depends on the two people involved. Also: cuts that stay cut.
 import { HOLDS } from './beasts.js'; import { roomy } from './util.js'; import { MOUNTS } from './throat.js'; import { ROUTES } from './routes.js';
-import { clamp, dist, angDiff } from './util.js';
+import { clamp, dist, angDiff } from './util.js'; import { fitPose } from './limbs.js';
 import { TICK } from './rules.js'; import { BRUTAL } from './brutal.js';
 import { has } from './combat.js';
 const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -70,7 +70,9 @@ export const close = {
   tickForm(t) { const e = this.ents.get(t.cmbBy); if (!e || e.dead || e.act?.close !== t.cmbId) this.endForm(e || {}, t, t.cmbId); },
   tickHeight(e) { const to = e.zTo || 0; if (!e.z && !to) return; if (to > (e.z || 0)) e.z = Math.min(to, (e.z || 0) + Math.max(3, (to - (e.z || 0)) * .34)); else { e.vz = (e.vz || 0) + 1.5; e.z = Math.max(to, (e.z || 0) - e.vz); if (e.z <= to) e.vz = 0; } if (!e.cmbBy && e.zTo && !e.act?.close) e.zTo = 0; },
   // ---- the verbs used above
-  pose(e, anim) { if (e.act) { e.act.anim = anim; e.act.p = 0; } },
+  pose(e, anim) { if (e.act) { e.act.anim = this.fitted(e, anim); e.act.p = 0; } },
+  /** The pose they asked for, or the nearest one this body can still do. */
+  fitted(e, anim) { return e.app?.fauna || !e.body && !e.lost ? anim : fitPose(anim, e.body, e.lost, { app: e.app, tech: e.act?.kind === 'S', armed: e.wcat && e.wcat !== 'fist' }); },
   strike(e, t, dmg, o = {}) { if (o.lift) t.zTo = o.lift * (t.boss ? .4 : 1); const st = t.stagger; this.hit(e, t, { dmg, phys: o.tech ? 0 : 1, melee: 1, type: o.type || 'blunt', heavy: o.heavy, unseen: 1, sever: o.sever, scar: o.scar, face: o.face, region: o.region, down: o.down, c: e.techDef?.c2 || e.techDef?.c, tech: o.tech ? e.techDef?.id || 'x' : undefined }); if (t.cmbBy) t.stagger = Math.max(t.stagger || 0, st || 0); },
   around(e, t, a, r) { const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r * .8; if (this.zones[e.zone].solid(x, y)) return; this.fx(e, { e: 'step', x: e.x, y: e.y, tx: x, ty: y, id: e.id }); e.x = x; e.y = y; e.warp = (e.warp || 0) + 1; e.face = AIM(e, t); this.setDir(e, e.face); },
   above(e, t, h) { this.fx(e, { e: 'blink', x: e.x, y: e.y - 18, c: '#ffffff' }); e.x = t.x - Math.cos(e.face) * 9; e.y = t.y - 1; e.z = e.zTo = h * (t.boss ? .5 : 1); e.warp = (e.warp || 0) + 1; this.fx(e, { e: 'blink', x: e.x, y: e.y - 18 - e.z, c: '#ffffff' }); },

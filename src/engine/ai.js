@@ -1,5 +1,5 @@
 // Behaviour for curses, humans, summons, canon NPCs and civilians.
-import { clamp, dist, angDiff, TAU } from './util.js';
+import { limbsOf } from './limbs.js'; import { clamp, dist, angDiff, TAU } from './util.js';
 import { TICK, MOVES } from './rules.js';
 import { TS } from './world.js';
 import { has } from './combat.js';
@@ -41,7 +41,7 @@ export const ai = {
     if (e.mob?.kit) { if (this.kitMove(e, t, d, a)) return; return this.steer(e, t.x, t.y, 1); }
     if (this.tryMove(e, t, d, a)) return;
     // technique use
-    if (e.skills?.length && !has(e, 'silence') && !has(e, 'burnout')) { const R = e.skills.filter(s => (e.cds[s.id] || 0) <= T && s.lv <= e.lvl + 4 && (!s.max || e.boss && e.lvl >= 40 && e.hp < e.maxHp * .35)); if (R.length && Math.random() < (M === 'caster' ? .16 : e.boss ? .1 : .045)) { const s = this.chooseSkill(e, R, d); if (s) { this.cast(e, s, a, t.x, t.y); e.cool = T + (e.boss ? 16 : 30) + Math.random() * 20; return; } } }
+    if (e.skills?.length && !has(e, 'silence') && !has(e, 'burnout')) { const R = e.skills.filter(s => (e.cds[s.id] || 0) <= T && (!e.lost || this.able(e, limbsOf(s), 1)) && s.lv <= e.lvl + 4 && (!s.max || e.boss && e.lvl >= 40 && e.hp < e.maxHp * .35)); if (R.length && Math.random() < (M === 'caster' ? .16 : e.boss ? .1 : .045)) { const s = this.chooseSkill(e, R, d); if (s) { this.cast(e, s, a, t.x, t.y); e.cool = T + (e.boss ? 16 : 30) + Math.random() * 20; return; } } }
     const reach = (MOVES[e.wcat || 'fist'].light[0].range * (e.weapon?.cat === e.wcat && e.weapon?.reach || 1) + (e.r || 7)) * .92; if (M === 'caster' && d < 110) { this.go(e, a + Math.PI, .8); this.setDir(e, a); return; } if (M === 'caster' && d < 190) { e.mx = e.my = 0; this.setDir(e, a); return; }
     if (d < reach || MOVES[e.wcat || 'fist'].light[0].shot && d < 180) { const tired = e.hits3 = (e.hits3 || 0) + 1; if (M === 'brute' ? Math.random() < .7 : tired % 4 === 0) { this.attack(e, 'H', a, Math.random() < .25 ? 'b' : ''); if (e.act?.kind === 'H' && (e.tier || 1) > 2.6 && M !== 'swarm' && Math.random() < .3 * this.menace(e, t)) e.act.wind = 14 + (Math.random() * 16 | 0); e.cool = T + 34 + Math.random() * 30; } else { this.attack(e, 'L', a); if (Math.random() < (e.boss ? .25 : .5)) e.cool = T + (M === 'swarm' ? 30 : 18) + Math.random() * 26 / (1 + smart); } return; }
     if ((e.boss || M === 'duelist') && d > 90 && d < 200 && Math.random() < .02) { this.dodge(e, a); return; } this.steer(e, t.x, t.y, 1);
