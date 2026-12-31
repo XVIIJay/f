@@ -19,6 +19,7 @@
 - **No energy means none.** A character whose trait has `noCe` never gains a technique, energy or anything from the `SEALED` branches, by any route; `hollow` enforces it on every refresh, and every new way to gain power has to respect it.
 - **Trees fit the body.** Skills, vows and lists are read through `branchOf`, `nodeAs`, `vowsFor` and `milesFor`, never straight from the tables. Anything new that runs on energy outside the `SEALED` branches goes into `PLAIN` in `rules.js`, with a bodily version or none. `tests/grapple.test.js` holds this.
 - **Full hands do nothing else.** Whoever holds, carries or is held does not guard. A new thing done to somebody in a hold has a pose for each of the two (`holds.js`).
+- **Whereabouts are for the party.** Where a player is goes to their own party (`pv` messages from `party.js`) and to nobody else. `tests/fate.test.js` and `tests/party.test.js` hold this.
 - **Every injury is listed.** Anything new that can be wrong with somebody gets a line in `wounds.js`: what it does, what helps, and no countdown. If the line says a doctor helps, the doctor really does. `tests/state.test.js` holds this.
 - **Lying down is drawn flat.** Poses with `crawl` go through `flat` in `character.js`: the body laid out for that direction, the head upright on top.
 - **No canvas per picture.** Anything drawn once and shown many times goes through `picture()` in `pixel.js`. To check a change that draws a lot, look at the browser's garbage collection pauses during a long fight, not only the frame rate.
