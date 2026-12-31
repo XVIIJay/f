@@ -60,6 +60,10 @@ Everything lives in `DATA_DIR`: one file per content pack, `backups/` with the l
 
 `/status` reports `"saves":"own disk"` when the data directory is on its own volume. If it says `"shared disk"` on a host that wipes files between restarts, attach a disk before inviting anyone.
 
+## The installed game
+
+Players can install the game from the title screen. It is the same page in a window of its own, so it plays on this server and follows every release without anything to upload. Browsers only allow it over https (or on localhost). An installed game belongs to the address it came from: after a move to a new address it still opens and takes its characters along, but it is best installed again from there.
+
 ## The control room
 
 Set `ADMIN_COMMAND` in the host's own settings to a slash and at least six characters, spaces allowed, not beginning with a word the chat already knows. Whoever types that into the chat gets a panel for changing anybody on the server: path, trait, technique, level, body, items, jobs, where they are, and the world around them. `/admin <ADMIN_KEY>` opens it as well.

@@ -213,3 +213,11 @@ body.nocE #dock .bar.ce{visibility:hidden}
 #party{left:62px;top:10px;bottom:auto}
 .touch #party{left:8px;top:122px;bottom:auto;width:128px;gap:3px}.touch #party .mate{grid-template-columns:22px 1fr;gap:6px;padding:3px 6px 3px 4px}.touch #party .mate>canvas{width:22px;height:22px}.touch #party .mate b{font-size:13px}.touch #party .wh{display:none}.touch #party .dn .wh,.touch #party .off .wh{display:block;font-size:11px}
 @media(max-width:700px){.touch #party{top:150px}}
+
+/* ---- installing, and the installed game ---- */
+.tm .get{background:linear-gradient(120deg,#ffd35e,#ff9a3c)!important;color:#1a1206}.tm .get:hover:not(:disabled){filter:brightness(1.1)}.tm .lnk.hey{opacity:1;color:var(--gold);font-size:16px;white-space:normal}
+#getit{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgba(6,5,14,.8)}#getit .win{width:min(480px,100%);height:auto;max-height:100%}#getit .body{display:block;padding:16px 20px}#getit ol{margin:0 0 14px;padding-left:24px;font-size:17px;line-height:1.5}#getit li{margin:7px 0}#getit code{display:block;margin:9px 0;padding:9px;background:#0a0a13;font-size:14px;word-break:break-all;user-select:text;-webkit-user-select:text}
+.touch #tracker,.touch #party,.touch #bodyhud,.touch #chat{margin-left:env(safe-area-inset-left,0px)}.touch #topright,.touch #menu{margin-right:env(safe-area-inset-right,0px)}
+@media(min-width:701px){.touch #dock{left:calc(50% - env(safe-area-inset-right,0px))}}#title,#panel{border:0 solid transparent;border-width:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);background-clip:border-box;background-origin:border-box}#wound{margin-right:env(safe-area-inset-right,0px)}
+@media(min-width:701px) and (max-width:900px){.p-char .col.a{flex-basis:214px}.attr{grid-template-columns:1fr 30px auto auto}.attr b{grid-area:1/1}.attr small{grid-area:2/1/auto/-1;overflow-wrap:normal}}
+@media(max-height:460px) and (min-width:701px){#title:has(.tt){gap:16px;padding-top:2vh;padding-bottom:2vh}#title h1{font-size:clamp(56px,11vw,84px)}.tm{gap:7px}.tm button{font-size:18px;padding:9px 24px}.tm .lnk{padding:4px}.tm .lnk.hey{font-size:15px}}

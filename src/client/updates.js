@@ -1,6 +1,10 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.36.0', name: 'Take It Home', date: '31 December 2026', lead: 'The game can live on your device now, with an icon and a window of its own.',
+    New: ['Press Install on the title screen, or in the settings, and the game joins your other apps on a phone, tablet or computer. Where the browser cannot do it in one press, you get the steps for your device.', 'The installed game is the same world with the same people in it: online play, chat, parties and your characters all work as they do in the browser, and it updates itself.', 'Solo opens without a connection, once the game has been started online one time.', 'The game has an icon.'],
+    Changed: ['On iPhone, iPad and Safari on a Mac the installed game keeps saves of its own. The install steps show your backup key there, and the first start asks for it, so your characters come along.', 'With no connection, or while the server restarts, the title screen says so.'],
+    Fixed: ['On phones held sideways, buttons, windows and the title screen keep clear of the camera notch.', 'The attribute list on the character page is readable on small screens.'] },
   { v: '0.35.1', name: 'Good Company', date: '31 December 2026', lead: 'Walls have another side, and people who go through them are on it.',
     New: ['Rush or drag somebody into an outside wall and you both come out in the street, still holding on. Walk through a door with somebody in your hands and they come with you.', 'After you knock somebody out of a building, an orange arrow marks the hole. Chasing them works straight through it.'],
     Changed: ['Whoever you put through a wall in the middle of a fight gets up and climbs back in for you, unless you go out to them first.', 'From an upper floor, through the wall means down to the street, not onto the floor below.'],

@@ -1,6 +1,6 @@
 {
   "name": "cursebound-online",
-  "version": "0.35.1",
+  "version": "0.36.0",
   "private": true,
   "type": "module",
   "description": "2D pixel-art supernatural MMORPG engine with swappable content packs",

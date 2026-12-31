@@ -61,6 +61,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `weather.js` | The sky as a pure function of world time, so server and clients agree; fronts of five spells that follow from one another; wind; `client/detail.js` adds seams, folds and hair light; `client/trees.js` draws the one tree every tree is, by season and weather; what weather does to sight and afflictions |
 | `grapple.js` | Everything done while holding someone, chasing a launched target, recovering in the air, counters |
 | `body.js` | What each injury does. The simulation, HUD and character sheet all read this one table |
+| `client/install.js`, `client/sw.js` | Putting the game on a device: the button and its steps, and the copy kept for a day without a connection. `server/app.js` supplies the manifest and the list of files; `tools/icon.js` draws the icons |
 | `admin.js` | Every power of the control room, each checking its own input. Who may use them is decided in `server/panel.js`; `client/admin.js` only draws and asks |
 | `party.js` | Parties: invitations, leader, seats kept for lost connections and restarts, and what members are told about each other |
 | `wounds.js` | One list of everything wrong with somebody apart from broken parts, read by the character page and by doctors |
