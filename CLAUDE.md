@@ -19,3 +19,4 @@
 - **No energy means none.** A character whose trait has `noCe` never gains a technique, energy or anything from the `SEALED` branches, by any route; `hollow` enforces it on every refresh, and every new way to gain power has to respect it.
 - **No canvas per picture.** Anything drawn once and shown many times goes through `picture()` in `pixel.js`. To check a change that draws a lot, look at the browser's garbage collection pauses during a long fight, not only the frame rate.
 - **Water.** People can be in it (`p.sw`, `p.wade`). New moves, teleports and places to stand have to cope with that; `shore` in `swim.js` puts anybody helpless on land.
+- **Locked targets.** Anything new that picks or aims at somebody goes through `pickTarget`, `track` or `bend`, so it follows a lock, and stays weaker against other players. Anything that moves a player by force shows up in `flight(p)`, or their screen falls behind.

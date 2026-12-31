@@ -189,3 +189,7 @@ body.nocE #dock .bar.ce{visibility:hidden}
 .pcs{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.pcs button,.pcs .any{width:30px;height:30px;padding:0;border:2px solid #0b0b14;background:var(--c);clip-path:none;border-radius:50%}.pcs button.on{outline:2px solid #fff}.pcs .any{position:relative;overflow:hidden;background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);cursor:pointer}.pcs .any input{position:absolute;inset:-6px;width:60px;height:60px;opacity:0;cursor:pointer}.pname{width:100%;margin-top:8px}.pg{display:flex;align-items:center;gap:7px;margin:8px 0 12px}
 .pcs button.on,.pcs button:hover{background:var(--c)!important}
 .back{margin:6px 0 10px;padding:8px 10px;background:rgba(232,64,76,.1);border-left:3px solid #e8404c;text-align:left}.back p{display:flex;justify-content:space-between;gap:10px;margin:3px 0;font-size:14px}.back p b{color:#ffb0b8;white-space:nowrap}.lives.up i.on{animation:lup .9s}@keyframes lup{25%{transform:rotate(45deg) scale(2.1);background:#fff}55%{transform:rotate(45deg) scale(1)}75%{transform:rotate(45deg) scale(1.5)}}
+
+/* lock on */
+.t-lock{right:18px;bottom:212px;border-color:#ff5a66!important;color:#ffc4c8;font-size:13px}.t-lock.held{background:#a81c34;color:#fff}
+#dock{pointer-events:none}#dock>*{pointer-events:auto}

@@ -49,6 +49,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `swim.js` | Water in the open world: getting in, floating, ducking under, climbing out, and what can still be done meanwhile |
 | `pins.js` | Marks people put on their own map |
 | `lives.js` | Lives that come back: `giveLife` is the only way one is returned, `waysBack` is the list people see |
+| `lock.js` | Fixing on one opponent: who counts, and how far blows, shots, dashes and summons turn toward them |
 | `gut.js` | Internal bleeding after a blow to the stomach: pain, coughing, being sick, holding it |
 | `trains.js` | Timetables worked out from the clock alone, carriages as places of their own, boarding, passengers, open tracks |
 | `threat.js` | Threat levels, the squads and named fighters sent in answer, and who can follow whom at speed |
@@ -176,3 +177,9 @@ Finished frames and props are plain bitmaps made by `picture()` in `client/pixel
 ## Putting something right for one person
 
 `AMENDS` in `server/save.js` is a short list of one-off repairs, applied at start-up, once each. People are listed by `whoIs(name)`, not by name.
+
+## Locking on, and keeping up
+
+The client chooses (`setLock`, `marks`) and sends `lk` with every input, plus `sf`, whoever it is merely pointing at. The server decides whether that counts (`lockOf`) and what it is worth (`LOCK`, with weaker numbers against players). `track` turns a wind-up until it lands, `bend` curves shots and dashes, `lead` aims ahead of somebody moving (`e.pvx`, `e.pvy`).
+
+`flight(p)` tells a player's own screen how they are travelling when it is not their legs doing it; the client carries on along that path (`App.fl`) and closes the remaining difference, instead of drawing the last position it was told. The camera eases, but on a line (`View.line`) that never lets it trail by more than a little.
