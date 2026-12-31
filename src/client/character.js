@@ -13,8 +13,8 @@ const LY = new Layer(); LY.ease = 1;
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
 export function drawCharacter(a, animName, frame, dir, opt = {}) {
-  if (a.fauna) return drawFauna(a, animName, frame, (ANIMS[animName] || ANIMS.idle).f.length, dir);
-  const buf = new Buf(FW, FH), an = ANIMS[animName] || ANIMS.idle; let p = opt.from ? between(opt.from[0], opt.from[1], animName, frame, opt.from[2] ?? .5) : an.f[Math.min(frame, an.f.length - 1)]; const sway = opt.sway || 0, ph = frame / (an.m || 1);
+  if (a.fauna) return drawFauna(a, animName, frame, (ANIMS[animName] || ANIMS.idle).f.length, dir); if (ANIMS[animName]?.crawl && !opt.part) return flat(a, animName, frame, dir, opt);
+  const buf = new Buf(FW, FH), an = ANIMS[animName] || ANIMS.idle; let p = opt.from ? between(opt.from[0], opt.from[1], animName, frame, opt.from[2] ?? .5) : an.f[Math.min(frame, an.f.length - 1)]; if (opt.sprawl) { /* from in front and behind, arms and knees go out to the sides, or they would be lost under the body */ const w = (v, k) => [v[0], v[1] * k, v[2]]; p = { ...p, R: w(p.R, 1.35), L: w(p.L, 1.35), rf: w(p.rf, 1.9), lf: w(p.lf, 1.9) }; } const sway = opt.sway || 0, ph = frame / (an.m || 1);
   /* the arm that would have done it is no use: the other one does it instead, with everything the other way round. A weapon goes with it */
   const noR = opt.lost?.armR === 1 || !!opt.limp?.includes('armR'), noL = opt.lost?.armL === 1 || !!opt.limp?.includes('armL'), lefty = noR && !noL, armed = opt.weapon && opt.weapon.cat !== 'fist'; if (noR !== noL && !FORMS[a.form | 0]?.beast && !an.lie && (armed ? noR : leads(animName) === (noR ? 1 : -1))) p = flipPose(p);
   const F = a.curse ? FORMS[a.form] : FORMS[0], side = dir === 2, up = dir === 1, lost = opt.lost || {};
@@ -169,8 +169,8 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
   });
 
   // --- head
-  /* hair that falls past the chin hangs behind the body, not down the front of it */ if (!up) part(-4.8, () => { const q = headSpec(a), c = pr(headC), cx = Math.round(c[0]), y0 = Math.round(c[1]) - 5; if (q) paintHead(side ? q.s : q.f, '<', LY, buf, a, cx, y0); if (!q?.whole) drawHead(a, c, side, up, buf, { ...opt, only: 'behind' }, ph); });
-  part(side ? 3 : up ? 3 : 3.5, () => drawHead(a, pr(headC), side, up, buf, opt, ph));
+  const H0 = parts.length; /* hair that falls past the chin hangs behind the body, not down the front of it */ if (!up) part(-4.8, () => { const q = headSpec(a), c = pr(headC), cx = Math.round(c[0]), y0 = Math.round(c[1]) - 5; if (q) paintHead(side ? q.s : q.f, '<', LY, buf, a, cx, y0); if (!q?.whole) drawHead(a, c, side, up, buf, { ...opt, only: 'behind' }, ph); });
+  part(side ? 3 : up ? 3 : 3.5, () => drawHead(a, pr(headC), side, up, buf, opt, ph)); const H1 = parts.length;
   // --- neckwear
   const hairOver = !headSpec(a)?.whole && a.hat !== 6 && overNape(hairOf(a, headSpec(a)?.hair || headSpec(a)?.base || a.hd));
   if (a.nk) part(up ? hairOver ? 2.8 : 3.3 : 3.8, () => { // sits on the collar, over the chin's shadow, the same height from every side
@@ -183,18 +183,35 @@ export function drawCharacter(a, animName, frame, dir, opt = {}) {
     else { LY.row(x - w + 1, x + w - 1, y, '#f1f1ee'); LY.row(x - w + .6, x + w - .6, y + 1, '#d8cbb0'); LY.row(x - w + 1.4, x + w - 1.4, y + 2, '#f1f1ee'); } LY.flush(buf); });
 
   { const n = pr(add(ch, [side ? -2 : 0, 0, 0])), hd = pr(headC); buf.j = [n[0], n[1], hd[0], hd[1] - 1.5]; const q = hR && pr(hR), l = hL && pr(hL), reachR = q ? hR[0] + Math.max(0, hR[2] - ch[2]) * .8 : 0, reachL = l ? hL[0] + Math.max(0, hL[2] - ch[2]) * .8 : 0, far = q && l ? Math.abs(reachR - reachL) < 2.5 ? [(q[0] + l[0]) / 2, (q[1] + l[1]) / 2] : reachR > reachL ? q : l : q || l || pr(ch), wq = lefty ? l : q, wd = opt.weapon && wq && !(noR && noL) ? pr(add(hW, p.w)) : null, wl = wd ? Math.hypot(wd[0] - wq[0], wd[1] - wq[1]) || 1 : 1, gl_ = opt.weapon ? Math.max(.35, Math.min(1, wl)) * (/smg/.test(opt.weapon.shape) ? 9 : /shotgun|rifle/.test(opt.weapon.shape) ? 13 : 8) : 0; buf.at = { mouth: [Math.round(hd[0]) + (side ? 4 : 0), Math.round(hd[1]) + (up ? 1 : 4)], eye: [Math.round(hd[0]) + (side ? 3 : 3), Math.round(hd[1]) + 1], crown: [hd[0], hd[1] - 10], hands: far, muzzle: wd ? [wq[0] + (wd[0] - wq[0]) / wl * gl_, wq[1] + (wd[1] - wq[1]) / wl * gl_] : far }; }
-  parts.sort((x, y) => x[0] - y[0] || x[2] - y[2]); for (const q of parts) q[1]();
+  buf.neck = pr(ch); parts.sort((x, y) => x[0] - y[0] || x[2] - y[2]); for (const q of parts) if (!opt.part || (q[2] >= H0 && q[2] < H1) === (opt.part === 'head')) q[1]();
   if (a.hole && !F.blob && !F.beast) { // straight through: daylight in the middle, wet all round it, and a long run down the front
     const q = pr([(ch[0] + pel[0]) / 2, side ? 0 : -.4, pel[2] + (ch[2] - pel[2]) * .58]), hx = Math.round(q[0]), hy = Math.round(q[1]), rd = (a.curse ? ['#1c0830', '#50208a', '#8a3ecc', '#c49af4'] : ['#2a0408', '#7a0e1e', '#c81c32', '#ff6a78']).map(col), W = side ? 2.2 : 3.1;
     for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const d = Math.hypot(x / W * 3.1, y), n = rnd2(x + 9, y + 9, 13); if (!buf.get(hx + x, hy + y)) continue; const o = (hy + y) * FW + hx + x; if (d < 1.9) buf.d[o] = 0x01000000; else if (d < 2.7) buf.d[o] = rd[0]; else if (d < 3.6) buf.d[o] = rd[n > .72 ? 3 : 2]; else if (d < 4.5 && n > .25) buf.d[o] = rd[1]; else if (d < 5.4 && n > .72) buf.d[o] = rd[2]; }
     for (const [x, len, k] of [[-2, 9, 1], [-1, 14, 2], [0, 6, 1], [1, 17, 1], [2, 10, 2], [3, 5, 1]]) for (let i = 3; i < len; i++) if ((!side || x < 2) && buf.get(hx + x, hy + i) && buf.d[(hy + i) * FW + hx + x] !== 0x01000000) buf.set(hx + x, hy + i, rd[i === len - 1 ? 3 : k]); }
   if (a.bu && !F.blob && !F.beast) { const hq = pr(headC), tq = pr(ch), pq = pr(pel); for (const w of a.bu.split(';')) { const [z, x, y] = w.split(' ').map(Number); if (z === 0 && up) continue; const X = Math.round(z === 0 ? hq[0] + x + (side ? 1.5 : 0) : z === 1 ? tq[0] + x * (side ? .5 : 1) : pq[0] + x * (side ? .5 : 1)), Y = Math.round(z === 0 ? hq[1] - 4 + y : z === 1 ? tq[1] + y : pq[1] + y); if (!buf.get(X, Y)) continue; const d = a.curse ? ['#1c0830', '#5a2a8a'] : ['#1a0408', '#a01a2e']; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (buf.get(X + i, Y + j)) buf.set(X + i, Y + j, col(d[1])); buf.set(X, Y, col(d[0])); for (let j = 2; j < 5; j++) if (buf.get(X, Y + j)) buf.set(X, Y + j, col(j < 4 ? d[1] : d[1])); } }
   if (a.sc && !F.blob) { const hq = pr(headC), tq = pr(ch), red = (a.curse ? ['#a46ad0', '#4a2070'] : ['#c8303f', '#7a1424']).map(col); for (const w of a.sc.split(';')) { const [x, y, d, f] = w.split(' ').map(Number), face = y < 0, X = Math.round(face ? hq[0] + x + (side ? 1.5 : 0) : tq[0] + x * (side ? .6 : 1)), Y = Math.round(face ? hq[1] - 5 - y + 1 : tq[1] + y), [dx, dy] = [[1, 1], [1, -1], [1, 0], [.5, 1]][d], l = face ? 2 : 3; if (face && up) continue; { const M = face ? X : Math.round(tq[0]), H = face ? 99 : side ? 3 : Math.max(2, Math.round(sw) - 1); cut(buf, sk, X, Y, dx, dy, l, f, red, M, H); if (a.curse && a.pat && a.patC) cut(buf, a.patC, X, Y, dx, dy, l, f, red, M, H); } } }
-  // selective outline: silhouette edge takes a very dark version of the adjacent colour
-  const src = buf.d.slice(); for (let y = 1; y < FH - 1; y++) for (let x = 1; x < FW - 1; x++) { const i = y * FW + x; if (src[i]) continue; const n = src[i + FW] || src[i - 1] || src[i + 1] || src[i - FW]; if (n) { const u = toneOf(n); if (u && u[0].length === 7) { buf.d[i] = u[0][0]; continue; } const r = n & 255, g = n >> 8 & 255, b = n >> 16 & 255; buf.d[i] = (255 << 24 | (b * .2 + 14) << 16 | (g * .16 + 6) << 8 | (r * .2 + 8)) >>> 0; } }
+  if (opt.part) return buf; edge(buf);
   if (p.inv > .5) { let y0 = 0; while (y0 < GY && !buf.d.subarray(y0 * FW, y0 * FW + FW).some(v => v)) y0++; const d = buf.d.slice(), top = GY + 1 + y0; buf.d.fill(0); for (let y = y0; y <= GY + 2; y++) { const q = top - y; if (q >= 0 && q < FH) buf.d.set(d.subarray(y * FW, y * FW + FW), q * FW); } for (const k in buf.at) buf.at[k] = [buf.at[k][0], top - buf.at[k][1]]; if (buf.j) buf.j = [buf.j[0], top - buf.j[1], buf.j[2], top - buf.j[3]]; }
   if (an.lie) { const o = layDown(buf, side); o.at = {}; for (const k in buf.at) { const [x, y] = buf.at[k]; o.at[k] = [CX + (GY - 18 - y), GY - 5 + (x - CX)]; } return o; }
   return buf;
+}
+/** Selective outline: the silhouette's edge takes a very dark version of the colour beside it. */
+function edge(buf) { const src = buf.d.slice(); for (let y = 1; y < FH - 1; y++) for (let x = 1; x < FW - 1; x++) { const i = y * FW + x; if (src[i]) continue; const n = src[i + FW] || src[i - 1] || src[i + 1] || src[i - FW]; if (n) { const u = toneOf(n); if (u && u[0].length === 7) { buf.d[i] = u[0][0]; continue; } const r = n & 255, g = n >> 8 & 255, b = n >> 16 & 255; buf.d[i] = (255 << 24 | (b * .2 + 14) << 16 | (g * .16 + 6) << 8 | (r * .2 + 8)) >>> 0; } } }
+/**
+ * Flat on the ground, face down, still going somewhere. The body is the standing one laid out: turned on its front from the side, seen along
+ * its back and foreshortened towards or away from the camera. The head is drawn upright on top of it, because that is what somebody crawling
+ * does: they look where they are going. A body without a head apart from it is only pressed lower.
+ */
+const LONG = 1.04;
+function flat(a, name, frame, dir, opt) {
+  const F = a.curse ? FORMS[a.form] : FORMS[0], side = dir === 2, away = dir === 1, o = new Buf(FW, FH), low = F.blob || F.beast, an = ANIMS[name], p = an.f[Math.min(frame, an.f.length - 1)];
+  if (low) { const b = drawCharacter(a, 'walk', frame % ANIMS.walk.f.length, dir, { ...opt, weapon: null, from: null }), k = .74 + p.dip * .02; for (let y = 0; y < FH; y++) { const sy = Math.round(GY - (GY - y) / k); if (sy >= 0 && sy < FH) o.d.set(b.d.subarray(sy * FW, sy * FW + FW), y * FW); } o.at = {}; for (const q in b.at) o.at[q] = [b.at[q][0], GY - (GY - b.at[q][1]) * k]; return o; }
+  /* from the front and from behind it is the back that shows */ const B = drawCharacter(a, name, frame, side ? 2 : 1, { ...opt, part: 'body', weapon: null, sprawl: !side }), H = drawCharacter(a, 'idle', 0, dir, { ...opt, part: 'head', weapon: null, from: null });
+  const to = side ? (x, y) => [CX + (GY - 18 - y), GY - 6 + (x - CX)] : away ? (x, y) => [x, GY + 5 - (GY - y) * LONG] : (x, y) => [2 * CX - x, GY - 25 + (GY - y) * LONG], back = side ? (x, y) => [CX + (y - GY + 6), GY - 18 - (x - CX)] : away ? (x, y) => [x, GY - (GY + 5 - y) / LONG] : (x, y) => [2 * CX - x, GY - (y - GY + 25) / LONG];
+  for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const [u, v] = back(x, y), c = B.get(Math.round(u), Math.round(v)); if (c) o.set(x, y, c); } edge(o); edge(H);
+  const n = to(...B.neck), dx = Math.round(n[0] + (side ? 3.4 : 0) - H.neck[0]), dy = Math.round(n[1] + (side ? .4 : away ? 3.6 : 5.4) + p.dip - H.neck[1]), floor = side ? GY + 1 : Math.round(n[1] + 11); /* hair lies on the ground, not in it */
+  for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const c = H.d[y * FW + x]; if (c && y + dy <= floor) o.set(x + dx, y + dy, c); }
+  o.at = {}; for (const k in H.at || {}) o.at[k] = [H.at[k][0] + dx, H.at[k][1] + dy]; /* the head is one drawing, the hands belong to the other */ for (const k of ['hands', 'muzzle']) o.at[k] = to(...B.at[k]); return o;
 }
 function layDown(b, side) { const o = new Buf(FW, FH); for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const c = b.d[y * FW + x]; if (c) o.set(CX + (GY - 18 - y), GY - 5 + (x - CX), c); } return o; }
 const shades = new Map();

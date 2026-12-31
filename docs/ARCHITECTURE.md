@@ -61,6 +61,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `weather.js` | The sky as a pure function of world time, so server and clients agree; fronts of five spells that follow from one another; wind; `client/detail.js` adds seams, folds and hair light; `client/trees.js` draws the one tree every tree is, by season and weather; what weather does to sight and afflictions |
 | `grapple.js` | Everything done while holding someone, chasing a launched target, recovering in the air, counters |
 | `body.js` | What each injury does. The simulation, HUD and character sheet all read this one table |
+| `wounds.js` | One list of everything wrong with somebody apart from broken parts, read by the character page and by doctors |
 | `client/holds.js` | Poses for both halves of a grab: reaching, dragging in, holding, walking, choking, throwing, and being held; armed versions keep the weapon out of the way |
 | `moves.js` | Flash step, blitz, grabs, throws, barrages, impaling, bloodied faces, disarming |
 | `potential.js` | Birth ceilings, aptitudes, breakthroughs. Never sent to the client |

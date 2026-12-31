@@ -78,6 +78,11 @@ export const ANIMS = {
   cheer: { fps: 5, f: [P({ R: [1, -3, 6], L: [1, 3, 6] }), P({ z: 1.2, R: [1, -3, 8], L: [1, 3, 8], hd: [0, 0, .5] })] },
   cross: { fps: 1.5, f: [P({ R: [3.6, 3, -3.4], L: [4, -3, -3.6], rf: [0, -.6, 0], lf: [0, .6, 0] })] },
   phone: { fps: 1, f: [P({ R: [4, .5, -2.5], hd: [.8, 0, -.5] })] },
+  /* face down and still going: one arm out, haul, the opposite knee comes up, then the other. Laid flat by the drawing: up is ahead, forward is into the ground */
+  crawl: { fps: 3.7, lie: 1, crawl: 1, f: [
+    P({ dip: 0, lean: -2, ls: -.8, tw: 1.6, R: [2.6, -3.4, 8], L: [3.6, 3.2, -2.4], rf: [0, -1, 0], lf: [.8, 3, 5], hd: [-.4, 0, .4] }), P({ dip: -1, lean: -2.6, ls: 0, tw: 0, R: [3.6, -3.2, 3.4], L: [1.4, 4.2, 3], rf: [.2, -1.4, 1.4], lf: [.4, 1.6, 1.4], hd: [-.6, 0, .2] }),
+    P({ dip: 0, lean: -2, ls: .8, tw: -1.6, L: [2.6, 3.4, 8], R: [3.6, -3.2, -2.4], lf: [0, 1, 0], rf: [.8, -3, 5], hd: [-.4, 0, .4] }), P({ dip: -1, lean: -2.6, ls: 0, tw: 0, L: [3.6, 3.2, 3.4], R: [1.4, -4.2, 3], lf: [.2, 1.4, 1.4], rf: [.4, -1.6, 1.4], hd: [-.6, 0, .2] })] },
+  prone: { fps: 1.5, lie: 1, crawl: 1, f: [P({ dip: 1, lean: -1, R: [3.4, -3.6, 4.4], L: [3.2, 3.2, .6], rf: [0, -1.2, 0], lf: [.6, 2, 2], hd: [0, 0, 0] }), P({ dip: 2, lean: -.4, R: [3.2, -3.6, 4.2], L: [3, 3.2, .4], rf: [0, -1.2, 0], lf: [.6, 2, 1.8], hd: [.3, 0, -.6] })] },
   down: { fps: 1, lie: 1, f: [P({ R: [1, -4, -4], L: [1, 4, -5], rf: [0, -1, 0], lf: [0, 1, 0] })] },
 };
 const BLOWS = brawl(ANIMS, P); arm(ANIMS, P); armClean(ANIMS, P); holds(ANIMS, P);
