@@ -9,6 +9,18 @@ One Node process serves the page, runs the world and carries the chat. Players o
 3. Share the `onrender.com` address it gives you.
 4. Copy `ADMIN_KEY` from the service's Environment page and keep it private.
 
+## An address of your own
+
+Browsers keep characters per address, so switching addresses without preparation would make everybody look new. Do it in this order:
+
+1. Buy the name yourself, from any registrar. Do not write it into this public repository before it is yours.
+2. In Render: the service, **Settings**, **Custom Domains**, **Add Custom Domain**, and enter the `www` form. Render adds the bare one and forwards it.
+3. At the registrar's DNS page, delete parking records and any `AAAA` records. Add two `CNAME` records, `www` and `@`, both pointing at the service's `onrender.com` address, unproxied. If `@` cannot be a `CNAME` there, use `ALIAS`, or an `A` record with the address Render shows.
+4. Back in Render, press **Verify**. The certificate follows by itself.
+5. When the new address opens the game, set `HOME` in `server/home.js` and push, or set `SITE_URL` on the host.
+
+From then on the server asks the new address for its status once a minute. While that reaches this same process, the old address packs up what each visitor's browser holds (online key, solo saves, settings) and forwards them with a code that works once, for two minutes. If the new address breaks, forwarding stops by itself. Leave the `onrender.com` address switched on, or people who only know that one cannot be brought along.
+
 ## Anywhere else
 
 ```
@@ -36,6 +48,7 @@ Pushing again during a countdown keeps the same deadline and ships the newer rel
 | `UPDATE_DELAY` | Seconds of warning | 60 |
 | `DATA_DIR` | Where characters and the world are saved. Must survive restarts | `data` |
 | `ADMIN_KEY` | At least 12 characters. Enables the admin commands | off |
+| `SITE_URL` | The address players are forwarded to, see above | off |
 | `MAX_PLAYERS` | Players online at once | 100 |
 | `TRUST_PROXY` | `1` behind a proxy or host, so limits apply to real addresses | off |
 | `VERIFY` | `off` removes the person check | on |
