@@ -48,6 +48,7 @@ Pushing again during a countdown keeps the same deadline and ships the newer rel
 | `UPDATE_DELAY` | Seconds of warning | 60 |
 | `DATA_DIR` | Where characters and the world are saved. Must survive restarts | `data` |
 | `ADMIN_KEY` | At least 12 characters. Enables the admin commands | off |
+| `ADMIN_COMMAND` | What to type into the chat to open the control room, see below. Set it on the host only, never in a file here | off |
 | `SITE_URL` | The address players are forwarded to, see above | off |
 | `MAX_PLAYERS` | Players online at once | 100 |
 | `TRUST_PROXY` | `1` behind a proxy or host, so limits apply to real addresses | off |
@@ -58,6 +59,12 @@ Pushing again during a countdown keeps the same deadline and ships the newer rel
 Everything lives in `DATA_DIR`: one file per content pack, `backups/` with the last 24 hourly and 30 daily copies, and `pass.key`, which signs the note that lets a checked device skip the person check. A damaged save is set aside and the newest good copy is used. To go back by hand, stop the service and copy a file from `backups/` over the main one.
 
 `/status` reports `"saves":"own disk"` when the data directory is on its own volume. If it says `"shared disk"` on a host that wipes files between restarts, attach a disk before inviting anyone.
+
+## The control room
+
+Set `ADMIN_COMMAND` in the host's own settings to a slash and at least six characters, spaces allowed, not beginning with a word the chat already knows. Whoever types that into the chat gets a panel for changing anybody on the server: path, trait, technique, level, body, items, jobs, where they are, and the world around them. `/admin <ADMIN_KEY>` opens it as well.
+
+Nothing that starts with a slash is ever shown in chat, and the command by itself is swallowed even without one. It is compared on the server; the page, the log and the save file never contain it. A wrong one gets the ordinary list of commands, and eight wrong ones in ten minutes shut the door on that address for a while. From the panel its owner can make further commands for other people and take each back on its own. What is done there is written to `admin.log` in the data directory. To change the owner's command, change the setting.
 
 ## Running the community
 

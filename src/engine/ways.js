@@ -34,7 +34,7 @@ const N = null; export const ASKS = [
 export const ways = {
   // ---- experience ----------------------------------------------------
   /** Friends close by, and what has built up while you were gone. */
-  xpBonus(p, n) { const c = p.ch; let k = XP_RATE * (1 + (p.d.M.xp || 0)); if (p.party) { let f = 0; for (const q of this.players.values()) if (q !== p && q.party === p.party && q.zone === p.zone && !q.linger && dist(q, p) < COMPANY.range) f++; k *= 1 + Math.min(COMPANY.max, f * COMPANY.each); } n = Math.round(n * k); if (c.rest > 0 && n > 0) { const b = Math.min(n, Math.ceil(c.rest)); c.rest -= b; n += b; if (c.rest < 1) c.rest = 0; } return n; },
+  xpBonus(p, n) { const c = p.ch; let k = XP_RATE * (this.xpK || 1) * (1 + (p.d.M.xp || 0)); if (p.party) { let f = 0; for (const q of this.players.values()) if (q !== p && q.party === p.party && q.zone === p.zone && !q.linger && dist(q, p) < COMPANY.range) f++; k *= 1 + Math.min(COMPANY.max, f * COMPANY.each); } n = Math.round(n * k); if (c.rest > 0 && n > 0) { const b = Math.min(n, Math.ceil(c.rest)); c.rest -= b; n += b; if (c.rest < 1) c.rest = 0; } return n; },
   /** What a share of the present level is worth, so the same errand is worth doing at 5 and at 50. */
   share: (c, k) => Math.round(xpFor(Math.min(c.lvl, LEVEL_CAP - 1)) * k / XP_RATE),
   wakeRested(c, now = Date.now()) { if (!c.seenAt || c.lvl >= LEVEL_CAP) return 0; const h = (now - c.seenAt) / 36e5; if (h < REST.after) return 0; const need = xpFor(c.lvl), was = c.rest || 0; c.rest = Math.round(Math.min(need * REST.max, was + need * REST.hour * h)); return c.rest - was; },
