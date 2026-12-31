@@ -1,7 +1,7 @@
 // Moving up a grade. The work earns you the right to be looked at; the assessment decides. It is set wherever you are standing:
 // two or three pieces of ordinary work done against a clock, and at the end one opponent of the grade you are asking for.
 // What you do to yourself and to the people you were meant to protect comes off your mark. Only the living are assessed.
-import { TICK, ranksOf, NODE } from './rules.js'; import { clamp, dist } from './util.js';
+import { TICK, ranksOf, NODE, ENERGY, VOWS, hollowNode } from './rules.js'; import { clamp, dist } from './util.js';
 import { TS } from './world.js';
 /** What is asked for each step up, easiest first. [kind, how many or how long, something extra] */
 export const PARTS = [[['clear', 4], ['duel', 1]], [['free', 3], ['duel', 1]], [['clear', 6], ['hold', 22], ['duel', 1]], [['free', 4], ['clear', 5, { up: 1 }], ['duel', 1]], [['hold', 30], ['free', 4], ['duel', 1]], [['clear', 3, { elite: 1 }], ['hold', 38], ['duel', 1]]];
@@ -50,7 +50,7 @@ export const grades = {
   clearExam(p, id) { const c = p.ch; delete c.quests[id]; delete this.questDef[id]; if (c.boardQ) delete c.boardQ[id]; for (const e of this.ents.values()) { if (e.askQ === id && !e.dead) e.gone = 1; if (e.askC === id && e.trapped) e.gone = 1; } if (c.track === id) c.track = Object.keys(c.quests)[0] || null; this.sheetDirty(p); },
   /** Born without energy: nothing that needs any can stay, however it got there. What it cost is given back. */
   hollow(c) {
-    let back = 0; for (const id in c.nodes) { const n = NODE[id]; if (id.startsWith('tech.') || n && SEALED.includes(n.br)) { back += n?.cost || 1; delete c.nodes[id]; } } if (back) c.sp += back; if (c.tech) c.tech = null; if (c.nature) c.nature = 0; if (c.bar?.some(Boolean)) c.bar = c.bar.map(() => null);
+    let back = 0; for (const id in c.nodes) { const n = NODE[id]; if (id.startsWith('tech.') || n && (SEALED.includes(n.br) || hollowNode(n))) { back += n?.cost || 1; delete c.nodes[id]; } } if (back) c.sp += back; /* what it has no use for goes into the body: half straight away, the rest as points to spend. What practice added was only ever worth half. */ for (const a of ENERGY) if (c.attr[a] > 0) { const t = c.trained?.[a] || 0, h = Math.ceil(c.attr[a] * .5); c.attr[{ output: 'might', reserve: 'vigor', control: 'agility' }[a]] += h; c.ap = (c.ap || 0) + Math.max(0, Math.round(c.attr[a] - h - t * .5)); c.attr[a] = 0; if (c.trained) c.trained[a] = 0; if (c.ax) c.ax[a] = 0; } if (c.vows?.some(v => VOWS[v]?.en)) { c.inv.veilstone = (c.inv.veilstone || 0) + c.vows.filter(v => VOWS[v]?.en).length; c.vows = c.vows.filter(v => !VOWS[v]?.en); } if (c.tech) c.tech = null; if (c.nature) c.nature = 0; if (c.bar?.some(Boolean)) c.bar = c.bar.map(() => null);
   },
   /** The clock in a saved assessment means nothing in another session. It can simply be asked for again. */
   staleExam(c) { for (const id in c.quests) if (id.startsWith('exam_')) { delete c.quests[id]; if (c.boardQ) delete c.boardQ[id]; if (c.track === id) c.track = null; } },

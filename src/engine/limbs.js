@@ -5,11 +5,11 @@ import { partState } from './body.js';
 const list = (need, names) => names.split(' ').map(n => [n, need]);
 /** Every pose there is. tests/limbs.test.js refuses one that is not here. */
 export const USE = Object.fromEntries([
-  ...list('hh', 'clap heave'),
-  ...list('h', 'p1 p2 p4 heavy axe slash1 slash2 thrust barrage grab hold ready dragger gut mount1 mount2 choke reload jack hammer clean guard cast cast2 sign raise slam hookr hookl over body elbow elbup backf spinb palm palm2 chop spearh dhammer lariat duckup drum yank parry2 gatling rake rakel rend iai upsl lowc pommel spins stabd reap butt twirl revst crossc rounds sheath'),
+  ...list('hh', 'clap heave hpunch'),
+  ...list('h', 'p1 p2 p4 heavy axe slash1 slash2 thrust barrage grab seize hold holdw holdrun toss choke chokew ready dragger gut mount1 mount2 reload jack hammer clean guard cast cast2 sign raise slam hookr hookl over body elbow elbup backf spinb palm palm2 chop spearh dhammer lariat duckup drum yank parry2 gatling rake rakel rend iai upsl lowc pommel spins stabd reap butt twirl revst crossc rounds sheath'),
   ...list('f', 'p3 sweep stomp surf knee fknee teep sidek round lowk hookk spink axek cresc heeld dropk sciss slidek trip dstomp'),
-  ...list('hf', 'cart handk leaps vault'),
-  ...list('', 'idle stance walk run dragged bow tremble tumble fold clutch clutchw retch swim tread wadein divein climbo coiled choked lick howl gulp flare p_cross p_pocket p_beckon p_knuckle p_point p_turn p_laugh dodge speak hurt meditate sit shake eat crouch push cheer cross phone down shoulder headb lunge pounce whirl'),
+  ...list('hf', 'hknee cart handk leaps vault'),
+  ...list('', 'idle stance walk run dragged bow tremble tumble fold clutch clutchw retch swim tread wadein divein climbo coiled choked seized held lick howl gulp flare p_cross p_pocket p_beckon p_knuckle p_point p_turn p_laugh dodge speak hurt meditate sit shake eat crouch push cheer cross phone down shoulder headb lunge pounce whirl'),
 ]);
 export const needOf = anim => USE[anim] ?? USE[anim?.slice(anim.indexOf(':') + 1)] ?? '';
 /** An arm or leg that does no work right now: broken, or not there. A prosthetic works. */
@@ -42,7 +42,7 @@ export function grip(w, b, l) { const R = isOut(b, l, 'armR'), L = isOut(b, l, '
 /** What a body looks like to somebody who can only see it: which limbs hang, and which are missing. */
 export const seen = limp => limp?.length ? Object.fromEntries(['armL', 'armR', 'legL', 'legR'].map(k => [k, limp.includes(k) ? 0 : 100])) : null;
 // ---- when a pose cannot be done
-const CASTS = /^(cast2?|raise|slam|sign|clap)$/, STILL = /^(guard|hold|choke|reload|dragger|ready|mount[12]|hammer|jack|heave|sheath)$/;
+const CASTS = /^(cast2?|raise|slam|sign|clap)$/, STILL = /^(guard|hold|holdw|holdrun|seize|choke|chokew|reload|dragger|ready|mount[12]|hammer|jack|heave|sheath)$/;
 /** The nearest thing this body can still do. Whatever asked for the pose, nothing moves that is not there. */
 export function fitPose(anim, b, l, o = {}) {
   const need = o.armed && /(^|:)sweep$/.test(anim) ? 'h' : needOf(anim); if (!need || can(b, l, need, o)) return anim; const a = anim.slice(anim.indexOf(':') + 1), hand = can(b, l, 'h', o), feet = can(b, l, 'f', o);

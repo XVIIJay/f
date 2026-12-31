@@ -1,6 +1,6 @@
 // Other ways to get somewhere: a short list that changes every day, strangers with problems, long roads with stops along them,
 // time away that is not wasted, and company. Everything pays a share of the level you are on, so none of it goes stale.
-import { TICK, LEVEL_CAP, xpFor } from './rules.js'; import { TS } from './world.js'; import { Rng, clamp, dist, hashStr } from './util.js';
+import { TICK, LEVEL_CAP, xpFor, TRAITS } from './rules.js'; import { TS } from './world.js'; import { Rng, clamp, dist, hashStr } from './util.js';
 /** Everything that gives experience gives this much of it. */
 export const XP_RATE = 1.35;
 /** Time away: a share of a level per hour, up to a ceiling. It is spent by doubling whatever you earn. */
@@ -20,7 +20,9 @@ export const MILES = {
 export const mileOf = (c, k) => k === 'places' ? Object.keys(c.visited || {}).length : k === 'lore' ? c.codex?.length || 0 : k === 'style' ? Object.values(c.sty || {}).reduce((a, x) => { let l = 0, n = x; while (l < 9 && n >= Math.round(24 * (l + 1) ** 1.45)) { n -= Math.round(24 * (l + 1) ** 1.45); l++; } return a + l; }, 0) : c.stats?.[k] || 0;
 /** How many stops on this road have been reached. */
 export const mileAt = (c, k) => MILES[k][2].filter(v => mileOf(c, k) >= v).length;
-export const milesFor = path => Object.keys(MILES).filter(k => !MILES[k][3] || PATHS_[MILES[k][3]] === path);
+/** Counters nobody without energy can ever move. */
+const NEEDS_CE = ['flash', 'closeform'];
+export const milesFor = (path, noCe) => Object.keys(MILES).filter(k => !(noCe && NEEDS_CE.includes(k))).filter(k => !MILES[k][3] || PATHS_[MILES[k][3]] === path);
 
 /** What strangers want. [id, whose, what they say, title, line in the journal, kind, details] */
 const N = null; export const ASKS = [
@@ -39,7 +41,7 @@ export const ways = {
   // ---- the daily list ------------------------------------------------
   dayNo: (now = Date.now()) => Math.floor(now / DAY),
   dailies(p) {
-    const c = p.ch, d = this.dayNo(), w = Math.floor((d + 3) / 7); if (!c.week || c.week.w !== w) c.week = { w, n: 0, of: 14, got: 0 }; if (c.day?.d === d) return c.day; const r = new Rng(hashStr(c.id + d)), me = { guardian: 'g', rogue: 'r', spirit: 's' }[c.path], P = DAILY.map((q, i) => ({ i, k: q[0], q })).filter(({ q }) => q[3] <= c.lvl && (!q[4] || q[4].includes(me)) && !(q[0] === 'flash' && !p.maxCe)), L = [], seen = new Set();
+    const c = p.ch, d = this.dayNo(), w = Math.floor((d + 3) / 7); if (!c.week || c.week.w !== w) c.week = { w, n: 0, of: 14, got: 0 }; if (c.day?.d === d) return c.day; const r = new Rng(hashStr(c.id + d)), me = { guardian: 'g', rogue: 'r', spirit: 's' }[c.path], P = DAILY.map((q, i) => ({ i, k: q[0], q })).filter(({ q }) => q[3] <= c.lvl && (!q[4] || q[4].includes(me)) && !(NEEDS_CE.includes(q[0]) && !p.maxCe)), L = [], seen = new Set();
     while (L.length < 4 && P.length) { const x = P.splice(r.int(0, P.length - 1), 1)[0]; if (seen.has(x.k)) continue; seen.add(x.k); L.push({ i: x.i, n: 0, of: Math.max(1, Math.round(x.q[1] * (x.q[1] > 3 && c.lvl > 25 ? 1.3 : 1))) }); } c.day = { d, L, got: 0 }; this.sheetDirty(p); return c.day;
   },
   /** Every counter in the game passes through here. */
@@ -53,7 +55,7 @@ export const ways = {
     if (!c.week.got && c.week.n >= c.week.of) { c.week.got = 1; this.giveLife(p, 'A whole week of it.'); c.ap += 2; this.gain(p, { sp: 1, xp: this.share(c, .6), money: 500 + c.lvl * 60 }); this.toast(p, 'A full week of it. +1 skill point, +2 attribute points.', 'good'); } this.sheetDirty(p);
   },
   /** Collecting for a stop on a long road. */
-  claimMile(p, k) { const c = p.ch; if (p.hostCh || !Object.hasOwn(MILES, k) || !milesFor(c.path).includes(k)) return; const at = mileAt(c, k), got = (c.miles ||= {})[k] || 0; if (at <= got) return; c.miles[k] = got + 1; const t = got + 1; this.gain(p, { xp: this.share(c, [.1, .16, .24, .36, .55][t - 1]), money: [80, 250, 700, 1800, 5000][t - 1], ...(t === 5 ? { sp: 1 } : {}) }); if (t >= 3) { c.ap += t - 2; this.toast(p, `+${t - 2} attribute point${t > 3 ? 's' : ''}`, 'good'); } this.sheetDirty(p); },
+  claimMile(p, k) { const c = p.ch; if (p.hostCh || !Object.hasOwn(MILES, k) || !milesFor(c.path, TRAITS[c.trait]?.noCe).includes(k)) return; const at = mileAt(c, k), got = (c.miles ||= {})[k] || 0; if (at <= got) return; c.miles[k] = got + 1; const t = got + 1; this.gain(p, { xp: this.share(c, [.1, .16, .24, .36, .55][t - 1]), money: [80, 250, 700, 1800, 5000][t - 1], ...(t === 5 ? { sp: 1 } : {}) }); if (t >= 3) { c.ap += t - 2; this.toast(p, `+${t - 2} attribute point${t > 3 ? 's' : ''}`, 'good'); } this.sheetDirty(p); },
   // ---- strangers -----------------------------------------------------
   /** Now and then somebody nearby has a problem. */
   askers(p) {

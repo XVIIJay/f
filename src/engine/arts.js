@@ -619,7 +619,7 @@ export const arts = {
     if (m.launch && last && !o.thrown && !m.toss) { o.zTo = 0; }
   },
   /** Hands on, the ordinary way. */
-  seize(e, t) { e.hold = { id: t.id, t: Math.round(clamp(40 * this.ratio(e, t, 'str'), 20, 70)), n: 0 }; t.heldBy = e.id; t.act = null; t.guard = false; t.stagger = 6; this.fx(e, { e: 'grab', id: e.id, tid: t.id, x: t.x, y: t.y }); },
+  seize(e, t) { e.hold = { id: t.id, t: Math.round(clamp(40 * this.ratio(e, t, 'str'), 20, 70)), n: 0, at: this.tick }; e.guard = false; t.heldBy = e.id; t.act = null; t.guard = false; t.stagger = 6; this.fx(e, { e: 'grab', id: e.id, tid: t.id, x: t.x, y: t.y }); },
   /** Throws that are part of a blow rather than something you stop to do. */
   tossed(e, t, a, how, r) {
     const z = this.zones[e.zone], put = (x, y) => { if (!z.solid(x, y)) { t.x = x; t.y = y; t.warp = (t.warp || 0) + 1; } }, ang = a.ang, X = Math.cos(ang), Y = Math.sin(ang), ok = () => !t.dead && !t.down && t.zone === e.zone && !e.dead; t.stagger = Math.max(t.stagger || 0, 22); t.act = null; this.count(e, 'tossed');

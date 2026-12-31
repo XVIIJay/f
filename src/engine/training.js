@@ -2,7 +2,7 @@
 // matter, and judges every input, so a recorded sequence of key presses is worthless.
 import { clamp } from './util.js';
 import { has } from './combat.js';
-import { TICK, xpFor } from './rules.js';
+import { TICK, xpFor, TRAITS, ENERGY } from './rules.js';
 const R = (a, b) => a + Math.random() * (b - a), I = (a, b) => Math.floor(R(a, b + 1)), pick = L => L[Math.random() * L.length | 0], grade = s => s >= .85 ? 'perfect' : s >= .5 ? 'good' : 'miss';
 export const TRAIN = { dummy: ['might', 'p1', 'Strike the post'], weights: ['vigor', 'push', 'Lift'], meditate: ['control', 'meditate', 'Meditate'], laps: ['agility', 'run', 'Footwork'], output: ['output', 'cast', 'Release energy'], reserve: ['reserve', 'meditate', 'Hold the energy in'] };
 const tri = (t, per) => { const f = (t / per) % 2; return f > 1 ? 2 - f : f; };
@@ -21,7 +21,9 @@ export const GAMES = {
 };
 export const GAME_IDS = Object.keys(GAMES);
 export const training = {
-  startTrain(p, kind) { if (has(p, 'exhaust')) return this.toast(p, 'You are too exhausted to train', 'bad'); const A = TRAIN[kind]; if (!A || p.combatT > this.tick - 90) return; let at = null, b = 90; this.near(p.zone, p.x, p.y, 90, o => { if (o.kind === 'o' && (o.ob === 'dummyT' || o.ob === 'weights')) { const d = Math.hypot(o.x - p.x, o.y - p.y) + (o.ob === (kind === 'weights' ? 'weights' : 'dummyT') ? 0 : 30); if (d < b) { b = d; at = o; } } }); p.channel = { k: 'train', kind, attr: A[0], anim: A[1] === 'p1' ? 'stance' : A[1], swing: A[1], at: at ? { x: at.x, y: at.y } : null, n: 0, good: 0, bad: 0, last: [], t: 0, wait: 24 }; if (at) p.face = Math.atan2(at.y - p.y, at.x - p.x), this.setDir(p, p.face); p.send({ t: 'train', on: 1, attr: A[0], name: A[2], ...this.trainBar(p, A[0]) }); },
+  /** Nobody without energy sits down to work on it. */
+  drillsFor: (p, L) => TRAITS[p.ch.trait]?.noCe ? L.filter(k => !ENERGY.includes(TRAIN[k][0])) : L,
+  startTrain(p, kind) { if (TRAIN[kind] && !this.drillsFor(p, [kind]).length) return; if (has(p, 'exhaust')) return this.toast(p, 'You are too exhausted to train', 'bad'); const A = TRAIN[kind]; if (!A || p.combatT > this.tick - 90) return; let at = null, b = 90; this.near(p.zone, p.x, p.y, 90, o => { if (o.kind === 'o' && (o.ob === 'dummyT' || o.ob === 'weights')) { const d = Math.hypot(o.x - p.x, o.y - p.y) + (o.ob === (kind === 'weights' ? 'weights' : 'dummyT') ? 0 : 30); if (d < b) { b = d; at = o; } } }); p.channel = { k: 'train', kind, attr: A[0], anim: A[1] === 'p1' ? 'stance' : A[1], swing: A[1], at: at ? { x: at.x, y: at.y } : null, n: 0, good: 0, bad: 0, last: [], t: 0, wait: 24 }; if (at) p.face = Math.atan2(at.y - p.y, at.x - p.x), this.setDir(p, p.face); p.send({ t: 'train', on: 1, attr: A[0], name: A[2], ...this.trainBar(p, A[0]) }); },
   trainNeed: (c, a) => 45 * 1.055 ** c.attr[a] + 30,
   trainBar(p, a) { const c = p.ch; return { lvl: c.attr[a], pct: clamp((c.ax[a] || 0) / this.trainNeed(c, a), 0, 1), cap: (c.trained[a] || 0) >= 30 ? 1 : 0 }; },
   nextGame(p) { const c = p.channel; let k; do k = pick(GAME_IDS); while (c.last.includes(k)); c.last = [k, ...c.last].slice(0, 5); const d = clamp(c.good / 14, 0, 1), g = GAMES[k].make(d); g.k = k; g.lag = Math.min(5, (p.lag || 0) + 1); c.g = g; c.t = 0; p.tb = 0; p.send({ t: 'tg', k, say: GAMES[k].say, n: c.n + 1, max: g.max, ...g.pub(g) }); },

@@ -1,5 +1,5 @@
 // Animation library. Poses are 3D joint targets [forward, side(+left), up] so every direction is derived from one pose.
-import { arm, armClean } from './arms.js'; import { brawl } from './poses.js';
+import { arm, armClean } from './arms.js'; import { brawl } from './poses.js'; import { holds } from './holds.js';
 const REST = { inv: 0, tg: 0, z: 0, f: 0, lean: 0, ls: 0, tw: 0, hd: [0, 0, 0], R: [.5, -1.2, -8], L: [.5, 1.2, -8], rf: [0, 0, 0], lf: [0, 0, 0], w: [.5, 0, -1] };
 const P = o => ({ ...REST, ...o });
 const wk = (s, l, z, run) => P({ z, lean: run ? 2.2 : .5, R: [-s * l * .9 + .5, -1, run ? -5.5 : -7.6], L: [s * l * .9 + .5, 1, run ? -5.5 : -7.6], rf: [s * l, 0, s > 0 ? 0 : (run ? 2.5 : 1) * (s ? 1 : 0)], lf: [-s * l, 0, s < 0 ? 0 : (run ? 2.5 : 1) * (s ? 1 : 0)], tw: s * (run ? 1 : .5), w: [run ? -.8 : .3, -.2, run ? -.3 : -1] });
@@ -21,7 +21,6 @@ export const ANIMS = {
   slash2: { f: [P({ ...ST, R: [3, 5, -4], tw: 2.5, w: [0, .9, -.4] }), P({ ...ST, R: [8.5, -1, 0], L: [-2, 2.5, -5], tw: -1, lean: 2, w: [1, -.4, .2] }), P({ ...ST, R: [1, -6, 2], tw: -2.5, lean: 1, w: [0, -.9, .6] })] },
   thrust: { f: [P({ ...ST, R: [-5, -2, -2], L: [2, 1, -2], tw: -2, w: [1, 0, .05] }), P({ ...ST, lean: 3.5, R: [9.5, 0, -1], L: [-3, 2, -4], tw: 2, rf: [-4, 0, 0], w: [1, 0, 0] }), P({ ...ST, lean: 2.5, R: [8, 0, -1.5], tw: 1.5, w: [1, 0, 0] })] },
   barrage: { fps: 22, f: [P({ ...ST, R: [9.5, .6, 0], L: [0, 1.5, -2], lean: 2.4, tw: 2 }), P({ ...ST, L: [9.8, -.6, -1.5], R: [0, -1.5, -1], lean: 2.4, tw: -2 }), P({ ...ST, R: [9.4, 1.4, -2.4], L: [1, 1.5, -2], lean: 2.6, tw: 2 }), P({ ...ST, L: [9.6, 0, .8], R: [1, -1.5, -3], lean: 2.6, tw: -2 })] },
-  grab: { f: [P({ ...ST, R: [2, -2, -2], L: [2, 2, -2], z: -1.5 }), P({ ...ST, R: [9, -1, -.5], L: [9, 1, -.5], lean: 3 }), P({ ...ST, R: [6, -.5, -1], L: [6, .5, -1], lean: 1.5 })] }, hold: { fps: 4, f: [P({ ...ST, R: [8.6, -.6, .6], L: [8.4, .8, -.4], lean: 1.4 }), P({ ...ST, z: -1.4, R: [8.6, -.6, .2], L: [8.4, .8, -.8], lean: 1.4 })] },
   ready: { fps: 5, f: [P({ ...ST, z: -2, lean: -.6, R: [5.4, 1.6, -.4], L: [6.6, -1, .8], hd: [.4, 0, -.6], w: [.3, .9, .5] }), P({ ...ST, z: -2.3, lean: -.6, R: [5.6, 1.4, -.8], L: [6.8, -1.2, .4], hd: [.4, 0, -.6], w: [.3, .9, .5] })] },
   dragger: { fps: 11, f: [P({ z: -3.4, lean: 5, R: [8.4, -.8, -7.6], L: [-3, 3, -3], rf: [5, 0, 0], lf: [-4, 0, 2.4], hd: [.6, 0, -.6] }), P({ z: -2.8, lean: 5, R: [8.4, -.8, -7.8], L: [-2, 3, -4], rf: [-3.6, 0, 2.6], lf: [5, 0, 0], hd: [.6, 0, -.6] })] },
   dragged: { fps: 9, lie: 1, f: [P({ R: [3, -4, 3], L: [1, 4, 5], rf: [1.4, 0, 1], lf: [-1, 0, 0] }), P({ R: [1, -4, 5], L: [3, 4, 3], rf: [-1, 0, 0], lf: [1.4, 0, 1] })] },
@@ -34,7 +33,7 @@ export const ANIMS = {
   // holding somebody down, holding somebody up, and being either
   mount1: { f: [P({ z: -4.6, lean: 3.4, R: [2, -2.4, 5], L: [6, 1, -7.4], rf: [-2.6, -3, 0], lf: [1.4, 3, 0], tw: -2.4, hd: [1, 0, -.8] }), P({ z: -5, lean: 5, R: [7, 0, -8.6], L: [1, 2.6, -1], rf: [-2.6, -3, 0], lf: [1.4, 3, 0], tw: 2.6, hd: [1.6, 0, -1.6] })] }, mount2: { f: [P({ z: -4.6, lean: 3.4, L: [2, 2.4, 5], R: [6, -1, -7.4], rf: [-2.6, -3, 0], lf: [1.4, 3, 0], tw: 2.4, hd: [1, 0, -.8] }), P({ z: -5, lean: 5, L: [7, 0, -8.6], R: [1, -2.6, -1], rf: [-2.6, -3, 0], lf: [1.4, 3, 0], tw: -2.6, hd: [1.6, 0, -1.6] })] },
   stomp: { f: [P({ z: 1, lean: -1, rf: [4, 0, 7.5], lf: [-.6, 0, 0], R: [-1, -3.4, -4], L: [1, 3.4, -4], hd: [.8, 0, -.8] }), P({ z: -1.6, lean: 1.6, rf: [4.6, 0, 0], lf: [-1.6, 0, 0], R: [-2, -3, -5], L: [-1, 3, -5], hd: [1, 0, -1.2] })] }, surf: { fps: 9, f: [P({ z: -3.4, lean: -1.4, R: [-2.4, -5, -1], L: [3.4, 5, -.4], rf: [-4, -.6, 0], lf: [4, .6, 0] }), P({ z: -3, ls: .8, lean: -1.4, R: [-2.4, -5, -.2], L: [3.4, 5, -1.2], rf: [-4, -.6, 0], lf: [4, .6, 0] })] },
-  choke: { fps: 5, f: [P({ ...ST, z: -.6, R: [8.8, -.8, 1.4], L: [8.6, .8, 1.2], lean: 1.6, hd: [.6, 0, .4] }), P({ ...ST, z: -.8, R: [8.8, -.6, 1.6], L: [8.6, .9, 1.4], lean: 1.9, hd: [.7, 0, .3] })] }, choked: { fps: 9, f: [P({ lean: -1.8, R: [3.4, -.8, 2.6], L: [3.6, .8, 2.8], rf: [-1.4, -.4, 1.4], lf: [1, .4, .4], hd: [-1.2, .3, 1.2] }), P({ lean: -1.8, R: [3.6, -.6, 2.8], L: [3.4, 1, 2.4], rf: [.8, -.4, .3], lf: [-1.4, .4, 1.6], hd: [-1.2, -.3, 1.2] })] }, reload: { f: [P({ R: [4.6, -1, -3], L: [4.4, 1, -4] })] },
+  choked: { fps: 9, f: [P({ lean: -1.8, R: [3.4, -.8, 2.6], L: [3.6, .8, 2.8], rf: [-1.4, -.4, 1.4], lf: [1, .4, .4], hd: [-1.2, .3, 1.2] }), P({ lean: -1.8, R: [3.6, -.6, 2.8], L: [3.4, 1, 2.4], rf: [.8, -.4, .3], lf: [-1.4, .4, 1.6], hd: [-1.2, -.3, 1.2] })] }, reload: { f: [P({ R: [4.6, -1, -3], L: [4.4, 1, -4] })] },
   coiled: { fps: 7, f: [P({ R: [.5, 1.5, -7.5], L: [.5, -1.5, -7.5], hd: [-.8, .5, .3], lean: -.6 }), P({ R: [.5, 1.5, -7.2], L: [.5, -1.5, -7.2], hd: [-1, -.5, .5], lean: -1 })] },
   jack: { fps: 7, f: [P({ lean: 2.4, R: [7.4, -1.4, .6], L: [7.4, 1.4, -.6], hd: [1, 0, -.4], z: -.6 }), P({ lean: -1.6, R: [5.6, -1.2, 1], L: [5.6, 1.2, -.2], hd: [-.4, 0, .4], z: -1.6, rf: [2.4, -.6, 0] })] }, heave: { f: [P({ lean: 2, tw: 1.6, R: [6.4, 1, 1], L: [6.4, 3, 0] }), P({ lean: -.6, tw: -1.4, R: [1, -5, 3], L: [3, -4, 4], hd: [0, -.4, .4] }), P({ lean: -1.4, tw: -2, R: [-2.4, -6, .6], L: [-1, -5, 2], hd: [-.4, -.6, .2], z: -.8 })] },
   lick: { fps: 14, f: [0, .3, .5, .3].map(q => P({ lean: 2, R: [3, -3, -3], L: [3, 3, -3], hd: [1.4 + q, 0, 0] })) }, howl: { f: [P({ lean: -2, R: [-1, -5, 1], L: [-1, 5, 1], hd: [-1, 0, 1.4] })] }, gulp: { fps: 5, f: [P({ hd: [0, 0, -.6] }), P({ hd: [0, 0, -.9] }), P({ hd: [0, 0, -.6] }), P({ hd: [0, 0, -.3] })] },
@@ -81,7 +80,7 @@ export const ANIMS = {
   phone: { fps: 1, f: [P({ R: [4, .5, -2.5], hd: [.8, 0, -.5] })] },
   down: { fps: 1, lie: 1, f: [P({ R: [1, -4, -4], L: [1, 4, -5], rf: [0, -1, 0], lf: [0, 1, 0] })] },
 };
-const BLOWS = brawl(ANIMS, P); arm(ANIMS, P); armClean(ANIMS, P);
+const BLOWS = brawl(ANIMS, P); arm(ANIMS, P); armClean(ANIMS, P); holds(ANIMS, P);
 /** The version of a move for whatever is in their hands. */
 export const held = (name, cat, id) => id && ANIMS[id + ':' + name] ? id + ':' + name : cat && ANIMS[cat + ':' + name] ? cat + ':' + name : name === 'clean' ? 'shake' : name;
 // In-between poses. Loops ease between keys; one-shot actions hold each key, then snap into the next one, so blows keep
