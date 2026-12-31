@@ -5,7 +5,7 @@ import { Buf, ramp, col, toneOf } from './pixel.js';
 import { ANIMS, animFrame, between } from './anim.js';
 import { hairOf, paintHair, flowing, overNape } from './hair.js';
 import { MARKSETS, TOPS, JACKETS, PANTS, SHOES, GLOVES, BELTS, FORMS, EYES } from '../engine/appearance.js';
-import { rnd2 } from '../engine/util.js'; import { headSpec, paintHead } from './heads.js';
+import { rnd2 } from '../engine/util.js'; import { headSpec, paintHead } from './heads.js'; import { studio } from './studio.js';
 export const FW = 72, FH = 72, CX = 36, GY = 60;
 const D = Math.PI / 180;
 
@@ -410,13 +410,25 @@ export function mirrored(opt) { const o = { ...opt, near: 'L' }; if (!opt.weapon
 const swy = new WeakMap(); function swayable(a) { let v = swy.get(a); if (v === undefined) swy.set(a, v = (JACKETS[a.jk]?.len || 0) > 3 || !!PANTS[a.pt]?.skirt || a.nk === 6 || !a.fauna && !headSpec(a)?.whole && flowing(hairOf(a, headSpec(a)?.hair || headSpec(a)?.base || a.hd))); return v; }
 /** Milliseconds that may still go into drawing new character frames before this frame is late. The view fills it up. */
 export const art = { left: Infinity };
+const key = (a, anim, frame, dir, opt) => appKey(a) + anim + frame + (dir) + (opt.limp?.length ? opt.limp.join('') + (opt.wob | 0) : '') + (opt.weapon ? opt.weapon.id + (opt.weapon.len | 0) + (opt.weapon.hot ? 'h' : '') + (opt.weapon.bl | 0) + (opt.weapon.bv | 0) : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.shout ? 'o' : '') + (opt.drag | 0) + (opt.cloth ? 'c' : '') + (opt.sway && swayable(a) ? 'w' + opt.sway : '') + (opt.from ? '<' + opt.from[0] + opt.from[1] + '/' + (opt.from[2] ?? '') : '');
 export function spriteFor(a, anim, frame, dir, opt = {}) {
-  const flip = dir === 2, d = dir > 1 ? 2 : dir, k = appKey(a) + anim + frame + (dir) + (opt.limp?.length ? opt.limp.join('') + (opt.wob | 0) : '') + (opt.weapon ? opt.weapon.id + (opt.weapon.len | 0) + (opt.weapon.hot ? 'h' : '') + (opt.weapon.bl | 0) + (opt.weapon.bv | 0) : '') + (opt.lostK || '') + (opt.expr ?? '') + (opt.shut ? 's' : '') + (opt.shout ? 'o' : '') + (opt.drag | 0) + (opt.cloth ? 'c' : '') + (opt.sway && swayable(a) ? 'w' + opt.sway : '') + (opt.from ? '<' + opt.from[0] + opt.from[1] + '/' + (opt.from[2] ?? '') : '');
-  let c = sprites.get(k); if (c) return c; c = older.get(k); if (c) { sprites.set(k, c); return c; }
-  /* too much new to draw in this one frame: hold the last picture for another sixtieth of a second */ if (opt.old && art.left <= 0) return opt.old; const t0 = performance.now();
-  if (sprites.size > 1700) { older = sprites; sprites = new Map(); }
-  const b = drawCharacter(a, anim, frame, d, flip ? mirrored(opt) : opt);
-  const W = b.w; if (flip) { for (let y = 0; y < b.h; y++) for (let x = 0; x < W / 2; x++) { const i = y * W + x, j = y * W + W - 1 - x, t = b.d[i]; b.d[i] = b.d[j]; b.d[j] = t; } }
-  c = b.canvas(); const j = b.j || [CX, 40, CX, 34]; c.j = flip ? [W - 1 - j[0], j[1], W - 1 - j[2], j[3]] : j; c.ox = b.ox ?? CX; c.oy = b.oy ?? GY; c.hy = b.hy; c.own = b.own; c.at = {}; for (const n in b.at || {}) c.at[n] = flip ? [W - 1 - b.at[n][0], b.at[n][1]] : b.at[n]; sprites.set(k, c); art.left -= performance.now() - t0; return c;
+  const k = key(a, anim, frame, dir, opt);
+  let c = sprites.get(k); if (c) return c; c = older.get(k); if (c) { store(k, c); return c; }
+  /* the rest of this walk will be wanted in a moment */ if (opt.old !== undefined && ANIMS[anim]?.fps && !opt.from) for (let i = 1; i < ANIMS[anim].f.length; i++) { const f = (frame + i) % ANIMS[anim].f.length, q = key(a, anim, f, dir, opt); if (!sprites.has(q) && !older.has(q)) studio.ask(q, a, anim, f, dir, opt, 0); }
+  /* not drawn yet: hold the last picture for the few milliseconds it takes */ if (opt.old && (!opt.now || art.left <= 0) && (studio.ask(k, a, anim, frame, dir, opt, 1) || art.left <= 0)) return opt.old;
+  /* nothing to hold, and this frame is already late: they arrive with the next one */ if (opt.wait && art.left <= -6) { studio.ask(k, a, anim, frame, dir, opt, 1); return null; }
+  const t0 = performance.now(); c = framed(frameOf(a, anim, frame, dir, opt)); store(k, c); art.left -= performance.now() - t0; return c;
 }
+/** Have a whole walk drawn for somebody who is about to be seen. */
+export function warm(a, anim, dir, opt) { const A = ANIMS[anim]; if (A?.fps) for (let f = 0; f < A.f.length; f++) { const q = key(a, anim, f, dir, opt); if (!sprites.has(q) && !older.has(q)) studio.ask(q, a, anim, f, dir, opt, 0); } }
+const store = (k, c) => { if (sprites.size > 1700) { older = sprites; sprites = new Map(); } sprites.set(k, c); };
+/** Take in what the other thread has finished, for at most `ms` milliseconds. */
+export function collect(ms = 2) { const t0 = performance.now(), L = studio.done; let i = 0; while (i < L.length && (i < 3 || performance.now() - t0 < ms)) { const { k, f } = L[i++]; if (!sprites.has(k)) store(k, framed(f)); } if (i) L.splice(0, i); }
+/** One finished frame as plain pixels, turned the right way round, with where everything on it is. Needs no page, so it can be drawn anywhere. */
+export function frameOf(a, anim, frame, dir, opt = {}) {
+  const flip = dir === 2, b = drawCharacter(a, anim, frame, dir > 1 ? 2 : dir, flip ? mirrored(opt) : opt), W = b.w; if (flip) for (let y = 0; y < b.h; y++) { const r = b.d.subarray(y * W, y * W + W); r.reverse(); }
+  const j = b.j || [CX, 40, CX, 34], at = {}; for (const n in b.at || {}) at[n] = flip ? [W - 1 - b.at[n][0], b.at[n][1]] : b.at[n];
+  return { d: b.d, w: W, h: b.h, j: flip ? [W - 1 - j[0], j[1], W - 1 - j[2], j[3]] : j, ox: b.ox ?? CX, oy: b.oy ?? GY, hy: b.hy, own: b.own, at };
+}
+function framed(f) { const c = Buf.prototype.canvas.call(f); c.j = f.j; c.ox = f.ox; c.oy = f.oy; c.hy = f.hy; c.own = f.own; c.at = f.at; return c; }
 export { animFrame };

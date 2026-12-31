@@ -1,6 +1,10 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.26.1', name: 'Clear Road', date: '31 December 2026', lead: 'Smoother streets, less nagging, and one delivery that finally has an address.',
+    New: ['People, buildings and street furniture are drawn on a separate processor core, before they come into view. Crowded streets run faster, and slower devices gain the most.'],
+    Changed: ['Other people move at an even pace online, even when the server or your connection stumbles for a moment.', 'Your backup key has a button of its own in System and stays put until you press it.'],
+    Fixed: ['Long sessions in the city slowly got choppier, because buildings you had already visited were not prepared again when you came back.', 'The key window opened over the settings every time you looked at them.', 'The water sample from the rice fields goes to Sendai, which is now marked by that name on the map. Walk there or take the train. If you were stuck on this job, carry on from where you are.', 'Halfway can be finished on foot as well.'] },
   { v: '0.26.0', name: 'All the Way Round', date: '31 December 2026', lead: 'Spiky hair got a proper cut, and everything you can wear was checked from behind.',
     New: ['Three more complete hairstyles: Falling feathers, Restless parting and Swept-back mane.', 'A blindfold or bandaged eyes hold Falling feathers up off the face. Take it off and the hair comes down.', 'Certain people fight with their eyes covered. Push them far enough and that stops.', 'Capes fasten at the collar with a clasp you can see from the front.'],
     Changed: ['Spiky styles are built from curved clumps that lean, overlap and end in a point, kept close to the head.', 'The ribbon is a real bow, tied at the back.', 'Headphones and goggles have a cleaner shape from every side.'],

@@ -1,5 +1,5 @@
 // Static world objects drawn from code; sprites are cached by kind + variant.
-import { TREES, treeSprite, felled, leafPal } from './trees.js'; import { skyline } from './skyline.js'; import { carSprite } from './cars.js'; import { headOf } from '../engine/traffic.js'; import { METRO } from '../engine/world.js';
+import { studio } from './studio.js'; import { TREES, treeSprite, felled, leafPal } from './trees.js'; import { skyline } from './skyline.js'; import { carSprite } from './cars.js'; import { headOf } from '../engine/traffic.js'; import { METRO } from '../engine/world.js';
 import { Buf, ramp, col, pack, dither } from './pixel.js';
 import { rnd2, hash2 } from '../engine/util.js';
 const cache = new Map();
@@ -7,11 +7,26 @@ const cache = new Map();
 let heavy = 0; let used = 0; // pixels held: towers are large, so memory is what decides when to start over
 /** Painting a tower takes a moment. Callers may ask first, and spread the work over a few frames. */
 export const painted = o => cache.has(`b${o.style}${o.w}_${o.d}_${o.h}_${o.v}_${o.sign}_${o.door}` + (o.dmg?.s ? `~${o.dmg.s}${o.dmg.h.join('_')}` : ''));
+const keyP = o => o.k === 'bld' ? `b${o.style}${o.w}_${o.d}_${o.h}_${o.v}_${o.sign}_${o.door}` : o.k + ((o.v | 0) % 12) + (o.wreck ? 'w' : '') + (o.s || '') + (o.w || '') + (o.c2 || '') + (o.k === 'bush' ? (leafPal({ k: 'canopy', x: 0, y: 0 }) || ['', '', 'w'])[2] : '');
 export function propSprite(o) {
   if (TREES.test(o.k)) return o.dmg?.s >= 2 ? felled(o) : treeSprite(o);
-  const k = o.k === 'bld' ? `b${o.style}${o.w}_${o.d}_${o.h}_${o.v}_${o.sign}_${o.door}` : o.k + ((o.v | 0) % 12) + (o.wreck ? 'w' : '') + (o.s || '') + (o.w || '') + (o.c2 || '') + (o.k === 'bush' ? (leafPal({ k: 'canopy', x: 0, y: 0 }) || ['', '', 'w'])[2] : ''); const dm = o.dmg?.s ? `~${o.dmg.s}${o.dmg.h.join('_')}` : ''; let s = cache.get(k + dm); if (!s && dm) { s = wrecked(o, dm); s.hw = s.c.width * s.c.height; heavy += s.hw; s.at = ++used; cache.set(k + dm, s); }  if (s) { s.at = ++used; return s; }
-  if (cache.size > 900 || heavy > 34e6) { const L = [...cache].sort((a, b) => a[1].at - b[1].at); for (const [key, q] of L) { cache.delete(key); heavy -= q.hw || 0; if (cache.size < 600 && heavy < 20e6) break; } } const q = o.k === 'bld' ? METRO.has(o.style) ? skyline(o) : bld(o) : make(o); heavy += q.b.w * q.b.h; s = { c: q.b.canvas(), ox: q.ox ?? q.b.w >> 1, oy: q.oy ?? q.b.h - 2, light: q.light, lights: q.lights, tall: q.b.h > 44, sway: q.sway, sh: q.sh, at: ++used, hw: q.b.w * q.b.h }; cache.set(k, s); return s;
+  const k = keyP(o), dm = o.dmg?.s ? `~${o.dmg.s}${o.dmg.h.join('_')}` : ''; let s = cache.get(k + dm); if (!s && dm) { s = wrecked(o, dm); s.hw = s.c.width * s.c.height; heavy += s.hw; s.at = ++used; cache.set(k + dm, s); } if (s) { s.at = ++used; return s; }
+  return keepProp(k, propOf(o));
 }
+/** The plain pixels of one thing. Needs no page, so the other thread can do it. */
+export function propOf(o) { const q = o.k === 'bld' ? METRO.has(o.style) ? skyline(o) : bld(o) : make(o); return { d: q.b.d, w: q.b.w, h: q.b.h, ox: q.ox ?? q.b.w >> 1, oy: q.oy ?? q.b.h - 2, light: q.light, lights: q.lights, tall: q.b.h > 44, sway: q.sway, sh: q.sh }; }
+/** Goes up whenever pictures are thrown out to save memory: what was ready may not be any more. */
+export const shelf = { n: 1 };
+function keepProp(k, q) {
+  if (cache.size > 900 || heavy > 34e6) { shelf.n++; const L = [...cache].sort((a, b) => a[1].at - b[1].at); for (const [key, q] of L) { cache.delete(key); heavy -= q.hw || 0; if (cache.size < 600 && heavy < 20e6) break; } }
+  const { d, w, h, ...rest } = q, s = { c: Buf.prototype.canvas.call(q), ...rest, at: ++used, hw: w * h }; heavy += s.hw; cache.set(k, s); return s;
+}
+/** Have it ready before it is seen. True once nothing more needs doing. */
+export function prepare(o) {
+  if (o.k === 'bush' || o.k.startsWith('car') || TREES.test(o.k)) { propSprite(o); return true; } const k = keyP(o); if (cache.has(k)) return true; const p = {}; for (const i in o) if (typeof o[i] !== 'object' && typeof o[i] !== 'function') p[i] = o[i]; if (studio.prop('prop:' + k, p)) return false; propSprite(o); return true;
+}
+/** Put away what the other thread has finished, a couple at a time: a tower is a lot of pixels to take in at once. */
+export function unpack(n = 2) { for (const L = studio.props; n-- > 0 && L.length;) { const { k, f } = L.shift(), key = k.slice(5); if (!cache.has(key)) keepProp(key, f); } }
 /** Damage is drawn over the ordinary sprite: cracks, holes you can see rooms through, a ruin, then scaffolding. */
 function wrecked(o) {
   const st = o.dmg.s, R = (i, j) => rnd2(i, j, (o.v | 0) + o.x), whole = { ...o, dmg: null }; if (o.k !== 'bld') { const q = make(whole), src = q.b, b = new Buf(Math.max(34, Math.min(70, src.w)), 34), c = ['#4a4650', '#8a8698', '#686d7c', '#a9aeba'], cx = b.w >> 1; for (let i = 0; i < 20; i++) { const z = 2 + (R(i, 4) * 4 | 0); b.rect(cx - 11 + R(i, 2) * 20, 13 + R(i, 3) * 8, z, z - 1, col(c[i & 3])); } b.outline(OUT); return { c: b.canvas(), ox: cx, oy: 25, tall: 0, sh: 13 }; }

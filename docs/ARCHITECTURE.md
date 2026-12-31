@@ -123,3 +123,11 @@ Quest steps are `goto`, `kill`, `boss`, `talk`, `find`, `survive`, `spar`, `coll
 - **Simulation.** `Ents` (in `sim.js`) files every entity by square and refiles only what moved. Passers-by with nothing going on take the short turn in `passBy`; out of sight they take four steps at once. `wire(e)` works out what is sent about an entity once per tick, however many people are watching. `load` thins the crowd on a struggling machine.
 - **Drawing.** `View.ahead` paints ground in slices (`paintChunk` is a generator) and buildings one at a time before they come into view. `art.left` limits how much new character art one frame may draw; past it the last picture is held.
 - **Saving.** `Store.saveSoon` gathers and writes between ticks. `Store.save` is only for shutting down.
+
+## Drawing ahead, and even movement
+
+`client/studio.js` keeps a second thread (`client/artist.js`) busy with character frames, buildings and props. `spriteFor` asks for a missing frame and shows the previous one until it arrives; your own character is still drawn on the spot. `frameOf` and `propOf` return plain pixels and must never touch the page. Where a browser refuses the thread, or it stops answering, `studio.on` is false and everything is drawn on the main thread within the `art.left` budget. Keep the number of different pictures low: a new option in `spriteFor` multiplies with every frame, direction and person.
+
+`shelf.n` in `client/props.js` goes up when pictures are dropped to save memory, so what was prepared once is prepared again.
+
+Movement of others is timed by the sender's tick (`App.heard`), not by when a message arrives, with a margin that follows the latest arrivals of the last few seconds. A server that has fallen behind plays the missed ticks first and sends one update (`sim.behind`).
