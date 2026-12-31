@@ -182,3 +182,9 @@ p.note.bad{color:#ff8a90}
 .wipe{color:#e89aa4}.wipe.sure{background:#a81c34;color:#fff}
 #awk.born{pointer-events:auto}#awk.born button{margin-top:12px;font-size:19px;padding:9px 30px;animation:awf 1s 2s both}#awk.born h2{font-size:clamp(34px,6.4vw,76px)}
 body.nocE #dock .bar.ce{visibility:hidden}
+
+/* your own map pins */
+.w-map .mapi>.pin.own{width:18px;height:22px;transform:translate(-3px,-100%);z-index:4;overflow:visible}.pin.own i{position:absolute;inset:0;filter:drop-shadow(0 1px 1px #000)}.pin.own i:before{content:"";position:absolute;left:0;top:0;width:3px;height:22px;background:#17141f;box-shadow:0 0 0 1px #fff8}.pin.own i:after{content:"";position:absolute;left:3px;top:0;width:16px;height:13px;background:var(--c);clip-path:polygon(0 0,100% 45%,0 100%)}.pin.own span{position:absolute;left:21px;top:-3px;white-space:nowrap;font:700 14px "Saira Condensed",sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000}.pin.own.sel i:after{outline:2px solid #fff;filter:brightness(1.2)}
+.padd{position:absolute;left:10px;bottom:10px;z-index:5;padding:9px 16px}.padd.on{background:#fff;color:#14121e}.mapw.placing,.mapw.placing *{cursor:crosshair!important}
+.pcs{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.pcs button,.pcs .any{width:30px;height:30px;padding:0;border:2px solid #0b0b14;background:var(--c);clip-path:none;border-radius:50%}.pcs button.on{outline:2px solid #fff}.pcs .any{position:relative;overflow:hidden;background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);cursor:pointer}.pcs .any input{position:absolute;inset:-6px;width:60px;height:60px;opacity:0;cursor:pointer}.pname{width:100%;margin-top:8px}.pg{display:flex;align-items:center;gap:7px;margin:8px 0 12px}
+.pcs button.on,.pcs button:hover{background:var(--c)!important}

@@ -1,7 +1,7 @@
 // Composes a character sprite from an appearance + pose. No sprite sheets: every outfit, hairstyle,
 // weapon, injury and body type therefore works in every animation automatically.
 import { tailor, press, cut, tone } from './detail.js'; import { drawFauna } from './fauna.js'; import { Layer } from './layer.js';
-import { Buf, ramp, col, toneOf } from './pixel.js';
+import { Buf, ramp, col, toneOf, picture } from './pixel.js';
 import { ANIMS, animFrame, between, flipPose, leads } from './anim.js';
 import { hairOf, paintHair, flowing, overNape } from './hair.js';
 import { MARKSETS, TOPS, JACKETS, PANTS, SHOES, GLOVES, BELTS, FORMS, EYES } from '../engine/appearance.js';
@@ -432,5 +432,5 @@ export function frameOf(a, anim, frame, dir, opt = {}) {
   const j = b.j || [CX, 40, CX, 34], at = {}; for (const n in b.at || {}) at[n] = flip ? [W - 1 - b.at[n][0], b.at[n][1]] : b.at[n];
   return { d: b.d, w: W, h: b.h, j: flip ? [W - 1 - j[0], j[1], W - 1 - j[2], j[3]] : j, ox: b.ox ?? CX, oy: b.oy ?? GY, hy: b.hy, own: b.own, at };
 }
-function framed(f) { const c = Buf.prototype.canvas.call(f); c.j = f.j; c.ox = f.ox; c.oy = f.oy; c.hy = f.hy; c.own = f.own; c.at = f.at; return c; }
+function framed(f) { const c = picture(f); c.j = f.j; c.ox = f.ox; c.oy = f.oy; c.hy = f.hy; c.own = f.own; c.at = f.at; return c; }
 export { animFrame };

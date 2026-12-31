@@ -68,7 +68,7 @@ export const close = {
   endForm(e, t, id) { for (const q of [e, t]) if (q?.zone && !q.fly && !q.overwhelm && !roomy(this.zones[q.zone], q.x, q.y)) this.land(q, 1); t.pinned = 0; t.esc = null; if (e?.mob?.kit) t.pinFree = this.tick + (t.kind === 'p' ? 210 : 90); /* one mouth at a time, and a moment to breathe */ if (t.cmbId === id) { t.cmbBy = 0; t.cmbId = 0; t.zTo = 0; t.stagger = Math.min(t.stagger || 0, 14); } if (e.act?.close === id) e.act = null; e.zTo = 0; },
   /** Keeps both honest: being hit out of it drops the other person. */
   tickForm(t) { const e = this.ents.get(t.cmbBy); if (!e || e.dead || e.act?.close !== t.cmbId) this.endForm(e || {}, t, t.cmbId); },
-  tickHeight(e) { const to = e.zTo || 0; if (!e.z && !to) return; if (to > (e.z || 0)) e.z = Math.min(to, (e.z || 0) + Math.max(3, (to - (e.z || 0)) * .34)); else { e.vz = (e.vz || 0) + 1.5; e.z = Math.max(to, (e.z || 0) - e.vz); if (e.z <= to) e.vz = 0; } if (!e.cmbBy && e.zTo && !e.act?.close) e.zTo = 0; },
+  tickHeight(e) { if (e.sw || e.wade) return; const to = e.zTo || 0; if (!e.z && !to) return; if (to > (e.z || 0)) e.z = Math.min(to, (e.z || 0) + Math.max(3, (to - (e.z || 0)) * .34)); else { e.vz = (e.vz || 0) + 1.5; e.z = Math.max(to, (e.z || 0) - e.vz); if (e.z <= to) e.vz = 0; } if (!e.cmbBy && e.zTo && !e.act?.close) e.zTo = 0; },
   // ---- the verbs used above
   pose(e, anim) { if (e.act) { e.act.anim = this.fitted(e, anim); e.act.p = 0; } },
   /** The pose they asked for, or the nearest one this body can still do. */

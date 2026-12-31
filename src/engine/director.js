@@ -1,7 +1,7 @@
 // Keeps the world moving: spawns, incidents, raids, nests, NPC placement and interactable objects.
 import { Rng, dist, clamp, hashStr } from './util.js';
 import { randomAppearance, mk, SKINS } from './../engine/appearance.js';
-import { TICK, HEALTH } from './rules.js';
+import { TICK, HEALTH, SOLO } from './rules.js';
 /** How busy towns are, against the number written on each region. */
 export const CROWD = 2.8;
 import { TS, G } from './world.js';
@@ -25,7 +25,7 @@ export const director = {
   mobApp(M, seed) { const a = M.app; if (a.ref) return { ...this.npcDef[a.ref].app, ...a.over }; if (a.human) { const b = randomAppearance(seed); if (a.uniform) { b.jk = 1 + seed % 4; b.jkC = '#1f2136'; b.jkC2 = '#c7a040'; b.pt = seed % 3 ? 0 : 11; b.ptC = '#1f2136'; } else { b.jk = [6, 17, 5, 18][seed % 4]; b.jkC = ['#1c1e2b', '#40303f', '#3a2c28'][seed % 3]; b.fw = seed % 3 === 0 ? 8 : seed % 3 === 1 ? 6 : 0; } return b; } return a; },
   spawnMob(id, zone, x, y, o = {}) {
     const M = this.mobs[id]; if (!M) return null; const lvl = o.lvl ?? M.lvl, d = lvl - M.lvl, e = this.add({ kind: 'm', mob: M, name: o.name || M.name, zone, x, y, home: o.owner ? null : { x, y }, app: this.mobApp(M, Math.random() * 1e6 | 0), faction: M.faction || (M.human ? 'rogues' : 'spirits'), ai: M.ai === 'boss' ? 'duelist' : M.ai, boss: M.boss || (M.ai === 'boss' && !M.summon), overwhelm: M.overwhelm, skills: M.skills?.map(s => ({ ...s, id: M.id + s.id, lv: 0 })), st: {}, cds: {}, threat: {}, scale: (M.scale || 1) * (o.elite ? 1.15 : 1), r: 7 * (M.scale || 1), fly: M.fly, adapt: M.adapt, phases: M.phases, smart: M.human ? .5 : M.boss ? .6 : clamp(M.lvl / 60, .05, .5), ...o, lvl });
-    if (M.tech) { e.techDef = this.pack.techniques[M.tech]; e.skills = [...(e.skills || []), ...withR(e.techDef.skills)]; } this.wield(e, M.weapon); const tier = clamp(M.tier + d * (d < 0 ? .1 : .05) + (o.elite ? .4 : 0), .8, 10); e.hp = 0; this.setPower(e, lvl, tier, M.hp * (o.elite ? 3 : 1) * (M.human || M.summon || M.overwhelm || e.boss || e.ritual ? 1 : 1.2)); e.hp = e.maxHp; e.phys *= M.dmg; e.tech *= M.dmg; e.speed = (62 + lvl * .45) * M.spd; e.telegraph = M.boss ? 1.25 : 1.7; e.flashy = M.kit ? 0 : this.flashOdds(e); if (M.kit) { e.root = M.root; e.skills = undefined; } if (o.elite) e.grade = 'Elite'; if (e.life) e.dieAt = this.tick + e.life; return e;
+    if (M.tech) { e.techDef = this.pack.techniques[M.tech]; e.skills = [...(e.skills || []), ...withR(e.techDef.skills)]; } this.wield(e, M.weapon); const tier = clamp(M.tier + d * (d < 0 ? .1 : .05) + (o.elite ? .4 : 0), .8, 10); e.hp = 0; this.setPower(e, lvl, tier, M.hp * (o.elite ? 3 : 1) * (M.summon || M.overwhelm || e.ritual ? 1 : e.boss ? SOLO.all : M.human ? 1 : 1.2)); e.hp = e.maxHp; e.phys *= M.dmg; e.tech *= M.dmg; e.speed = (62 + lvl * .45) * M.spd; e.telegraph = M.boss ? 1.25 : 1.7; e.flashy = M.kit ? 0 : this.flashOdds(e); if (M.kit) { e.root = M.root; e.skills = undefined; } if (o.elite) e.grade = 'Elite'; if (e.life) e.dieAt = this.tick + e.life; return e;
   },
   // ring spawns: population follows players, so the whole map feels inhabited at constant cost
   /** What somebody has been sent here to hunt. True if anything in this place will do. */

@@ -1,6 +1,6 @@
 // Static world objects drawn from code; sprites are cached by kind + variant.
 import { studio } from './studio.js'; import { TREES, treeSprite, felled, leafPal } from './trees.js'; import { skyline } from './skyline.js'; import { carSprite } from './cars.js'; import { headOf } from '../engine/traffic.js'; import { METRO } from '../engine/world.js';
-import { Buf, ramp, col, pack, dither } from './pixel.js';
+import { Buf, ramp, col, pack, dither, picture } from './pixel.js';
 import { rnd2, hash2 } from '../engine/util.js';
 const cache = new Map();
 /** returns {c:canvas, ox, oy, light?, tall} where ox,oy = anchor inside the canvas (object's x,y) */
@@ -19,7 +19,7 @@ export function propOf(o) { const q = o.k === 'bld' ? METRO.has(o.style) ? skyli
 export const shelf = { n: 1 };
 function keepProp(k, q) {
   if (cache.size > 900 || heavy > 34e6) { shelf.n++; const L = [...cache].sort((a, b) => a[1].at - b[1].at); for (const [key, q] of L) { cache.delete(key); heavy -= q.hw || 0; if (cache.size < 600 && heavy < 20e6) break; } }
-  const { d, w, h, ...rest } = q, s = { c: Buf.prototype.canvas.call(q), ...rest, at: ++used, hw: w * h }; heavy += s.hw; cache.set(k, s); return s;
+  const { d, w, h, ...rest } = q, s = { c: picture(q), ...rest, at: ++used, hw: w * h }; heavy += s.hw; cache.set(k, s); return s;
 }
 /** Have it ready before it is seen. True once nothing more needs doing. */
 export function prepare(o) {

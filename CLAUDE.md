@@ -17,3 +17,5 @@
 - **Flash strikes are rare.** They go through `sparkOdds`; never hand one out directly, and never ask players for more than a few. A new technique gets its one-off version from `sparked` by itself; give it a name in the pack's `sparks`.
 - **Sorcerers do not hunt their own.** Anything that hands out work or spawns targets for it checks `ownKind`. `tests/grades.test.js` holds this.
 - **No energy means none.** A character whose trait has `noCe` never gains a technique, energy or anything from the `SEALED` branches, by any route; `hollow` enforces it on every refresh, and every new way to gain power has to respect it.
+- **No canvas per picture.** Anything drawn once and shown many times goes through `picture()` in `pixel.js`. To check a change that draws a lot, look at the browser's garbage collection pauses during a long fight, not only the frame rate.
+- **Water.** People can be in it (`p.sw`, `p.wade`). New moves, teleports and places to stand have to cope with that; `shore` in `swim.js` puts anybody helpless on land.

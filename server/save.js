@@ -33,3 +33,10 @@ export function rescue(store, db, max = 60) {
 }
 /** Every character belongs to exactly one key. Stamped when made, checked whenever it is used; anything ambiguous goes to whoever had it first. */
 export function claim(accounts) { const seen = new Map(), out = []; const L = Object.entries(accounts); for (const [k, a] of L) for (const c of a.chars) if (c.owner === k) seen.set(c.id, k); for (const [k, a] of L) a.chars = a.chars.filter(c => { const o = seen.get(c.id); if (o && o !== k) { out.push(c.name); return false; } if (c.owner && c.owner !== k && accounts[c.owner]) { out.push(c.name); return false; } seen.set(c.id, k); c.owner = k; return true; }); return out; }
+/** Things put right by hand for one person: who (their name, not written out here), what, and what they are told. Each is done once, wherever they
+ *  are found, and tried again at every start until they are. Nothing else about them changes. */
+export const AMENDS = [{ id: 'leg-1', who: '6bdf63603974c56570d2', limbs: ['legL', 'legR'], until: Date.UTC(2027, 1, 1), say: 'Your leg is back, and it is yours. Sorry about that.' }];
+export const whoIs = n => crypto.createHash('sha256').update('amends:' + String(n).trim().toLowerCase()).digest('hex').slice(0, 20);
+export function amend(db, L = AMENDS, now = Date.now()) {
+  const did = db.amends ||= {}, out = []; for (const A of L) { if (did[A.id] || now > A.until) continue; for (const a of Object.values(db.accounts)) for (const c of a.chars || []) { if (whoIs(c.name) !== A.who || c.dead) continue; did[A.id] = now; const gone = A.limbs.filter(k => c.lost?.[k]); if (!gone.length) continue; for (const k of gone) { delete c.lost[k]; if (c.body) c.body[k] = 100; } c.note = A.say; out.push(A.id); } } return out;
+}

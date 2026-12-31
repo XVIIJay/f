@@ -36,5 +36,12 @@ export class Buf {
   outline(c) { const s = this.d.slice(), w = this.w, h = this.h; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (s[i]) continue; if ((x && s[i - 1]) || (x < w - 1 && s[i + 1]) || (y && s[i - w]) || (y < h - 1 && s[i + w])) this.d[i] = c; } return this; }
   canvas() { const c = document.createElement('canvas'); c.width = this.w; c.height = this.h; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(this.d.buffer), this.w, this.h), 0, 0); return c; }
 }
+/** A finished picture that only ever gets drawn. A canvas each would do, but every canvas brings a whole drawing context with it, and
+ *  thousands of those make the browser stop and tidy up in the middle of a fight. One canvas is kept for making them; what comes out is only pixels. */
+let easel = null, bare = typeof OffscreenCanvas !== 'undefined' && typeof ImageBitmap !== 'undefined';
+export function picture(b) {
+  if (bare) try { easel ||= new OffscreenCanvas(8, 8); if (easel.width !== b.w) easel.width = b.w; if (easel.height !== b.h) easel.height = b.h; const g = easel.g ||= easel.getContext('2d', { willReadFrequently: true }); g.putImageData(new ImageData(new Uint8ClampedArray(b.d.buffer, b.d.byteOffset, b.w * b.h * 4), b.w, b.h), 0, 0); return easel.transferToImageBitmap(); } catch { bare = false; }
+  return Buf.prototype.canvas.call(b);
+}
 export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 export const dither = (x, y, v) => v * 16 > BAYER[(y & 3) * 4 + (x & 3)];
