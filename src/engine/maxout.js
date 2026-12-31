@@ -1,6 +1,6 @@
 // Maximum Output: one per technique, built from its most direct attack and pushed past what a body should survive.
 const HIT = new Set(['proj', 'beam', 'burst', 'cone', 'line', 'zone', 'touch', 'carve', 'dash', 'blink', 'swap', 'cmd', 'resonate']);
-export const MAX = { lv: 45, points: 10, output: 48, control: 34, uses: 150, flashes: 3 };
+export const MAX = { lv: 45, points: 10, output: 48, control: 34, uses: 150, flashes: 1 };
 const sum = s => s.do.reduce((a, d) => a + (HIT.has(d.k) ? (d.dmg || 0) * (d.n || 1) : 0), 0);
 export function addMax(T, from) {
   const L = T.skills.filter(s => !s.max && sum(s) > 0 && HIT.has(s.do[0].k)); const b = T.skills.find(s => s.id === from) || L.sort((x, y) => sum(y) - sum(x))[0]; if (!b || T.skills.some(s => s.max)) return; const tot = sum(b), slow = b.do.some(d => /zone|beam|line/.test(d.k)), k = slow ? 2.1 : Math.max(1.15, Math.min(20, Math.max(11, tot * 2.2)) / tot), up = (v, m) => v === undefined ? undefined : Math.round(v * m * 100) / 100;

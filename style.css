@@ -169,3 +169,4 @@ button{transition:background .12s,border-color .12s,transform .08s}button:active
 #dock .slot.maim[data-need=leg]::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath fill='%23d8a890' d='M5 1h4v7h3v1h1v3H5z'/%3E%3Cpath fill='%23ff4a5a' d='M1 1h2v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v2h-2v-1h-1v-1H9v-1H8V9H7V8H6V7H5V6H4V5H3V4H2V3H1z'/%3E%3C/svg%3E")}
 .beyond{color:#e8a0a8}
 p.note.bad{color:#ff8a90}
+#hud{transition:opacity .16s}body.void #hud{opacity:0;transition:none}

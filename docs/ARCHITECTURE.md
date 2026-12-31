@@ -43,6 +43,9 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `flair.js` | Hit counts, second wind, unleashing, poses, energy natures, entrances and last blows. `client/drama.js` draws the overlays |
 | `hurl.js` | Wound depth and bleeding, throwing weapons, blades left in people, walls and ground, and getting them back |
 | `traffic.js` | Cars: lanes and junctions, who is driving, taking a car from somebody (`JACK`), damage, lifting and throwing |
+| `roads.js` | The network cars drive on: lanes as edges, turns as curves, lights, stop signs, reserving a junction, level crossings, going round obstacles |
+| `sparks.js` | Flash strikes: the odds, the pause before it lands, and what a technique turns into when it catches |
+| `gut.js` | Internal bleeding after a blow to the stomach: pain, coughing, being sick, holding it |
 | `trains.js` | Timetables worked out from the clock alone, carriages as places of their own, boarding, passengers, open tracks |
 | `threat.js` | Threat levels, the squads and named fighters sent in answer, and who can follow whom at speed |
 | `relics.js` | Ancient relics: when and where a piece surfaces, its guards, and spirits that swallow one |
@@ -137,3 +140,17 @@ Movement of others is timed by the sender's tick (`App.heard`), not by when a me
 `engine/limbs.js` is the one table for it, shared by the rules, the sprites and the skill bar. `USE` lists what each pose takes, `limbsOf(skill)` what a technique takes, `artNeed` what a fighting move takes. `can(body, lost, need)` answers for a body: broken and missing limbs are out, prosthetics count, a technique can still be shaped through a broken arm if it needs only one, and spirits with spare arms never run out.
 
 `sim.able` gates every action before it costs anything; `attack` falls back from the wanted blow to a plain one, to a kick, to the head. `animOf` passes every pose through `fitPose` last, so a scripted string can never move a limb that is gone. In the drawing, `leads(anim)` reads off the poses which arm does the work, and `drawCharacter` turns the pose over (`flipPose`) when that arm is out; `grip` says which hand holds the weapon.
+
+## Towns, roads and who is on them
+
+`world.js` plans a town as blocks inside a ring road: tall buildings in the middle, shops along the high street, homes round it, parks and car parks spaced out. Street furniture stands on the kerb by rule, never at random. `def.tracks` run the whole width of the map outside every town, and `def.links` are the paved roads between towns. `tests/streets.test.js` checks that no building stands in a street, that streets join, and that no rail runs through a town.
+
+A car is always on an edge or on a junction curve of `z.roads` (`c.e`/`c.s` or `c.k`/`c.kd`), so it cannot leave its lane. It enters a junction only when nothing crosses it and there is room on the far side. People are kept off the road by `keepKerb`, which every civilian and calm resident passes through after moving; they cross on the paint.
+
+## Flash strikes
+
+Exact timing only sets `att.flash` up for `tryFlash`; `sparkOdds` decides whether it catches. A miss raises `e.sparkN`, which raises the next chance. `blackFlash` holds both people for `HOLD` ticks (`fx` `flash`), then lands (`flashgo`). `sparkCast` asks the same of a technique: always possible for the blessed trait, slightly for techniques marked `sparks`, and on an exact mark for anybody. `sparked(skill, name)` builds the one-off version from the skill's own steps, so a new technique needs nothing extra; a pack can name it in `sparks`. NPCs use `e.flashy`.
+
+## Blows to the stomach
+
+`rupture(e, n, src)` is the only way in. It ignores practice bouts and beasts and goes easy on new players. `tickBelly` runs the pain down and decides between a cough and being sick; `clutching` and `retching` choose the pose. `heal` settles it.

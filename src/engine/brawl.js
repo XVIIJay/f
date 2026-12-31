@@ -1,5 +1,5 @@
 // What a fist does when it lands properly: folding people in half, breaking their footing, leaving them dazed or out cold.
-import { clamp } from './util.js';
+import { ruptureOf } from './gut.js'; import { clamp } from './util.js';
 import { TICK } from './rules.js';
 import { has } from './combat.js'; import { signature, GLOVED } from './brutal.js';
 const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -20,7 +20,7 @@ export const brawl = {
   gut(e, t, bf, full) {
     if (t.dead || t.down || t.finBy || t.cmbBy || t.overwhelm || t.kind === 'c') return false; const r = this.ratio(e, t, 'str') * (bf ? 1.45 : 1) * (full ? 1.2 : 1) * (t.boss ? .62 : 1), A = AIM(e, t), z = this.zones[e.zone], n = Math.round(clamp(8 + 6 * r, 10, bf ? 32 : 26)), L = t.spar ? 0 : Math.min(4, (r < 1.5 ? 0 : r < 2.1 ? 1 : r < 2.9 ? 2 : 3) + (bf ? 1 : 0)), x = e.x + Math.cos(A) * 15, y = e.y + Math.sin(A) * 11; if (!z.solid(x, y)) { t.x = x; t.y = y; }
     const F = t.fold = { t: n, n, a: A, r }; t.act = t.dodge = t.dash = t.thrown = null; t.guard = false; if (t.channel) this.stopChannel(t); t.vx = t.vy = 0; t.stagger = n + 6; t.face = A + Math.PI; this.setDir(t, t.face); e.act = { kind: 'X', t: 0, w: 1, a: 1, end: n + 9, ang: A, anim: 'gut', m: {} }; e.vx = e.vy = 0; e.face = A; this.setDir(e, A);
-    this.fx(t, { e: 'gut', id: t.id, by: e.id, x: t.x, y: t.y, a: A, n: L, bf: bf ? 1 : 0, r: Math.round(r * 10) / 10 }, 700); if (t.stm !== undefined) { t.stm = Math.max(0, t.stm - 22 - 12 * r); t.stWait = 50; } if (L) { this.hurt(t, Math.min(t.hp * .5, t.maxHp * .01 * L * (t.boss ? .3 : 1)), e, { dot: 'gut' }); if (t.body) this.wear(t, 'torso', 5 + 5 * L); this.addStatus(t, 'bleed', 1 + L, e); } this.unbalance(t, e, 1.5 + r, 0); this.count(e, 'guts');
+    this.fx(t, { e: 'gut', id: t.id, by: e.id, x: t.x, y: t.y, a: A, n: L, bf: bf ? 1 : 0, r: Math.round(r * 10) / 10 }, 700); if (t.stm !== undefined) { t.stm = Math.max(0, t.stm - 22 - 12 * r); t.stWait = 50; } if (L) { this.hurt(t, Math.min(t.hp * .5, t.maxHp * .01 * L * (t.boss ? .3 : 1)), e, { dot: 'gut' }); if (t.body) this.wear(t, 'torso', 5 + 5 * L); this.addStatus(t, 'bleed', 1 + L, e); } this.unbalance(t, e, 1.5 + r, 0); this.count(e, 'guts'); if (!t.dead) this.rupture(t, ruptureOf(r, bf, full), e);
     this.later(n, () => { if (t.fold !== F) return; t.fold = null; if (t.dead || t.down || t.zone !== e.zone) return; if (L) this.fx(t, { e: 'cough', id: t.id, x: t.x, y: t.y - 14, a: A + Math.PI, n: L }); const G = GLOVED[e.weapon?.id]; if (G && !t.spar) { this.fx(t, { e: 'txt', x: t.x, y: t.y - 60, s: G[0].toUpperCase(), c: '#ffb08a' }); G[1](this, e, t, r); } this.launch(e, t, A, clamp(165 * r ** 1.3, 120, 1300), 1 + .12 * L); if (bf) { this.addStatus(t, 'daze', clamp(2.5 + 1.5 * r, 4, 8), e); if (r > 1.9 && Math.random() < .5) this.later(14, () => this.sleepNow(t, e)); } }); return true;
   },
   tickBrawl(e) { if (e.fold) { e.vx = e.vy = 0; e.mx = e.my = 0; e.stagger = Math.max(e.stagger || 0, 2); if (--e.fold.t < -10) e.fold = null; } if (e.sg && e.sgT < this.tick - 45) e.sg = Math.max(0, e.sg - 14 / TICK); },
