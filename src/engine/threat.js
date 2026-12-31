@@ -26,7 +26,7 @@ export const threat = {
   stalk(p) {
     const c = p.hostCh || p.ch, T = this.tick; if (!c.prey) return; this.coolOff(p, c);
     const l = levelOf(c.prey), z = this.zones[p.zone]; if (p.huntAt) { if (T < p.huntAt || p.down || p.dead || p.duel || z.indoor && l < 4) return; p.huntAt = 0; return this.sendHunters(p); }
-    if (!l || p.cool || p.duel || p.huntT > T || this.huntersOf(p).length) return; const q = this.squadFor(p); p.huntAt = T + (l >= 4 ? 12 : 9) * TICK; p.send({ t: 'news', big: 1, k: 'hunt', text: l >= 5 ? 'They are sending the strongest' : 'You are being hunted' }); this.toast(p, `${q.n === 1 ? 'A sorcerer has' : q.n + ' sorcerers have'} been sent ${c.path === 'spirit' ? 'to exorcise you' : 'to carry out your sentence'}. Threat: ${this.threatName(l)}.`.replace('sorcerer', this.pack.threat?.who || 'sorcerer'), 'bad');
+    if (!l || p.cool || p.duel || p.huntT > T || this.huntersOf(p).length) return; if (!(p.noCall > T) && !p.down && !p.dead && this.callOut(p)) return; if (this.sentTo(p).length) return; const q = this.squadFor(p); p.huntAt = T + (l >= 4 ? 12 : 9) * TICK; p.send({ t: 'news', big: 1, k: 'hunt', text: l >= 5 ? 'They are sending the strongest' : 'You are being hunted' }); this.toast(p, `${q.n === 1 ? 'A sorcerer has' : q.n + ' sorcerers have'} been sent ${c.path === 'spirit' ? 'to exorcise you' : 'to carry out your sentence'}. Threat: ${this.threatName(l)}.`.replace('sorcerer', this.pack.threat?.who || 'sorcerer'), 'bad');
   },
   /** Lie low and the noise dies down: slowly at first sight, steadily after, until nobody is looking at all. Killing again starts it over; so does fighting. */
   coolOff(p, c) {
@@ -51,7 +51,7 @@ export const threat = {
   /** They do not die here. Beaten, they get out, and somebody writes a longer report. */
   standDown(e, by) { e.gone = 1; const T = e.techDef; this.fx(e, { e: 'phase', x: e.x, y: e.y - 18, c: T?.c || '#ffffff' }, 700); if (by?.kind !== 'p') return; const c = by.hostCh || by.ch; this.gainXp(by, 400 + e.lvl * 90); this.feat(by, 25, 'survived ' + e.name); this.count(by, 'responders'); c.prey = Math.max(0, (c.prey || 0) * .75); by.huntT = this.tick + 300 * TICK; by.huntAt = 0; for (const q of this.players.values()) q.send({ t: 'news', big: 1, k: 'raid', text: `${e.name} was forced to withdraw` }); },
   /** It is over, one way or another. */
-  callOff(p) { for (const e of this.huntersOf(p)) { e.gone = 1; this.fx(e, { e: 'poof', x: e.x, y: e.y }); } const c = p.hostCh || p.ch; if (c.prey) { c.prey = 0; this.sheetDirty(p); } p.huntAt = 0; p.huntT = this.tick + 60 * TICK; p.spree = []; },
+  callOff(p) { this.settleCalls(p); for (const e of this.huntersOf(p)) { e.gone = 1; this.fx(e, { e: 'poof', x: e.x, y: e.y }); } const c = p.hostCh || p.ch; if (c.prey) { c.prey = 0; this.sheetDirty(p); } p.huntAt = 0; p.huntT = this.tick + 60 * TICK; p.spree = []; },
   /** How much of a moving fighter somebody can follow: 0 clearly, 9 hardly at all, 10 gone until the dash is over. Standing still, anybody can be seen. */
   blurOf(e, v, an) { if (e === v || e.dead || e.down || e.kind === 'c' || e.kind === 'b' || !/^(run|dodge)$/.test(an) || v.d?.M && v.ch?.trait === 'eyes') return 0; const P = q => (q.speed || 80) * (1 + (q.tier || 1) * .2) * (q.d?.U.has('sense') ? 1.18 : 1), k = P(e) * (e.d?.U.has('sense') ? 1 / 1.18 : 1) / P(v); if (e.dodge || e.dash) return k > 1.05 ? 10 : 0; return Math.round(clamp((k - 1.28) / .75, 0, 1) * 9); },
   /** Flash strikes belong to anybody good enough. */

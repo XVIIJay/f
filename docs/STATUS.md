@@ -25,7 +25,7 @@
 - Scenery that cracks, opens, collapses and is rebuilt in real time, shared online and saved
 - Training with ten generated exercises; quest-critical people who stay put; a trail to the next objective
 - Finishers for every weapon type and technique; protected starting grounds for each path
-- Shared-world server with accounts, parties, duels, contested PvP, trading and organisations
+- Shared-world server with accounts, parties, duels, open PvP outside safe places, trading and organisations
 
 ## Thin
 

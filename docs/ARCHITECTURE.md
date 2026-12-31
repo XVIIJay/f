@@ -61,6 +61,9 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `weather.js` | The sky as a pure function of world time, so server and clients agree; fronts of five spells that follow from one another; wind; `client/detail.js` adds seams, folds and hair light; `client/trees.js` draws the one tree every tree is, by season and weather; what weather does to sight and afflictions |
 | `grapple.js` | Everything done while holding someone, chasing a launched target, recovering in the air, counters |
 | `body.js` | What each injury does. The simulation, HUD and character sheet all read this one table |
+| `horrors.js`, `client/horrors.js` | Four kinds of effect a technique can have that are more than damage: `soul`, `doom`, `ask` and `rain`, and how they look |
+| `callouts.js` | Players sent after a player spirit on a rampage: who is asked, how they get there and back, what they are paid |
+| `bearers.js` | The moves a spirit gets from the pieces it has swallowed. `kitOf(pack, c)` is everything somebody can call on |
 | `client/thumbs.js` | Playing on a phone: `plan()` works out where every button, bar and card goes for a screen size, `Thumbs` puts them there and handles pages, holding, zoom, vibration and full screen |
 | `client/install.js`, `client/sw.js` | Putting the game on a device: the button and its steps, and the copy kept for a day without a connection. `server/app.js` supplies the manifest and the list of files; `tools/icon.js` draws the icons |
 | `admin.js` | Every power of the control room, each checking its own input. Who may use them is decided in `server/panel.js`; `client/admin.js` only draws and asks |

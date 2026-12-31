@@ -3,13 +3,13 @@
 // catch and become, that one time, something it has never been before.
 import { clamp } from './util.js'; import { has } from './combat.js'; 
 export const RED = '#d0102e', HOLD = 10, SPARK = { press: .08, chosen: .42, miss: .025, cap: .32, zone: 2.4, auto: .05, cast: .12, trade: .05 };
-const HURTS = /^(proj|beam|burst|zone|cone|carve|line|dash|plan|touch|cmd|swap|ratio|detonate|resonate|blink|condense)$/;
+const HURTS = /^(proj|beam|burst|zone|cone|carve|line|dash|plan|touch|soul|rain|doom|cmd|swap|ratio|detonate|resonate|blink|condense)$/;
 /** Can this skill catch at all? Something has to land. */
 export const catches = sk => !!sk && sk.id !== 'domain' && !sk.spark && (sk.do || []).some(d => HURTS.test(d.k) && ((d.dmg || 0) > .3 || d.k === 'ratio'));
 const memo = new WeakMap();
 /** What a skill turns into when it catches: a different move, built once out of what the first one was for. Nobody can choose to do it. */
 export function sparked(sk, name) {
-  let q = memo.get(sk); if (q) return q; const D = sk.do, main = D.filter(d => HURTS.test(d.k)).sort((a, b) => (b.dmg || 0) + (b.exDmg || 0) - (a.dmg || 0) - (a.exDmg || 0))[0], reps = main.n && main.k === 'proj' ? Math.min(4, main.n) : main.k === 'zone' ? 3 : main.k === 'beam' ? 3 : main.k === 'carve' || main.k === 'plan' ? Math.min(5, main.n || 1) : 1, d = clamp(((main.dmg || 1.6) * (main.k === 'ratio' ? main.crit || 2 : 1) * Math.max(1, reps * .8) + (main.exDmg || 0)) * 2.8, 10, 32), rng = main.rng || main.len || 190, r = Math.max(34, main.r || 40), st = [...new Map(D.flatMap(x => HURTS.test(x.k) ? x.st || [] : []).map(x => [x[0], x])).values(), ['paralyze', 1.1], ['expose', 3]], B = o => ({ k: 'burst', c: RED, shape: 'spark', st, ...o });
+  let q = memo.get(sk); if (q) return q; const D = sk.do, main = D.filter(d => HURTS.test(d.k)).sort((a, b) => (b.dmg || 0) + (b.exDmg || 0) - (a.dmg || 0) - (a.exDmg || 0))[0], reps = main.n && main.k === 'proj' ? Math.min(4, main.n) : main.k === 'zone' ? 3 : main.k === 'beam' ? 3 : main.k === 'carve' || main.k === 'plan' || main.k === 'rain' ? Math.min(5, main.n || 1) : 1, d = clamp(((main.dmg || 1.6) * (main.k === 'ratio' ? main.crit || 2 : 1) * Math.max(1, reps * .8) + (main.exDmg || 0)) * 2.8, 10, 32), rng = main.rng || main.len || 190, r = Math.max(34, main.r || 40), st = [...new Map(D.flatMap(x => HURTS.test(x.k) ? x.st || [] : []).map(x => [x[0], x])).values(), ['paralyze', 1.1], ['expose', 3]], B = o => ({ k: 'burst', c: RED, shape: 'spark', st, ...o });
   const keep = D.filter(x => !HURTS.test(x.k) && x.k !== 'lift' && x.k !== 'toggle'); let L;
   switch (main.k) {
     /* thrown things stop being thrown: one black line, and whatever stood at the end of it */
@@ -18,7 +18,7 @@ export function sparked(sk, name) {
     case 'zone': L = [B({ at: 'aim', rng, r: r * 1.5, dmg: d * .2, pull: 420, shape: 'swirl' }), { k: 'zone', at: 'aim', rng, r: r * .9, dur: 30, every: 6, dmg: d * .06, pull: 300, c: RED, shape: 'orb' }, B({ d: 26, at: 'aim', rng, r: r * 1.7, dmg: d * .66, knock: 620 })]; break;
     case 'line': L = [-.34, .34, 0].map((turn, i) => ({ ...main, d: i * 2, turn, n: (main.n || 6) + 2, r: r * .8, dmg: d * (turn ? .2 : .42), st, c: RED, gap: 1 })); break;
     case 'dash': case 'blink': case 'plan': L = [{ k: 'plan', n: 5, dist: 170, dmg: d * .13, c: RED }, B({ d: 31, r: 84, dmg: d * .55, knock: 520 })]; break;
-    case 'touch': L = [{ k: 'blink', rng: 120, behind: 1, c: RED }, { k: 'carve', d: 3, rng: 60, n: 5, r: 26, gap: 1, dmg: d * .09, c: RED }, B({ d: 12, r: 70, dmg: d * .7, knock: 560, shape: 'crush' })]; break;
+    case 'touch': case 'soul': L = [{ k: 'blink', rng: 120, behind: 1, c: RED }, { k: 'carve', d: 3, rng: 60, n: 5, r: 26, gap: 1, dmg: d * .09, c: RED }, B({ d: 12, r: 70, dmg: d * .7, knock: 560, shape: 'crush' })]; break;
     case 'cmd': L = [{ ...main, r: (main.r || 130) * 1.6, arc: 6.3, dmg: d * .55, st, back: (main.back || 1) * .5, c: RED }, B({ d: 8, r: (main.r || 130) * 1.1, dmg: d * .4, knock: 480, quiet: 1 })]; break;
     case 'swap': L = [{ ...main, c: RED }, { k: 'blink', d: 3, rng: 240, behind: 1, c: RED }, B({ d: 5, r: 58, dmg: d * .3, knock: 20 }), { k: 'swap', d: 11, rng: 260, c: RED }, B({ d: 14, r: 86, dmg: d * .6, knock: 640 })]; break;
     /* seven cuts at once, and then the three that were owed */
