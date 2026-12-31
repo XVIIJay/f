@@ -29,3 +29,5 @@ export function noise(x, y, s) {
 export function besideCar(x, y, cx, cy, a) { const hx = 20 + 16 * Math.abs(Math.cos(a)), hy = 11 + 13 * Math.abs(Math.sin(a)), dx = x - cx, dy = y - (cy - 3), ox = hx - Math.abs(dx), oy = hy - Math.abs(dy); if (ox <= 0 || oy <= 0) return null; return ox < oy ? [Math.min(ox, 5) * (dx < 0 ? -1 : 1), 0] : [0, Math.min(oy, 5) * (dy < 0 ? -1 : 1)]; }
 /** A whole body fits here, not only the middle of one. The same corners that walking uses. */
 export const roomy = (z, x, y) => !z.solid(x, y) && !z.solid(x - 5, y - 3) && !z.solid(x + 5, y - 3) && !z.solid(x - 5, y + 3) && !z.solid(x + 5, y + 3);
+/** Seconds as people say them: 2h 05m, 14m, 40s. */
+export const fmtTime = s => { s = Math.ceil(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${String(m).padStart(2, '0')}m` : m ? `${m}m` : `${s}s`; };

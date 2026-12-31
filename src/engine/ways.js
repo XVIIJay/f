@@ -50,7 +50,7 @@ export const ways = {
   dailyDone(p, t) {
     const c = p.ch, D = c.day; this.toast(p, `Done for today: ${DAILY[t.i][2].replace('{n}', t.of)}`, 'quest'); this.fx(p, { e: 'quest', id: p.id }); this.count(p, 'daily'); this.gain(p, { xp: this.share(c, .16), money: 60 + c.lvl * 14, rankXp: 8 + c.lvl * .4 | 0 }); c.week.n++;
     if (!D.got && D.L.every(q => q.n >= q.of)) { D.got = 1; const I = ['medkit', 'tonic', 'core', 'crystal'].filter(k => this.pack.items[k]); this.gain(p, { xp: this.share(c, .3), money: 150 + c.lvl * 30, item: { [I[Math.random() * I.length | 0]]: 2 } }); this.toast(p, 'The whole list. A new one is waiting tomorrow.', 'good'); }
-    if (!c.week.got && c.week.n >= c.week.of) { c.week.got = 1; c.ap += 2; this.gain(p, { sp: 1, xp: this.share(c, .6), money: 500 + c.lvl * 60 }); this.toast(p, 'A full week of it. +1 skill point, +2 attribute points.', 'good'); } this.sheetDirty(p);
+    if (!c.week.got && c.week.n >= c.week.of) { c.week.got = 1; this.giveLife(p, 'A whole week of it.'); c.ap += 2; this.gain(p, { sp: 1, xp: this.share(c, .6), money: 500 + c.lvl * 60 }); this.toast(p, 'A full week of it. +1 skill point, +2 attribute points.', 'good'); } this.sheetDirty(p);
   },
   /** Collecting for a stop on a long road. */
   claimMile(p, k) { const c = p.ch; if (p.hostCh || !Object.hasOwn(MILES, k) || !milesFor(c.path).includes(k)) return; const at = mileAt(c, k), got = (c.miles ||= {})[k] || 0; if (at <= got) return; c.miles[k] = got + 1; const t = got + 1; this.gain(p, { xp: this.share(c, [.1, .16, .24, .36, .55][t - 1]), money: [80, 250, 700, 1800, 5000][t - 1], ...(t === 5 ? { sp: 1 } : {}) }); if (t >= 3) { c.ap += t - 2; this.toast(p, `+${t - 2} attribute point${t > 3 ? 's' : ''}`, 'good'); } this.sheetDirty(p); },

@@ -48,6 +48,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `grades.js` | Assessments for the living: what each grade asks for, how it is marked, whose side a sorcerer is on, and what a body without energy cannot keep |
 | `swim.js` | Water in the open world: getting in, floating, ducking under, climbing out, and what can still be done meanwhile |
 | `pins.js` | Marks people put on their own map |
+| `lives.js` | Lives that come back: `giveLife` is the only way one is returned, `waysBack` is the list people see |
 | `gut.js` | Internal bleeding after a blow to the stomach: pain, coughing, being sick, holding it |
 | `trains.js` | Timetables worked out from the clock alone, carriages as places of their own, boarding, passengers, open tracks |
 | `threat.js` | Threat levels, the squads and named fighters sent in answer, and who can follow whom at speed |
