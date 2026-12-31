@@ -15,3 +15,5 @@
 - **Few words on screen.** Floating words are only for a flash strike, a technique's name or a new level (`say: 1` in `fx.num`). Never add one for grabs, dodges, staggers, throws and the like: the animation has to show it.
 - **The map is planned.** Rails never run through a town, streets always join, furniture stands on the kerb by rule, and nothing solid stands in a road. Cars only move along `z.roads`; people pass through `keepKerb`. `tests/streets.test.js` holds this.
 - **Flash strikes are rare.** They go through `sparkOdds`; never hand one out directly, and never ask players for more than a few. A new technique gets its one-off version from `sparked` by itself; give it a name in the pack's `sparks`.
+- **Sorcerers do not hunt their own.** Anything that hands out work or spawns targets for it checks `ownKind`. `tests/grades.test.js` holds this.
+- **No energy means none.** A character whose trait has `noCe` never gains a technique, energy or anything from the `SEALED` branches, by any route; `hollow` enforces it on every refresh, and every new way to gain power has to respect it.

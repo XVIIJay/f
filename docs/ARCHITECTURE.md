@@ -45,6 +45,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `traffic.js` | Cars: lanes and junctions, who is driving, taking a car from somebody (`JACK`), damage, lifting and throwing |
 | `roads.js` | The network cars drive on: lanes as edges, turns as curves, lights, stop signs, reserving a junction, level crossings, going round obstacles |
 | `sparks.js` | Flash strikes: the odds, the pause before it lands, and what a technique turns into when it catches |
+| `grades.js` | Assessments for the living: what each grade asks for, how it is marked, whose side a sorcerer is on, and what a body without energy cannot keep |
 | `gut.js` | Internal bleeding after a blow to the stomach: pain, coughing, being sick, holding it |
 | `trains.js` | Timetables worked out from the clock alone, carriages as places of their own, boarding, passengers, open tracks |
 | `threat.js` | Threat levels, the squads and named fighters sent in answer, and who can follow whom at speed |
@@ -154,3 +155,9 @@ Exact timing only sets `att.flash` up for `tryFlash`; `sparkOdds` decides whethe
 ## Blows to the stomach
 
 `rupture(e, n, src)` is the only way in. It ignores practice bouts and beasts and goes easy on new players. `tickBelly` runs the pain down and decides between a cough and being sick; `clutching` and `retching` choose the pose. `heal` settles it.
+
+## Grades
+
+`PARTS` lists the parts of each assessment by the grade somebody holds now. An assessment is an ordinary board quest with `exam: 1` and step kinds of its own (`xclear`, `xfree`, `xhold`, `xduel`), run by `tickExam`; whatever it spawns carries `askQ` and the number of its part in `askS`. `endExam` marks it, `failExam` is the only way to lose one. Rogues and spirits still use `startExam` as before. `gradeInfo` is what the client shows. `ownKind(character, mob)` answers whether a target is on the same side; anything that generates work has to ask it.
+
+`sim.forget(character)` ends a character from outside the world: relics, titles, organisations and passengers are released first.

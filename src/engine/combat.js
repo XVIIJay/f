@@ -1,5 +1,5 @@
 // Combat resolution: melee state machine, hit pipeline, injuries, technique steps, projectiles, zones, domains.
-import { clamp, dist, angDiff, TAU, roomy } from './util.js';
+import { OWL } from './beasts.js'; import { clamp, dist, angDiff, TAU, roomy } from './util.js';
 import { hurtMods, partState, mend, EFFECT } from './body.js'; import { can, isOut, grip, limbsOf, needOfBlow, whyNot } from './limbs.js'; import { SPARK } from './sparks.js'; import { MOVES, STATUS, REGIONS, injury, tierFactor, TICK, TRAITS } from './rules.js';
 const S15 = TICK / 2;
 export const has = (e, s) => (e.st[s] || 0) > 0;
@@ -23,11 +23,12 @@ export const combat = {
     // elements answer each other
     if (id === 'soaked' && has(e, 'burn')) { delete e.st.burn; this.fx(e, { e: 'txt', x: e.x, y: e.y - 48, s: 'DOUSED', c: '#8ac4f0' }); } if (id === 'burn' && has(e, 'soaked')) { delete e.st.soaked; sec *= .4; } if (id === 'burn') delete e.st.frozen; if ((id === 'paralyze' || id === 'frozen') && has(e, 'soaked')) sec *= 1.7;
     const max = STATUS[id].max; if (max) { const K = e.stk ||= {}; K[id] = Math.min(max, (has(e, id) ? K[id] || 1 : 0) + 1); }
+    if (id === 'paralyze') { const c = src?.mob?.kit === 'owl' ? OWL : src?.techDef?.zap || 0; if (c !== (e.joltC || 0)) { e.joltC = c; this.fx(e, { e: 'jolt', id: e.id, x: e.x, y: e.y - 14, c: c || undefined }); } }
     e.st[id] = Math.max(e.st[id] || 0, Math.round(sec * TICK)); if (src && STATUS[id].dot) e.dotBy = src.id;
   },
   tickStatus(e) {
     if (this.tick % S15 === 0 && (e.wd > 0 || e.stuck || e.st.bleed > 0 || e.st.hemorrhage > 0 || e.st.pierced > 0)) { this.tickWound(e); if (e.dead) return; }
-    for (const k in e.st) { if (!(e.st[k] > 0)) { delete e.st[k]; continue; } e.st[k]--; const S = STATUS[k]; if (k === 'paralyze' && (this.tick + e.id) % 24 === 0) { e.stagger = Math.max(e.stagger || 0, e.boss ? 2 : 6); if (e.stm !== undefined) e.stm = Math.max(0, e.stm - 7); this.fx(e, { e: 'jolt', id: e.id, x: e.x, y: e.y - 14 }); } if (this.tick % S15 === 0) { if (k === 'facebleed') this.hurt(e, Math.max(1, e.maxHp * (e.faceDps || .003) / 2), this.ents.get(e.dotBy), { dot: k }); if (S.dot) this.hurt(e, Math.max(1, e.maxHp * S.dot / 2 * (S.max ? e.stk?.[k] || 1 : 1) * (e.boss ? .15 : e.kind === 'm' ? .8 : this.ents.get(e.dotBy)?.kind === 'p' ? 1 : .8)), this.ents.get(e.dotBy), { dot: k }); if (S.hot && !e.dead) this.heal(e, e.maxHp * S.hot / 2, true); } }
+    for (const k in e.st) { if (!(e.st[k] > 0)) { delete e.st[k]; continue; } e.st[k]--; const S = STATUS[k]; if (k === 'paralyze' && (this.tick + e.id) % 24 === 0) { e.stagger = Math.max(e.stagger || 0, e.boss ? 2 : 6); if (e.stm !== undefined) e.stm = Math.max(0, e.stm - 7); this.fx(e, { e: 'jolt', id: e.id, x: e.x, y: e.y - 14, c: e.joltC || undefined }); } if (this.tick % S15 === 0) { if (k === 'facebleed') this.hurt(e, Math.max(1, e.maxHp * (e.faceDps || .003) / 2), this.ents.get(e.dotBy), { dot: k }); if (S.dot) this.hurt(e, Math.max(1, e.maxHp * S.dot / 2 * (S.max ? e.stk?.[k] || 1 : 1) * (e.boss ? .15 : e.kind === 'm' ? .8 : this.ents.get(e.dotBy)?.kind === 'p' ? 1 : .8)), this.ents.get(e.dotBy), { dot: k }); if (S.hot && !e.dead) this.heal(e, e.maxHp * S.hot / 2, true); } }
   },
   stat(e, f) { let v = 1; for (const k in e.st) if (STATUS[k][f] !== undefined) v *= STATUS[k][f]; return v; },
   heal(e, n, quiet) { if (e.dead) return; if (e.belly) this.easeBelly(e, n / e.maxHp * 80); if (has(e, 'poison') && !quiet) n *= .5; const b = e.hp; e.hp = Math.min(e.maxHp, e.hp + n); if (!quiet && e.hp - b > 1) this.fx(e, { e: 'num', x: e.x, y: e.y - 40, v: Math.round(e.hp - b), c: 'heal' }); },

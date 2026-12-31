@@ -75,6 +75,7 @@ export const ways = {
   },
   /** Timers, companions and trouble along the way. Runs with the other proximity steps. */
   tickAsks(p) {
+    this.tickExam(p);
     const c = p.ch, T = this.tick; for (const id in c.quests) { const Q = this.questDef[id], q = c.quests[id], s = Q?.steps[q.i]; if (!Q?.side || !s) continue; const at = s.at, d = at && p.zone === at.zone ? dist(p, at) : 1e9, trouble = n => { if (!s.amb || q.amb || Math.random() > s.amb * .06 * n) return; q.amb = 1; const human = c.path !== 'guardian' || Math.random() < .3, L = this.pack.mobs.filter(m => !m.boss && !m.summon && !m.overwhelm && !!m.human === human && m.faction !== 'society' && m.lvl <= p.lvl + 3).sort((a, b) => b.lvl - a.lvl), M = L[Math.random() * Math.min(3, L.length) | 0]; if (!M) return; for (let i = 0; i < 2 + (p.lvl > 20 ? 1 : 0); i++) { const f = this.zones[p.zone].freeNear((p.x + Math.cos(i * 2.1) * 170) / TS | 0, (p.y + Math.sin(i * 2.1) * 130) / TS | 0, 6), e = this.spawnMob(M.id, p.zone, f.x, f.y, { lvl: Math.max(1, p.lvl - 1), life: 60 * TICK }); if (e) this.setOn(e, p); } this.toast(p, 'You were followed.', 'bad'); };
       if (s.t === 'goto' && s.sec) { q.until ||= T + s.sec * TICK; q.left = Math.max(0, Math.ceil((q.until - T) / TICK)); if (T % 30 < 15) this.sheetDirty(p); trouble(1); if (T > q.until) { this.dropAsk(p, id, 'Too late.'); continue; } }
       else if (s.t === 'wait') { if (d < 66 && !p.moving) { q.t = (q.t || 0) + 1; q.n = Math.floor(q.t / 2); if (q.t % 2 === 0) this.sheetDirty(p); trouble(2); if (q.n >= s.sec) this.advance(p, id); } }
@@ -83,7 +84,7 @@ export const ways = {
     }
   },
   /** A death that counts toward somebody's errand. */
-  askKill(p, e) { const id = e.askQ, q = id && p.ch.quests[id], s = q && this.questDef[id]?.steps[q.i]; if (s?.t !== 'clear') return; q.n = (q.n || 0) + 1; this.sheetDirty(p); if (q.n >= s.n) this.advance(p, id); },
+  askKill(p, e) { const id = e.askQ, q = id && p.ch.quests[id], s = q && this.questDef[id]?.steps[q.i]; if (s && this.questDef[id].exam) return this.examKill(p, id, q, s, e); if (s?.t !== 'clear') return; q.n = (q.n || 0) + 1; this.sheetDirty(p); if (q.n >= s.n) this.advance(p, id); },
   dropAsk(p, id, why) { const c = p.ch; delete c.quests[id]; delete this.questDef[id]; if (c.boardQ) delete c.boardQ[id]; for (const e of this.ents.values()) { if (e.followQ === id) { e.follow = 0; e.followQ = 0; } if (e.askQ === id) e.gone = 1; } if (c.track === id) c.track = Object.keys(c.quests)[0] || null; this.toast(p, why, 'bad'); this.sheetDirty(p); },
   /** People who are waiting for an answer, or walking beside you. True when that is all they are doing. */
   thinkAsk(e) {

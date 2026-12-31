@@ -1,12 +1,13 @@
 // Physical combat beyond the basic chain: flash steps, speed blitzes, grabs, barrages, charged blows, impaling,
 // bloodied faces and disarming. Everything here scales on how the two fighters compare.
 import { clamp, dist, angDiff } from './util.js';
-import { TICK, NODES } from './rules.js';
+import { TICK, NODES, TRAITS } from './rules.js';
 import { has, BLUNT } from './combat.js'; import { throwable } from './hurl.js'; import { liftNeed } from './traffic.js'; import { ripKey } from './uniform.js'; import { hurtMods } from './body.js'; import { limbsOf } from './limbs.js';
 const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 export const moves = {
   /** a compared to b: str = physical power, spd = speed, out = technique output. 1 = equal. */
-  ratio(a, b, k) { const v = e => k === 'str' ? (e.phys || 8) * this.stat(e, 'dmg') * (e.reinf ? 1.22 : 1) : k === 'spd' ? (e.speed || 80) * this.stat(e, 'speed') * (1 + (e.tier || 1) * .09) : (e.tech || 8); return clamp(v(a) / Math.max(1, v(b)), .03, 40); },
+  ratio(a, b, k) { const v = e => k === 'str' ? (e.phys || 8) * this.stat(e, 'dmg') * (e.reinf ? 1.22 : 1) : k === 'spd' ? (e.speed || 80) * this.stat(e, 'speed') * (1 + (e.tier || 1) * .09) : (e.tech || 8); const r = v(a) / Math.max(1, v(b)), top = r > 1 ? a : b; /* people who are both still learning are closer than the numbers say. A body born without energy was never that kind of beginner */
+    return clamp(r ** clamp(.4 + ((top.lvl ?? 40) - 3) * .025, top.ch?.trait && !top.maxCe && TRAITS[top.ch.trait]?.noCe ? .75 : .4, 1), .03, 40); },
   // ---- flash step ----------------------------------------------------
   flashStep(e, ang, moving) {
     const T = this.tick; if (e.dead || e.down || e.fin || e.finBy || e.heldBy || e.hold || e.stagger > 0 || e.dodge && e.dodge.t < 3 || has(e, 'stun') || has(e, 'frozen') || has(e, 'paralyze') || e.body && hurtMods(e.body, e.lost).noRun) return e.body && hurtMods(e.body, e.lost).noRun ? this.deny(e, 'Not on that leg') : false;

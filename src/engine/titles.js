@@ -3,6 +3,9 @@ import { TICK } from './rules.js';
 const LAPSE = 14 * 864e5;
 /** Records go to whoever has the most, once somebody has enough to count. */
 export const RECORDS = { flash: { stat: 'flash', min: 4 }, kill: { stat: 'kill', min: 100 }, arena: { stat: 'arena', min: 5 }, beatdowns: { stat: 'beatdowns', min: 10 } };
+/** Being the one everybody means is not only a word. */
+const CROWN = { hp: .25, physDmg: .2, techDmg: .2, def: .2, speed: .08, ce: .2, st: .2 }, FIRST = { hp: .5, physDmg: .4, techDmg: .4, def: .4, speed: .15, ce: .4, st: .4 };
+export const crownMods = (T, id) => T?.strongest?.hist[0]?.id === id ? [{ mods: FIRST }] : T?.strongest?.now?.id === id ? [{ mods: CROWN }] : [];
 const WORDS = { strongest: ['The Strongest', 'Reach the top grade while nobody holds it, or defeat whoever does.'], first: ['Strongest in History', 'The first person who was ever The Strongest. This one cannot be taken.'], flash: ['Never Misses', 'Most flash strikes landed.'], kill: ['The Exterminator', 'Most enemies put down.'], arena: ['Pit Champion', 'Deepest run in the arena.'], beatdowns: ['Public Menace', 'Most people beaten into the pavement.'] };
 export const titles = {
   setupTitles(saved) { this.titles = saved && typeof saved === 'object' ? saved : {}; for (const k of ['strongest', ...Object.keys(RECORDS)]) { const T = this.titles[k] ||= { now: null, hist: [] }; T.hist = Array.isArray(T.hist) ? T.hist : []; } },
@@ -11,9 +14,9 @@ export const titles = {
   /** Hand a title over, and write it down. */
   crown(k, c, how, from) {
     const T = this.titles[k], now = Date.now(), old = T.now; if (old?.id === c.id) return; if (T.hist.length) T.hist.at(-1).to ??= now; T.now = { id: c.id, n: c.name, at: now, seen: now, v: k === 'strongest' ? c.lvl : c.stats?.[RECORDS[k].stat] || 0 }; T.hist.push({ id: c.id, n: c.name, at: now, how, from: from || old?.n || null }); if (T.hist.length > 80) T.hist.splice(1, 1); const W = this.titleWord(k)[0], first = k === 'strongest' && T.hist.length === 1;
-    if (k === 'strongest') this.broadcast({ t: 'news', k: 'crown', big: 1, h: W, text: first ? `${c.name} is ${W}. The first anybody has ever called that.` : how === 'took' ? `${c.name} has defeated ${from || old?.n}. ${c.name} is ${W} now.` : `${c.name} is ${W}.` }); else this.broadcast({ t: 'news', k: 'raid', text: `${c.name} is now known as ${W}.` }); for (const p of this.players.values()) if ([c.id, old?.id].includes((p.hostCh || p.ch).id)) { this.redescribe(p); if ((p.hostCh || p.ch).id === c.id) this.fx(p, { e: 'crown', id: p.id, x: p.x, y: p.y }, 900); } this.onTitle?.();
+    if (k === 'strongest') this.broadcast({ t: 'news', k: 'crown', big: 1, h: W, text: first ? `${c.name} is ${W}. The first anybody has ever called that.` : how === 'took' ? `${c.name} has defeated ${from || old?.n}. ${c.name} is ${W} now.` : `${c.name} is ${W}.` }); else this.broadcast({ t: 'news', k: 'raid', text: `${c.name} is now known as ${W}.` }); for (const p of this.players.values()) if ([c.id, old?.id].includes((p.hostCh || p.ch).id)) { this.redescribe(p); this.refresh(p); if ((p.hostCh || p.ch).id === c.id) this.fx(p, { e: 'crown', id: p.id, x: p.x, y: p.y }, 900); } this.onTitle?.();
   },
-  vacate(k, why) { const T = this.titles[k]; if (!T.now) return; if (T.hist.length) { T.hist.at(-1).to = Date.now(); T.hist.at(-1).end = why; } if (k === 'strongest') this.broadcast({ t: 'news', k: 'raid', text: `Nobody is ${this.titleWord(k)[0]} any more. ${T.now.n} ${why}.` }); T.now = null; this.onTitle?.(); },
+  vacate(k, why) { const T = this.titles[k]; if (!T.now) return; if (T.hist.length) { T.hist.at(-1).to = Date.now(); T.hist.at(-1).end = why; } if (k === 'strongest') this.broadcast({ t: 'news', k: 'raid', text: `Nobody is ${this.titleWord(k)[0]} any more. ${T.now.n} ${why}.` }); const id = T.now.id; T.now = null; for (const p of this.players.values()) if ((p.hostCh || p.ch).id === id) this.refresh(p); this.onTitle?.(); },
   /** Somebody beat somebody. If a title was on the line, it moves, whatever grade the winner is. */
   bested(loser, by) { const T = this.titles.strongest; if (T.now?.id !== loser.id) return; if (by?.kind === 'p') { const c = by.hostCh || by.ch; if (c.id !== loser.id && !this.barred(c)) this.crown('strongest', c, 'took', loser.name); } },
   barred(c) { return !!c.tested && !this.sandbox; },
