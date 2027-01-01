@@ -59,7 +59,13 @@ export const vessel = {
   waitFor(p, S) { const c = p.hostCh, f = fitOf(c); return VESSEL.wait[f] + [14, 9, 9][f] * shareOf(S) + (p.late || 0); },
   strikesFor(c, S) { const x = shareOf(S), f = fitOf(c), more = (x >= .5 ? 1 : 0) + (x >= .75 ? 1 : 0); return f === 2 ? 1 + more : f ? 3 + more : 5 + (more ? 1 : 0); },
   /** The pieces know each other. Whoever carries one can feel another. */
-  feelsPieces(p, S) { let b = null, d = 900; for (const f of S.loose) if ((f.z || 'world') === p.zone && !p.domIn) { const q = Math.hypot(f.x - p.x, f.y - p.y); if (q < d) { d = q; b = f; } } if (!b || p.felt === b.eid) return; p.felt = b.eid; this.toast(p, `Something in you turns over. There is another piece ${d < 160 ? 'right here' : 'to the ' + WAY[Math.round(((Math.atan2(b.y - p.y, b.x - p.x) + 6.2832) % 6.2832) / .7854) % 8]}.`, 'quest'); },
+  feelsPieces(p, S) {
+    const L = S.loose.filter(f => f.eid), key = L.map(f => f.eid).join(); if (p.kin === key) return; const was = p.kin === undefined ? null : new Set(p.kin.split(',').map(Number)), fresh = L.filter(f => !was?.has(f.eid)); p.kin = key; this.soulState(p); if (!fresh.length) return;
+    if (!was && fresh.length > 1) return this.toast(p, `Something in you turns over. ${fresh.length} more pieces are out there, and you know where.`, 'quest');
+    for (const f of fresh.slice(0, 3)) { const d = (f.z || 'world') === p.zone && !p.domIn ? Math.hypot(f.x - p.x, f.y - p.y) : 1e9; this.toast(p, `Something in you turns over. There is another piece ${d < 160 ? 'right here' : d < 900 ? 'to the ' + WAY[Math.round(((Math.atan2(f.y - p.y, f.x - p.x) + 6.2832) % 6.2832) / .7854) % 8] : 'out there: ' + this.placeName(f)}.`, 'quest'); }
+  },
+  /** What the one carrying them can point at, asleep or awake: every piece that is lying somewhere, and none that is in somebody's pocket. */
+  kinOf(S) { return S.loose.filter(f => f.eid).map(f => [f.z || 'world', Math.round(f.x), Math.round(f.y), this.placeName(f)]); },
   /** A mouth opens in the hand that holds it. */
   gulp(p, S) { const c = p.ch; if (!(c.frags?.[S.id] > 0)) return false; this.fx(p, { e: 'phase', x: p.x, y: p.y - 14, c: S.vmC }); p.hostSend?.({ t: 'toast', s: 'A mouth opens in the palm of your hand, and the piece you were carrying is gone.', k: 'bad' }); this.eat(p, S.id); return true; },
   /** Is this somebody an oath protects? People, all of them. Spirits were never part of it. */
