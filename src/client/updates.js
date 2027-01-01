@@ -1,6 +1,9 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.53.3', name: 'A Proper Monster', date: '1 January 2027', lead: 'One very important boss finally looks the part.',
+    Changed: ['The last form of the soul-shaper you meet at the crossing has been redrawn: bulky and hard all over, with plated arms and legs, claws, fangs, quills and a tail.'],
+    Fixed: ['The preview on the title screen showed the same boss as an ordinary bald person without a shirt. It shows the real one now.'] },
   { v: '0.53.2', name: 'The Whole List', date: '1 January 2027', lead: 'The preview of the next expansion now has everything in it.',
     Changed: ['The preview on the title screen covers the full plan: every chapter of the story in order, all the techniques with the moves that were still missing, new ways of fighting, eight bosses, the new places, and who arrives or comes back different. The chapters give away what happens, so skip that part if you would rather find out.'] },
   { v: '0.53.1', name: 'What Is Coming', date: '1 January 2027', lead: 'The first look at the next expansion was all shadows. Now it tells you what is in it.',
