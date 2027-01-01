@@ -10,7 +10,7 @@ export const stature = {
   /** Poison, fire, blood and everything else that takes a share of a life asks whose life it is. */
   lifeShare(e, src) { if (!e.lore) return 1; return Math.max(STATURE.least, tierFactor(src?.tier ?? 1, e.tier || 1)); },
   /** Spirits knit themselves together, and a few people can do the same with what they have. */
-  tickStature(e, n) { if (!e.lore || e.dead || e.hp >= e.maxHp || !(e.app?.curse || e.def?.rct) || e.st.silence > 0 || e.st.burnout > 0) return; e.hp = Math.min(e.maxHp, e.hp + e.maxHp * STATURE.mend * n / 15 * Math.min(1, e.lore / 3)); },
+  tickStature(e, n) { if (e.lore && !e.dead && e.lost && (e.app?.curse || e.def?.rct) && !(e.st.silence > 0)) { const k = ['armL', 'armR', 'legL', 'legR'].find(k => e.lost[k] === 1); if (k) this.growLimb(e, k, n / 300); } if (!e.lore || e.dead || e.hp >= e.maxHp || !(e.app?.curse || e.def?.rct) || e.st.silence > 0 || e.st.burnout > 0) return; e.hp = Math.min(e.maxHp, e.hp + e.maxHp * STATURE.mend * n / 15 * Math.min(1, e.lore / 3)); },
   /** Their own world, once the other one has proved worth it. */
   expands(e, t, d) { const D = e.techDef?.domain; if (!D || !e.lore || (e.tier || 1) < STATURE.domain || e.domIn || t.domIn || d > D.r * .55 || (e.cds.domain || 0) > this.tick || e.hp > e.maxHp * STATURE.when && (t.tier || 1) < e.tier - 1.5 || Math.random() > .05) return false; return !!this.openDomain(e); },
 };

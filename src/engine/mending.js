@@ -1,0 +1,44 @@
+// Reversed energy. What everybody else uses comes from the gut and is made of bad feeling; this is that, turned against itself in the head until it is
+// the opposite. It costs more than anything, and the deeper the wound the more. It goes where it is needed most: first what is open, then what is
+// missing, then what is broken. A limb comes back from the inside out, and nothing that was sewn comes back with it. Spirits cannot make it, and do not
+// have to: they are made of the ordinary kind, and simply fill themselves in again. To them the other kind is poison.
+import { clamp, dist } from './util.js'; import { TICK, REGIONS, NODE } from './rules.js'; import { mend, partState } from './body.js';
+/** What each kind of work costs every tick (share of all energy) and how fast it goes. limb: ticks for one. head: how much worse it goes with a broken head, where it is made. spirit: cheaper and quicker. give: what is left of it when it is for somebody else. */
+export const MEND = { cost: { wound: .0026, limb: .0021, bone: .0026, flesh: .0019, blood: .0036, inside: .0024, skin: .0012, toxin: .003 }, hp: .0042, blood: .34, bone: .6, close: 24, limb: 9 * TICK, head: { k: .45, cost: 1.5 }, spirit: { k: 1.25, cost: .55 }, give: .4, reach: 76, stages: 5, burn: .55 };
+export const PART = { armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg', head: 'Head', torso: 'Ribs' }, LIMBS = ['armL', 'armR', 'legL', 'legR'];
+export const growKey = o => LIMBS.filter(k => o?.[k] > 0).map(k => k + Math.min(MEND.stages - 1, Math.floor(o[k] * MEND.stages))).join(), bareKey = o => LIMBS.filter(k => o?.[k]).join();
+export const mending = {
+  /** What needs doing first, and what to call it. Null when there is nothing left to do. */
+  mendNext(p, U = p.d?.U, may = 1) {
+    const c = p.ch, s = p.st, f = p.hp / p.maxHp; if (s.hemorrhage > 0 || s.pierced > 0 || s.bleed > 0 || p.wd > 0) return ['wound', 'Closing the wound']; if (p.hole || c?.hole) return ['wound', 'Closing the hole']; if (f < .4) return ['flesh', 'Flesh'];
+    if (may) for (const k of LIMBS) if (p.lost?.[k] === 1) return ['limb', PART[k], k]; let b = null; for (const r of REGIONS) if (!p.lost?.[r] && p.body?.[r] < 100 && (!b || p.body[r] < p.body[b])) b = r; if (b) return ['bone', PART[b], b]; if (f < 1) return ['flesh', 'Flesh']; if (p.belly?.p > 0) return ['inside', 'Insides']; if (p.blood < 96) return ['blood', 'Blood'];
+    if (c && (c.cuts?.length || c.bu || p.face0 || c.face && Object.values(c.face).some(v => v))) return ['skin', 'Skin']; if (U?.has('rctPure') && (s.poison > 0 || s.rot > 0)) return ['toxin', 'Poison']; return null;
+  },
+  /** One tick of work on somebody. k: how well. Returns what was being done. */
+  mendWork(p, W, k, t) {
+    const [w, , r] = W; if (w === 'wound') { p.wd = Math.max(0, (p.wd || 0) - 100 / MEND.close * k); if (t % 4 === 0) for (const q of ['bleed', 'hemorrhage', 'pierced', 'facebleed']) if (p.st[q] > 0) p.st[q] = Math.max(0, p.st[q] - 40 * k); if (!(p.wd > 0)) { for (const q of ['bleed', 'hemorrhage', 'pierced', 'facebleed']) delete p.st[q]; if (p.hole || p.ch?.hole) { p.holeT = (p.holeT || 0) + k; if (p.holeT > 50) { p.holeT = 0; this.closeHole(p); } } } }
+    else if (w === 'limb') this.growLimb(p, r, k / MEND.limb); else if (w === 'bone') { if (t % 5 === 0) { const was = partState(p.body, p.lost, r); mend(p.body, r, MEND.bone * 5 * k, 1); if (partState(p.body, p.lost, r) !== was) this.redescribe(p); } } else if (w === 'inside') this.easeBelly(p, .5 * k); else if (w === 'blood') p.blood = Math.min(100, p.blood + MEND.blood * k); else if (w === 'toxin') { if (t % 30 === 0) { delete p.st.poison; delete p.st.rot; } }
+    else if (w === 'skin') { p.skinT = (p.skinT || 0) + k; if (p.skinT > 60) { p.skinT = 0; this.washFace(p); this.healCuts(p); if (p.ch.face) p.ch.face = null; if (p.ch.bu) p.ch.bu = null; this.refresh(p); this.redescribe(p); } } this.heal(p, p.maxHp * MEND.hp * k * (w === 'flesh' ? 1 : .22), true); p.blood = Math.min(100, p.blood + .04 * k);
+  },
+  /** Bone first, then what goes round it, then skin. It keeps what it has reached if you have to stop. */
+  growLimb(e, k, n) {
+    if (e.lost?.[k] !== 1) return false; const C = e.kind === 'p' ? e.ch : e, G = C.grow ||= {}, was = growKey(G); G[k] = (G[k] || 0) + n; if (G[k] >= 1) { delete G[k]; delete e.lost[k]; if (e.body) e.body[k] = 55; (C.bare ||= {})[k] = 1; if (e.kind === 'p') { this.toast(e, `${PART[k]}: whole again. ${/arm/.test(k) ? 'The sleeve is' : 'What you were wearing on it is'} gone for good.`, 'good'); this.refresh(e); p0(this, e); } else { e.phys /= .78; if (/leg/.test(k)) e.speed /= .6; this.gore(e); } this.fx(e, { e: 'regrown', id: e.id, k, x: e.x, y: e.y - (/arm/.test(k) ? 16 : 6), c: e.app?.curse ? '#9a5ad8' : '#fff2c8' }, 600); this.redescribe(e); return true; } if (growKey(G) !== was) { if (e.kind === 'p') this.reclothe(e); else { this.gore(e); this.redescribe(e); } } return true;
+  },
+  /** Whoever presses the key again stops. */
+  startMend(p) { if (p.channel?.k === 'rct') return this.stopChannel(p); if (p.act) return; if (!this.mendNext(p, p.d.U, p.d.U.has('regrow')) && !this.mendFor(p)) { if (p.lost && LIMBS.some(k => p.lost[k] === 1)) return this.deny(p, this.howTo(p, 'rct.limb')); return this.deny(p, 'There is nothing to mend'); } p.channel = { k: 'rct', t: 0, anim: 'mend' }; },
+  mendFor(p) { if (!p.d.U.has('rctOut') || p.path === 'spirit') return null; let b = null, d = MEND.reach; this.near(p.zone, p.x, p.y, MEND.reach, o => { if (o === p || o.kind !== 'p' && o.kind !== 'n' && !o.owner || o.app?.curse || !this.isAlly(p, o) || dist(o, p) > d) return; if (o.kind === 'p' ? this.mendNext(o, p.d.U, p.d.U.has('regrow')) : o.hp < o.maxHp) { d = dist(o, p); b = o; } }); return b; },
+  tickMend(p, q) {
+    /* so that it can be seen */ if (q.t === 1 && !p.mx && !p.my && !p.lk) { p.face = Math.PI / 2; this.setDir(p, p.face); }
+    const U = p.d.U, sp = p.path === 'spirit', broken = partState(p.body, p.lost, 'head') === 2, own = this.mendNext(p, U, U.has('regrow')), who = own ? p : this.mendFor(p), W = own || who && (who.kind === 'p' ? this.mendNext(who, U, U.has('regrow')) : ['flesh', who.name]); if (!W) { p.channel = null; p.mw = null; if (q.t > 20) this.toast(p, p.lost && LIMBS.some(k => p.lost[k] === 1) ? 'That is all you can do for it. The limb is another matter: learn to regrow it, or find somebody who can.' : 'Whole again.', 'good'); return; }
+    let k = (1 + (p.d.M.heal || 0)) * (sp ? MEND.spirit.k : 1) * (broken ? MEND.head.k : 1) * (own ? 1 : MEND.give), cost = p.maxCe * MEND.cost[W[0]] * (sp ? MEND.spirit.cost : 1) * (broken ? MEND.head.cost : 1) * clamp(.5 + p.d.cost * .6, .55, 1.3); if (p.ce < cost) { p.channel = null; p.mw = null; return this.toast(p, W[0] === 'limb' ? 'You have nothing left to build it from. It keeps what it has: carry on when you can.' : 'You have run dry.', 'bad'); } p.ce -= cost; p.ceWait = 10;
+    if (who.kind === 'p') this.mendWork(who, W, k, q.t); else this.heal(who, who.maxHp * MEND.hp * k, true); if (who !== p && q.t % 15 === 0) who.dirty = 1; const C = who.ch; p.mw = [W[1] + (who === p ? '' : `, ${who.name}`), W[0] === 'limb' ? C.grow?.[W[2]] || 0 : W[0] === 'bone' ? who.body[W[2]] / 100 : W[0] === 'blood' ? who.blood / 100 : W[0] === 'flesh' ? who.hp / who.maxHp : 0]; if (q.t % 15 === 0) p.dirty = 1;
+    if (q.t % 9 === 0) this.fx(p, { e: 'mend', id: p.id, to: who.id, k: W[2] || (W[0] === 'flesh' ? '' : 'torso'), w: W[0], x: p.x, y: p.y, c: sp ? '#9a5ad8' : '#fff2c8' }, 500);
+    /* to a spirit this is the opposite of what it is made of */ if (!sp && U.has('rctOut') && q.t % 12 === 0) this.near(p.zone, p.x, p.y, 52, o => { if (o !== p && o.app?.curse && this.canHurt(p, o)) { this.hit(p, o, { dmg: MEND.burn, phys: 0, el: 'light', unseen: 1, c: '#fff2c8' }); this.addStatus(o, 'weak', 1.2, p); } });
+  },
+  /** Somebody who can do this for a living. It takes them a few seconds, and you have to stay. */
+  tend(p, N, e) { p.tend = { eid: e.id, t: this.tick }; },
+  tickTend(p) { const e = this.ents.get(p.tend.eid), k = LIMBS.find(k => p.lost[k] === 1); if (!e || e.dead || !k || p.combatT > this.tick - 60 || e.zone !== p.zone || dist(e, p) > 120) { p.tend = null; return; } this.growLimb(p, k, 1 / (4.5 * TICK)); if (this.tick % 9 === 0) this.fx(e, { e: 'mend', id: e.id, to: p.id, k, w: 'limb', x: e.x, y: e.y, c: e.app?.curse ? '#9a5ad8' : '#fff2c8' }, 500); if (!LIMBS.some(k => p.lost[k] === 1)) p.tend = null; },
+  /** Nothing can be given away by somebody who is made of the other kind. Points that went into it come back. */
+  refundGive(p) { const c = p.ch; if (c.path !== 'spirit' || !c.nodes['rct.out']) return; delete c.nodes['rct.out']; c.sp += NODE['rct.out']?.cost || 1; p.mustSave = 1; },
+};
+const p0 = (s, p) => { s.reclothe(p); p.mustSave = 1; };
