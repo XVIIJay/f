@@ -67,9 +67,9 @@ The passenger sees through the vessel's eyes while online. The vessel is told wh
 
 `src/engine/mind.js`. A passenger's grip runs from 0 to 100. It rises slowly with pieces eaten, and faster while the vessel is hurt, bleeding, fighting or killing. Meditation lowers it. It is spent on intrusions: speaking through the vessel's skin, moving their arm, letting everyone nearby feel you, looking past them for strong targets. Lending strength is free and raises it. At 55 the body can be taken; the higher the grip, the longer it lasts. Cages cap at 45 without a vow.
 
-### Strangers
+### Waiting to be found
 
-A sealed player with no vessel can wake inside a stranger: an ordinary person, played by the simulation, who swallowed a piece. If the stranger dies, or the passenger leaves, the pieces scatter again and nobody is lost. While a player holds the seat, the pack's `always` ancient withdraws; it returns when the seat is empty.
+Only players can be vessels. Three pieces of every sealed player are always somewhere in the world, in dangerous areas or dungeons. Meanwhile the player has a room (`src/engine/inner.js`), can look out through a piece, and can call out once every five minutes, which tells everybody roughly where one is. The room stays when somebody swallows them, and both can meet in it. While a player holds the seat, the pack's `always` ancient withdraws; it returns when the seat is empty.
 
 ### Taking the body back
 

@@ -14,7 +14,7 @@ export const threat = {
   threatOf: p => levelOf((p.hostCh || p.ch).prey || 0),
   /** Somebody died. In a crowded street, one after another, every one of them weighs more. */
   preyed(p, n) {
-    if (p.kind !== 'p' || p.bot) return; const c = p.hostCh || p.ch, T = this.tick, was = levelOf(c.prey || 0), R = this.zones[p.zone]?.regionAt?.(p.x, p.y), town = R?.gen === 'city'; p.spree = (p.spree || []).filter(t => T - t < 120 * TICK); p.spree.push(T); const k = p.spree.length, m = town ? k >= 10 ? 2.2 : k >= 5 ? 1.5 : 1 : 1; c.prey = Math.min(90, (c.prey || 0) + n * m); p.preyT = T; const l = levelOf(c.prey);
+    if (p.kind !== 'p') return; const c = p.hostCh || p.ch, T = this.tick, was = levelOf(c.prey || 0), R = this.zones[p.zone]?.regionAt?.(p.x, p.y), town = R?.gen === 'city'; p.spree = (p.spree || []).filter(t => T - t < 120 * TICK); p.spree.push(T); const k = p.spree.length, m = town ? k >= 10 ? 2.2 : k >= 5 ? 1.5 : 1 : 1; c.prey = Math.min(90, (c.prey || 0) + n * m); p.preyT = T; const l = levelOf(c.prey);
     if (!l && c.prey >= PREY * .6 && c.prey - n * m < PREY * .6) this.toast(p, 'People are starting to notice the missing.', 'bad'); if (l > was) this.declare(p, l);
   },
   declare(p, l) {

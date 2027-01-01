@@ -71,12 +71,14 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `fists.js` | Energy worn on the fists: the second blow, the moves it changes, dragging, and what a flash strike turns into |
 | `mourn.js` | People who stay dead, the announcement, stones and last words, grief, and friends who come for whoever did it |
 | `stature.js`, `standing.js` | How strong somebody with a name is once it gets serious; what kills are worth to your own side |
+| `inner.js` | Life in pieces: rooms, looking out, calling, visits; who can read markings; torn shirts |
 | `mending.js` | Reversed energy: what is healed first, what it costs, limbs growing back, doctors who can do it |
 | `vendetta.js` | Who comes for the killer of somebody everybody knew, and when it is settled |
 | `heirs.js` | Who takes the place of somebody dead for good: when they come, who they are, what they say, and the one after them |
 | `endings.js`, `client/endings.js` | How somebody is finished by the move that finished them: which ending (`ENDS`, a pack's `endings`), and how each is drawn from the picture of that body |
 | `client/domains.js`, `client/scenes.js` | The ball, the cracks, the glass and the fade; and the inside of every domain, painted once |
 | `client/fists.js`, `client/learn.js` | The flames and the late impact; the page that says what to learn next and how |
+| `client/inner.js`, `client/rooms.js` | The room somebody in pieces waits in, and what the sixteen of them look like |
 | `client/tatter.js` | Torn cloth and limbs on their way back |
 | `client/hunt.js` | Posters, the wall they hang on, and the card |
 | `client/matter.js` | Projectiles, streams and bursts that are made of something: blood, fire, water, wood, souls |
@@ -94,7 +96,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `terrain.js` | Breakable scenery, craters, launching people into things, rebuilding in real time |
 | `pressure.js` | Presence: freezing, kneeling, and shaking it off |
 | `training.js` | Ten exercises, generated and judged by the server |
-| `mind.js` | A passenger's grip and intrusions; strangers as vessels |
+| `mind.js` | A passenger's grip and intrusions |
 | `appearance.js` | Catalogue of character parts, randomiser, sanitiser |
 
 The map is never sent over the network. Server and clients build it from the same pack.

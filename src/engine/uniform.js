@@ -23,7 +23,7 @@ export const stage = v => TEARS.filter(t => v >= t).length;
 export const ripKey = r => r ? CLOTHES.map(k => stage(r[k] || 0)).join('') : '';
 export const uniform = {
   /** Handed over the day they join. After this the clothing slots belong to the school. */
-  issueUniform(p, quiet) { const c = p.hostCh || p.ch, U = this.pack.uniform; if (!U || c.uni) return; c.uni = pickUniform(U, { id: guess(c.app) }); c.app = dressed(U, c.uni, c.app, !quiet); c.rip = null; c.bare = null; this.reclothe(p); if (!quiet) { this.toast(p, `${U.name} issued. You wear it from today`, 'quest'); p.send({ t: 'uniform' }); } },
+  issueUniform(p, quiet) { const c = p.hostCh || p.ch, U = this.pack.uniform; if (!U || c.uni) return; c.uni = pickUniform(U, { id: guess(c.app) }); c.app = dressed(U, c.uni, c.app, !quiet); c.rip = null; c.bare = null; c.openT = 0; this.reclothe(p); if (!quiet) { this.toast(p, `${U.name} issued. You wear it from today`, 'quest'); p.send({ t: 'uniform' }); } },
   reclothe(p) { p.app = this.lookOf(p); this.redescribe(p); this.sheetDirty(p); },
   /** Cloth gives way with every blow, in proportion to how much of you it took: blades most, blunt force least. */
   tearCloth(e, f, h = {}) { f *= 1.6;
@@ -31,5 +31,5 @@ export const uniform = {
     for (const q of CLOTHES) r[q] = Math.min(100, (r[q] || 0) + f * m * (q === k ? 60 : 8)); const now = ripKey(r); if (now === was) return; const big = stage(r[k]), col = /leg/.test(k) ? e.app.ptC : e.app.jk ? e.app.jkC : e.app.topC; this.fx(e, { e: 'rip', x: e.x, y: e.y - (/leg/.test(k) ? 7 : 17), c: col, n: big }); this.dropRag(e, k, col, big);
     if (e.kind === 'p') { this.reclothe(e); if (big === 4 && +was[CLOTHES.indexOf(k)] < 4) this.toast(e, 'Your clothes are in shreds. A sewing kit or a wardrobe will fix that', 'bad'); } else { this.gore(e); this.redescribe(e); if (e.kind === 'n' && !e.ripT) { e.ripT = 1; this.later(2700, () => { e.ripT = 0; e.rip = null; e.bare = null; if (!e.gone) { this.gore(e); this.redescribe(e); } }); } }
   },
-  mendCloth(p) { const c = p.hostCh || p.ch; if (!ripKey(c.rip).replace(/0/g, '') && !Object.keys(c.bare || {}).length) return false; c.rip = null; c.bare = null; this.reclothe(p); return true; },
+  mendCloth(p) { const c = p.hostCh || p.ch; if (!ripKey(c.rip).replace(/0/g, '') && !Object.keys(c.bare || {}).length && !c.openT) return false; c.rip = null; c.bare = null; c.openT = 0; this.reclothe(p); return true; },
 };

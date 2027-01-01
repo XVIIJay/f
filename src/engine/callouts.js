@@ -9,14 +9,14 @@ export const callouts = {
   /** The grade this needs, and the lowest that will do. */
   callGrade(p) { const q = this.squadFor(p), want = WANT[clamp(q.top, 0, 5)]; return { l: q.l, want, min: Math.max(0, want - 1) }; },
   mayCall(q, p, min) {
-    const T = this.tick, c = q.ch; return q.kind === 'p' && q !== p && !q.hostCh && !q.bot && !q.linger && !q.leaving && c.path === 'guardian' && c.rank >= min && c.lvl >= 8 && c.onCall !== 0 && !q.dead && !q.down && !q.wiped && !q.duel && !q.call && !q.asked_ && !(q.callNo > T) && !(q.combatT > T - 5 * TICK) && !(p.party && q.party === p.party) && !q.hold && !q.heldBy && !q.box && !q.thrown && !q.finBy && !q.fin && !q.drive && !q.carry && !q.cry && !q.trade && !q.ritual && !q.domIn && q.zone !== 'arena' && !this.zones[q.zone]?.train && !this.examOf(q) && !this.threatOf(q);
+    const T = this.tick, c = q.ch; return q.kind === 'p' && q !== p && !q.hostCh && !q.linger && !q.leaving && c.path === 'guardian' && c.rank >= min && c.lvl >= 8 && c.onCall !== 0 && !q.dead && !q.down && !q.wiped && !q.duel && !q.call && !q.asked_ && !(q.callNo > T) && !(q.combatT > T - 5 * TICK) && !(p.party && q.party === p.party) && !q.hold && !q.heldBy && !q.box && !q.thrown && !q.finBy && !q.fin && !q.drive && !q.carry && !q.cry && !q.trade && !q.ritual && !q.domIn && q.zone !== 'arena' && !this.zones[q.zone]?.train && !this.examOf(q) && !this.threatOf(q);
   },
   /** How many more could go right now: it follows the threat, not what the threat was when people were first asked. */
   roomFor(p) { return TEAM[Math.max(1, this.threatOf(p))] - this.sentTo(p).length; },
   sentTo(p) { return [...this.players.values()].filter(q => q.call?.t === p.id); },
   /** Ask everybody it could be. True if there is somebody to wait for. */
   callOut(p) {
-    if (p.ch.path !== 'spirit' || p.hostCh || p.bot || this.zones[p.zone]?.train) return false; const G = this.callGrade(p), L = [...this.players.values()].filter(q => this.mayCall(q, p, G.min)).sort((a, b) => Math.abs(a.ch.rank - G.want) - Math.abs(b.ch.rank - G.want) || (a.calledT || 0) - (b.calledT || 0)); const n = this.roomFor(p); if (!L.length || n < 1) return false;
+    if (p.ch.path !== 'spirit' || p.hostCh || this.zones[p.zone]?.train) return false; const G = this.callGrade(p), L = [...this.players.values()].filter(q => this.mayCall(q, p, G.min)).sort((a, b) => Math.abs(a.ch.rank - G.want) - Math.abs(b.ch.rank - G.want) || (a.calledT || 0) - (b.calledT || 0)); const n = this.roomFor(p); if (!L.length || n < 1) return false;
     const C = { id: this.nid++, t: p.id, l: G.l, until: this.tick + CALL.ask * TICK, who: new Set(), yes: [] }; (this.calls ||= new Map()).set(C.id, C); for (const q of L.slice(0, n * 3)) { C.who.add(q.id); q.asked_ = C.id; q.send({ t: 'call', k: 'ask', id: C.id, th: this.threatName(G.l), l: G.l, g: this.gradeOfThreat(p), n, sec: CALL.ask }); }
     p.huntT = this.tick + (CALL.ask + 2) * TICK; p.send({ t: 'news', big: 1, k: 'hunt', text: 'Sorcerers are being called in' .replace('Sorcerers', this.pack.threat?.whos || 'Sorcerers') }); return true;
   },

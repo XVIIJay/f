@@ -48,51 +48,32 @@ export const CMOUTHS = ['None', 'Fangs', 'Wide grin', 'Vertical', 'Stitched', 'T
 export const TAILS = ['None', 'Whip', 'Spiked', 'Fishtail', 'Twin', 'Vine'];
 export const SPIKES = ['None', 'Dorsal', 'Shoulders', 'Quills', 'Plant growth', 'Crystal'];
 export const PATTERNS = ['Plain', 'Stripes', 'Patches', 'Stitch seams', 'Scales', 'Veins', 'Spots', 'Two-tone', 'Dark limbs', 'Mottled'];
-// Vessel markings: face (half, mirrored; xy with hex y), arm bands (percent of limb), chest motif, e = second pair of eyes.
+/** Marks are written in one hand. Every set is put together from the same few strokes, and the thirtieth is the one the others were copied from:
+    a small crown on the brow, a bar across the nose, a line under each eye and down the jaw, two rings round each upper arm and each wrist, a dot in a circle
+    on both shoulders, lines from there to the breastbone in front and to the spine behind, strokes at the sides of the belly, and rings at the ankles.
+    A stroke is a list of points: how far from the middle (both sides get it), then the row. */
+const BROWM = ['', '01 21 02 12 22', '01 12 23', '02 22', '01 02 03', '13 23 33', '31 22 13', '02 11 13', '01 11 22 32'], NOSEM = ['', '08 18', '07 08', '07 08 18'], CHEEKM = ['', '38 48', '38 48 57 56', '38 39', '48 57 39', '48 49 58', '38 49 58 56', '38 48 39 29'], JAWM = ['', '49 3a', '1a', '29 2a', '0a 09', '1a 3a 49'],
+  ARMS = { b: ['', '27-36', '18-27 36-45', '14-22 27-35 4-48'], w: ['', '74-83', '66-74 82-9', '6-67 72-79 84-91'] },
+  FRONTM = ['', '31 22 13 43 34 25 36 37', '21 12 03 14 25 06', '02 12 23 24 15 05', '01 02 03 04 05 06 13 15', '22 32 24 34 26 36', '01 11 21 32 42 05 15', '03 22 24 02 04 23', '21 22 33 34 35 26'], BACKM = ['', '31 22 23 14 15 06 34 35', '21 12 03 14 25 34', '01 02 03 04 05 06 22 32', '22 32 24 34 26 36', '02 13 24 15 06 33'];
+const marks = (n, brow, nose, cheek, jaw, b, w, sh, front, back, l, e = 0) => ({ n, f: [BROWM[brow], NOSEM[nose], CHEEKM[cheek], JAWM[jaw]].filter(Boolean).join(' '), a: [ARMS.b[b], ARMS.w[w]].filter(Boolean).join(' '), c: front, t: FRONTM[front], k: BACKM[back], s: sh, l, ...(e ? { e } : {}) });
 export const MARKSETS = [
-  { n: 'None', f: '', a: '', c: 0 },
-  { n: 'Crowned Lines', f: '03 13 48 58 39 49 1a 2a', a: '5-58 66-7', c: 1 },
-  { n: 'Second Gaze', f: '28 38 48 02 12 59 49', a: '5-57 7-76', c: 1, e: 1 },
-  { n: 'Weeping Ink', f: '38 39 3a 48 49 28', a: '6-9', c: 0 },
-  { n: 'Split Mask', f: '00 01 02 03 04 08 09 0a', a: '45-5 55-6 65-7', c: 4 },
-  { n: 'Tiger', f: '44 54 57 47 59 49 3a', a: '4-46 54-6 68-74 82-88', c: 5 },
-  { n: 'Third Lid', f: '01 02 11 13 03', a: '75-85', c: 3 },
-  { n: 'Thorned Jaw', f: '59 4a 39 2a 1a 58', a: '6-63 7-73 8-83', c: 2 },
-  { n: 'Ladder', f: '38 39 3a 29 49', a: '5-53 58-61 66-69 74-77 82-85', c: 4 },
-  { n: 'Eclipse', f: '02 12 22 01 11 21 31', a: '8-95', c: 3 },
-  { n: 'Barbed Cheeks', f: '48 38 28 47 49 57 59', a: '55-6 75-8', c: 0 },
-  { n: 'Horn Roots', f: '40 41 31 42 50 51', a: '5-6', c: 1 },
-  { n: 'Shattered', f: '20 21 32 33 43 48 39 2a', a: '48-52 63-66 71-75', c: 2 },
-  { n: 'Serpent', f: '50 51 42 43 57 48 49 5a', a: '5-9', c: 5 },
-  { n: 'Blindfold Stain', f: '34 35 36 44 45 46 54 55 56 24 04 14', a: '', c: 0 },
-  { n: 'Quill', f: '31 42 53 58 49 3a', a: '62-65 72-75 82-85', c: 1 },
-  { n: 'Hanging Bells', f: '38 3a 48 4a 28 2a', a: '7-72 78-8 86-88', c: 3 },
-  { n: 'Butcher', f: '59 49 39 29 19 09 57', a: '5-62', c: 2 },
-  { n: 'Sutra', f: '41 42 43 48 49 4a 21 22 01 03', a: '5-52 55-57 6-62 65-67 7-72 75-77 8-82 85-87', c: 4 },
-  { n: 'Moth', f: '32 42 52 41 51 48 58 49', a: '6-66 8-86', c: 3 },
-  { n: 'Drowned', f: '50 51 52 53 54 55 56 57 58 59', a: '4-9', c: 0 },
-  { n: 'Broken Seal', f: '01 12 03 22 02', a: '7-74 8-84', c: 2, e: 1 },
-  { n: 'Fang Paint', f: '28 29 2a 18 39', a: '5-55 65-7', c: 1 },
-  { n: 'Vein', f: '30 31 42 43 54 58 47 39 3a', a: '5-54 57-6 64-68 73-77', c: 5 },
-  { n: 'Hollow Crown', f: '30 20 40 31 50 11 51', a: '8-9', c: 4 },
-  { n: 'Chain', f: '58 38 49 29 3a 1a', a: '5-54 6-64 7-74 8-84', c: 3 },
-  { n: 'Widow', f: '02 03 12 38 39 3a 48', a: '55-9', c: 0, e: 1 },
-  { n: 'Judge', f: '00 01 02 03 21 23 11 12 13', a: '62-68 78-84', c: 4 },
-  { n: 'Riven Eye', f: '31 32 33 38 39 3a', a: '6-7', c: 2 },
-  { n: 'Ashen', f: '57 58 59 48 49 47 39 5a 4a', a: '4-66', c: 5 },
-  { n: 'Sovereign', f: '01 02 13 23 38 48 58 49 39 1a 28', a: '45-5 54-58 64-7 8-88', c: 1, e: 1 }];
+  { n: 'None', f: '', a: '', c: 0, t: '', k: '', s: 0, l: 0 },
+  marks('Crowned Lines', 1, 0, 1, 1, 1, 1, 2, 6, 3, 1), marks('Second Gaze', 0, 1, 7, 0, 2, 1, 1, 1, 1, 0, 1), marks('Weeping Ink', 3, 0, 3, 2, 1, 2, 0, 8, 5, 1), marks('Split Mask', 4, 2, 0, 4, 3, 0, 3, 4, 3, 0), marks('Tiger', 0, 1, 6, 1, 3, 3, 0, 5, 4, 2), marks('Third Lid', 7, 0, 1, 0, 0, 2, 3, 7, 5, 1), marks('Thorned Jaw', 0, 0, 5, 5, 2, 3, 2, 2, 2, 0), marks('Ladder', 0, 2, 3, 1, 3, 3, 0, 4, 4, 2), marks('Eclipse', 7, 1, 0, 2, 1, 1, 3, 3, 5, 1), marks('Barbed Cheeks', 0, 0, 6, 3, 0, 2, 1, 7, 2, 1),
+  marks('Horn Roots', 6, 0, 0, 1, 2, 0, 1, 6, 2, 0), marks('Shattered', 2, 2, 4, 3, 1, 3, 0, 2, 3, 1), marks('Serpent', 8, 0, 4, 5, 3, 2, 2, 8, 1, 2), marks('Blindfold Stain', 5, 3, 7, 0, 0, 1, 0, 6, 3, 0), marks('Quill', 2, 0, 5, 1, 0, 3, 2, 5, 5, 0), marks('Hanging Bells', 3, 1, 3, 5, 2, 2, 3, 7, 3, 1), marks('Butcher', 0, 3, 5, 5, 2, 0, 2, 2, 4, 1), marks('Sutra', 4, 1, 3, 4, 3, 3, 1, 4, 3, 2), marks('Moth', 8, 2, 6, 0, 1, 2, 3, 3, 2, 0), marks('Drowned', 5, 1, 2, 2, 2, 2, 0, 5, 4, 2),
+  marks('Broken Seal', 2, 1, 0, 1, 1, 1, 1, 2, 5, 1, 1), marks('Fang Paint', 0, 0, 4, 3, 2, 1, 0, 6, 1, 1), marks('Vein', 6, 3, 4, 1, 1, 3, 2, 8, 2, 2), marks('Hollow Crown', 1, 0, 0, 4, 0, 1, 3, 4, 1, 0), marks('Chain', 4, 0, 5, 2, 3, 2, 1, 5, 3, 1), marks('Widow', 7, 3, 3, 3, 2, 0, 1, 3, 1, 1, 1), marks('Judge', 1, 2, 5, 4, 1, 2, 2, 7, 4, 0), marks('Riven Eye', 2, 3, 2, 0, 0, 2, 3, 1, 2, 1), marks('Ashen', 5, 2, 6, 5, 3, 1, 1, 8, 4, 2),
+  marks('Sovereign', 1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 1)];
 const N = a => a.length;
 /** [path, count, kind] – kind 'c' = colour index list. Drives UI, randomiser and validation at once. */
 export const FIELDS = {
   h: [-2, 3], b: [-2, 3], face: N(FACES), eye: N(EYES), brow: N(BROWS), nose: N(NOSES), mouth: N(MOUTHS), expr: N(EXPRS), mark: N(MARKS), mark2: N(MARKS), bmark: N(BODYMARKS),
   hd: N(HAIR_STYLE), hf: N(HAIR_FRONT), hb: N(HAIR_BACK), hs: N(HAIR_SIDE), hx: N(HAIR_EXTRA), hg: N(HAIR_GRAD), hv: [-2, 3],
   top: N(TOPS), jk: N(JACKETS), pt: N(PANTS), sh: N(SHOES), gl: N(GLOVES), bl: N(BELTS), hat: N(HATS), fw: N(FACEWEAR), nk: N(NECK), bk: N(BACK), er: N(EARS),
-  form: N(FORMS), ch: N(CHEADS), ce: N(CEYES), hn: N(HORNS), cm: N(CMASKS), cmo: N(CMOUTHS), tl: N(TAILS), sp: N(SPIKES), pat: N(PATTERNS), limbs: [0, 2],
+  form: N(FORMS), ch: N(CHEADS), ce: N(CEYES), hn: N(HORNS), cm: N(CMASKS), cmo: N(CMOUTHS), tl: N(TAILS), sp: N(SPIKES), pat: N(PATTERNS), limbs: [0, 2], und: 2,
 };
 export const COLORS = ['skin', 'eyeC', 'eyeC2', 'markC', 'hairC', 'hairC2', 'topC', 'topC2', 'jkC', 'jkC2', 'ptC', 'shC', 'glC', 'blC', 'hatC', 'fwC', 'nkC', 'bkC', 'patC', 'glow'];
 export const DEFAULT = {
   curse: 0, h: 0, b: 0, face: 0, eye: 0, brow: 1, nose: 1, mouth: 0, expr: 0, mark: 0, mark2: 0, bmark: 0, hd: 0, hf: 1, hb: 1, hs: 1, hx: 0, hg: 0, hv: 0, top: 1, jk: 0, pt: 0, sh: 1, gl: 0, bl: 0, hat: 0, fw: 0, nk: 0, bk: 0, er: 0,
-  form: 0, ch: 0, ce: 0, hn: 0, cm: 0, cmo: 0, tl: 0, sp: 0, pat: 0, limbs: 0,
+  form: 0, ch: 0, ce: 0, hn: 0, cm: 0, cmo: 0, tl: 0, sp: 0, pat: 0, limbs: 0, und: 0,
   skin: '#f8d3b4', eyeC: '#22222a', eyeC2: '', markC: '#b03a34', hairC: '#17161d', hairC2: '#4460c0', topC: '#f1f1ee', topC2: '#b03a34', jkC: '#1c1e2b', jkC2: '#c7a040', ptC: '#2b2f45', shC: '#6b4a35', glC: '#1c1e2b', blC: '#6b4a35', hatC: '#b03a34', fwC: '#1c1e2b', nkC: '#b03a34', bkC: '#54407e', patC: '#40303f', glow: '',
 };
 export const mk = o => ({ ...DEFAULT, ...o });

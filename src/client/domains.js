@@ -25,6 +25,8 @@ const LIFE = {
   sky(g, x, y, R, T) { for (let i = 0; i < 20; i++) { const p = (T * .5 + rnd2(i, 1, 1)) % 1; g.globalAlpha = .6 * Math.sin(p * 3.1); g.fillStyle = '#fff'; g.fillRect(R_(x - R * 1.4 + p * R * 2.8), R_(y + (rnd2(i, 2, 1) - .5) * R * 1.7), 30, 1); } },
 };
 const disc2 = (g, x, y, r, c, f) => { g.fillStyle = c; disc(g, x, y, r, f); };
+/** Places that are not domains but are drawn the same way bring their own movement. */
+export const addLife = o => Object.assign(LIFE, o);
 export class Domains {
   constructor(view) { this.v = view; this.ends = []; this.iris = 0; this.last = 0; }
   /** The room we are standing in, if we are: the one whose walls these are, and whoever is trying to take it. */

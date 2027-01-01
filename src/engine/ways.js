@@ -46,7 +46,7 @@ export const ways = {
   },
   /** Every counter in the game passes through here. */
   tallied(p, k, n) {
-    const c = p.ch; if (k.startsWith('dr_')) this.count(p, 'drills', n); if (!this.players.has(p.id) || p.bot || p.hostCh) return; const D = this.dailies(p); for (const t of D.L) { const q = DAILY[t.i]; if (!q || q[0] !== k || t.n >= t.of) continue; t.n = Math.min(t.of, t.n + n); this.sheetDirty(p); if (t.n >= t.of) this.dailyDone(p, t); }
+    const c = p.ch; if (k.startsWith('dr_')) this.count(p, 'drills', n); if (!this.players.has(p.id) || p.hostCh) return; const D = this.dailies(p); for (const t of D.L) { const q = DAILY[t.i]; if (!q || q[0] !== k || t.n >= t.of) continue; t.n = Math.min(t.of, t.n + n); this.sheetDirty(p); if (t.n >= t.of) this.dailyDone(p, t); }
     for (const id in c.quests) { const Q = this.questDef[id], q = c.quests[id], s = Q?.steps[q.i]; if (s?.t === 'count' && s.k === k) { q.n = (q.n || 0) + n; this.sheetDirty(p); if (q.n >= s.n) this.advance(p, id); } }
   },
   dailyDone(p, t) {
@@ -59,7 +59,7 @@ export const ways = {
   // ---- strangers -----------------------------------------------------
   /** Now and then somebody nearby has a problem. */
   askers(p) {
-    if (p.zone !== 'world' || p.dead || p.down || p.bot || p.drive || this.threatOf(p) || (p.askT || 0) > this.tick) return; p.askT = this.tick + (14 + Math.random() * 20) * TICK; const c = p.ch, me = { guardian: 'g', rogue: 'r', spirit: 's' }[c.path], z = this.zones.world, R = z.regionAt(p.x, p.y); let have = 0; this.near('world', p.x, p.y, 640, e => { if (e.ask) have++; }); if (have >= 2 || Object.keys(c.quests).filter(k => this.questDef[k]?.side).length >= 3) return;
+    if (p.zone !== 'world' || p.dead || p.down || p.drive || this.threatOf(p) || (p.askT || 0) > this.tick) return; p.askT = this.tick + (14 + Math.random() * 20) * TICK; const c = p.ch, me = { guardian: 'g', rogue: 'r', spirit: 's' }[c.path], z = this.zones.world, R = z.regionAt(p.x, p.y); let have = 0; this.near('world', p.x, p.y, 640, e => { if (e.ask) have++; }); if (have >= 2 || Object.keys(c.quests).filter(k => this.questDef[k]?.side).length >= 3) return;
     const L = ASKS.filter(a => a[1].includes(me) && a[0] !== p.lastAsk), A = L[Math.random() * L.length | 0]; let e = null; if (me === 's') { const M = this.pack.mobs.filter(m => !m.human && !m.boss && !m.summon && !m.overwhelm && !m.app.fauna && !m.app.ref && m.lvl <= 14), m = M[Math.random() * M.length | 0], a = Math.random() * 6.28, q = z.freeNear((p.x + Math.cos(a) * 300) / TS | 0, (p.y + Math.sin(a) * 230) / TS | 0, 8); if (!m || z.solid(q.x, q.y)) return; e = this.spawnCiv('world', q.x, q.y, { app: { ...m.app, h: -2 }, kin: 1, name: '' }); }
     else { if (!R?.civ && Math.random() < .5) return; const C = []; this.near('world', p.x, p.y, 420, o => { if (o.kind === 'c' && !o.trapped && !o.job && !o.ask && !(o.panic > this.tick) && !o.dead && dist(o, p) > 110 && this.offRoad(z, o.x, o.y)) C.push(o); }); e = C[Math.random() * C.length | 0]; } if (!e) return;
     p.lastAsk = A[0]; e.ask = A[0]; e.askFor = me; e.idle = 1; e.askTill = this.tick + 100 * TICK; this.redescribe(e);

@@ -8,11 +8,11 @@ export const waysBack = (c, item) => [...(nextLifeLvl(c.lvl) ? [['Reach level ' 
 export const lives = {
   /** One life back. False if none was missing. */
   giveLife(p, why) {
-    const c = p.hostCh || p.ch; if (p.kind !== 'p' || p.bot || c.dead || c.sealed) return false; c.lives ??= this.livesAt; if (c.lives >= this.livesAt) return false; c.lives++; c.alive = 0; p.mustSave = 1; this.count(p, 'livesback'); this.fx(p, { e: 'pulse', id: p.id, x: p.x, y: p.y }, 700); this.toast(p, `${why} A life has come back to you: ${c.lives} of ${this.livesAt}.`, 'good'); this.sheetDirty(p); return true;
+    const c = p.hostCh || p.ch; if (p.kind !== 'p' || c.dead || c.sealed) return false; c.lives ??= this.livesAt; if (c.lives >= this.livesAt) return false; c.lives++; c.alive = 0; p.mustSave = 1; this.count(p, 'livesback'); this.fx(p, { e: 'pulse', id: p.id, x: p.x, y: p.y }, 700); this.toast(p, `${why} A life has come back to you: ${c.lives} of ${this.livesAt}.`, 'good'); this.sheetDirty(p); return true;
   },
   /** Ten seconds at a time, and only while somebody is really there: moving, fighting, doing something. */
   tickLives(p) {
-    if (p.linger || p.bot || p.down || p.dead) return; const c = p.hostCh || p.ch; if ((c.lives ?? this.livesAt) >= this.livesAt) { if (c.alive) c.alive = 0; return; } const at = p.livedAt, been = at && (at.z !== p.zone || Math.hypot(at.x - p.x, at.y - p.y) > 24 || p.combatT > this.tick - 300); p.livedAt = { z: p.zone, x: p.x, y: p.y }; if (!been) return; c.alive = (c.alive || 0) + 300; if (c.alive >= LIFE.alive) this.giveLife(p, 'You went on living.');
+    if (p.linger || p.down || p.dead) return; const c = p.hostCh || p.ch; if ((c.lives ?? this.livesAt) >= this.livesAt) { if (c.alive) c.alive = 0; return; } const at = p.livedAt, been = at && (at.z !== p.zone || Math.hypot(at.x - p.x, at.y - p.y) > 24 || p.combatT > this.tick - 300); p.livedAt = { z: p.zone, x: p.x, y: p.y }; if (!been) return; c.alive = (c.alive || 0) + 300; if (c.alive >= LIFE.alive) this.giveLife(p, 'You went on living.');
   },
   /** Spare heartbeats: carried by some of the things that have names. */
   lifeDrop(p, e) { if (!this.pack.items[LIFE.item] || !e.boss || e.lvl < p.lvl - 10) return; const c = p.hostCh || p.ch; if (Math.random() < LIFE.drop * ((c.lives ?? this.livesAt) < this.livesAt ? 2 : 1)) this.give(p, LIFE.item); },
