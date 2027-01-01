@@ -1,7 +1,7 @@
 import { bearers, kitOf } from './bearers.js'; import { mend } from './body.js'; import { MAX } from './maxout.js';
 // Everything that is not fighting: dialogue, quests, reputation, shops, crafting, training, parties, trade.
 import { dist, Rng, clamp } from './util.js'; import { LIFE } from './lives.js'; import { ownKind, SEALED } from './grades.js';
-import { ENERGY, nodeAs, hollowNode, vowsFor, NODE, NODES, TICK, xpFor, LEVEL_CAP, maxPoints, VOWS, ATTRS, RANKS, REGIONS, injury, BRANCHES, TRAITS, WILD, SOLO, junior, ranksOf } from './rules.js';
+import { ENERGY, nodeAs, hollowNode, vowsFor, NODE, NODES, TICK, xpFor, LEVEL_CAP, OLD_LIMIT, VOWS, ATTRS, RANKS, REGIONS, injury, BRANCHES, TRAITS, WILD, SOLO, junior, ranksOf } from './rules.js';
 import { TS } from './world.js'; import { VARY } from './variants.js';
 import { has } from './combat.js';
 const near = (a, b, r = 70) => a.zone === b.zone && dist(a, b) < r;
@@ -10,7 +10,12 @@ const WAYS_TO = { dr_weights: 'Use the weights and finish the exercise without a
 export const social = {
   // ---- progression ---------------------------------------------------
   gainXp(p, n) { if (p.kind !== 'p') return; const c = p.ch; if (c.lvl >= LEVEL_CAP) return; n = this.xpBonus(p, n); c.xp += n; let up = 0, back = 0; while (c.lvl < LEVEL_CAP && c.xp >= xpFor(c.lvl)) { c.xp -= xpFor(c.lvl); c.lvl++; up++; this.grantSp(c, 1); c.ap += 3; if (c.lvl % LIFE.every === 0 && !p.hostCh) back++; } if (up) { this.rankXp(p, 0); this.refresh(p); p.hp = p.maxHp; p.ce = p.maxCe; if (c.awake === 0 && c.lvl >= 7) this.later(30, () => this.awaken(p)); this.fx(p, { e: 'level', id: p.id, v: c.lvl }); this.toast(p, `Level ${c.lvl}: +3 attribute points, +1 skill point`, 'good'); for (; back; back--) this.giveLife(p, `Level ${Math.floor(c.lvl / LIFE.every) * LIFE.every}.`); } this.sheetDirty(p); },
-  grantSp(c, n) { const g = Math.min(n, maxPoints - (c.spTotal || 0)); c.sp += g; c.spTotal = (c.spTotal || 0) + g; },
+  /** Every point that is announced is really given, at any level. */
+  grantSp(c, n) { c.sp += n; c.spTotal = (c.spTotal || 0) + n; },
+  /** There used to be a limit nobody was told about, and levels above it paid nothing. Whoever ran into it gets what can still be proved, once. */
+  owedSp(c) {
+    if (c.spk) return 0; c.spk = 1; if ((c.spTotal || 0) < OLD_LIMIT) return 0; let n = c.lvl + 2 * (c.rank || 0) + 3 * (c.pot?.breaks || 0); for (const id in c.done || {}) n += this.questDef[id]?.reward?.sp || 0; for (const k in c.mastery || {}) if (c.mastery[k] >= 200) n++; for (const id in c.taught || {}) n += this.npcDef[id]?.teach?.sp || 0; n -= c.spTotal; if (n <= 0) return 0; this.grantSp(c, n); return n;
+  },
   trainAttr(p, a, n) { if (p.kind !== 'p') return; const c = p.ch; if (TRAITS[c.trait]?.noCe && ENERGY.includes(a)) return; c.ax[a] = (c.ax[a] || 0) + n * .5; const need = 45 * 1.055 ** c.attr[a] + 30; if (c.ax[a] >= need) { c.ax[a] = 0; if (c.trained[a] >= 30) return; c.trained[a] = (c.trained[a] || 0) + 1; c.attr[a]++; this.refresh(p); this.toast(p, `Use has raised your ${a}: ${c.attr[a]}`, 'good'); } },
   gain(p, r = {}) {
     const c = p.ch; if (r.money) { c.money = Math.max(0, c.money + r.money); this.loot(p, (r.money > 0 ? '+' : '') + r.money + ' ' + this.pack.terms.money, 'money'); } if (r.items) for (const i in r.items) this.give(p, i, r.items[i]); if (r.item) for (const i in r.item) this.give(p, i, r.item[i]); if (r.sp) { this.grantSp(c, r.sp); this.toast(p, `+${r.sp} skill point${r.sp > 1 ? 's' : ''}`, 'good'); } if (r.rep) for (const f in r.rep) this.rep(p, f, r.rep[f]); if (r.rel) for (const n in r.rel) this.rel(p, n, r.rel[n]); if (r.rankXp) this.rankXp(p, r.rankXp); if (r.heat) this.heat(p, r.heat); if (r.heatClear) { c.heat = 0; } if (r.flag) { c.flags[r.flag] = 1; } if (r.perk) (c.perks ||= []).push({ mods: r.perk }); if (r.xp) this.gainXp(p, r.xp); this.refresh(p);

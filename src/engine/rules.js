@@ -61,7 +61,8 @@ export const NODES = [
   N('gift', 'senses', 1, 'Honed Senses', 'See the unseen without energy. Perfect-dodge window +2 frames.', { pdWin: 2 }, { trait: 'giftBody', un: 'sense' }), N('gift', 'frame', 2, 'Beyond Human', '+20% health and speed.', { hp: .2, speed: .15 }, { trait: 'giftBody', req: ['senses'] }), N('gift', 'ghost', 3, 'No Presence', 'Enemies struggle to notice you; first strikes deal double.', { stealth: .5 }, { trait: 'giftBody', req: ['frame'], un: 'ambush' }), N('gift', 'arsenal', 3, 'Living Arsenal', '+25% weapon damage; swap weapons instantly.', { wpnAll: .25 }, { trait: 'giftBody', req: ['frame'] }), N('gift', 'shrug', 4, 'Walk Through It', 'Domains cannot target you with guaranteed hits.', {}, { trait: 'giftBody', req: ['ghost'], un: 'noSureHit' }), N('gift', 'apex', 5, 'Heavenly Tyrant', '+35% physical damage; immune to stagger while attacking.', { physDmg: .35, poise: 1 }, { trait: 'giftBody', req: ['shrug', 'arsenal'] }),
 ];
 export const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
-export const maxPoints = 78; // hard ceiling: the whole tree costs far more than this
+/** Where skill points used to run out. */
+export const OLD_LIMIT = 78;
 
 // ---- birth traits. weight = rarity roll
 export const TRAITS = {
