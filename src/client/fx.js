@@ -1,5 +1,5 @@
 // Low-resolution effects drawn in world space. Everything is pixel plotted so it sits with the sprites.
-import { palm, hare } from './sets.js'; import { rnd2, TAU, hash2, noise } from '../engine/util.js';
+import { FISTS } from './fists.js'; import { palm, hare } from './sets.js'; import { rnd2, TAU, hash2, noise } from '../engine/util.js';
 import { hex, Buf, col, pack } from './pixel.js'; import { HORROR, sea } from './horrors.js'; import { ending } from './endings.js'; import { PROJ, STREAM, GROW } from './matter.js'; import { SHAPES, lens, drawProj, pull, beam as beamDraw, flames } from './vfx.js';
 const rgb = c => { const [r, g, b] = hex(c); return `${r},${g},${b}`; };
 export const light = (c, k) => { const [r, g, b] = hex(c); const f = v => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)); return `rgb(${f(r)},${f(g)},${f(b)})`; };
@@ -32,6 +32,7 @@ export class FX {
   draw(g, cx, cy, layer) {
     for (const s of this.s) { if ((s.low ? 0 : /^(flash|carve|cut|dread)$/.test(s.k) ? 2 : 1) !== layer) continue; let x = s.x - cx, y = s.y - cy; const t = s.t / s.d, T = Math.floor(s.t * 24); g.fillStyle = s.c; g.globalAlpha = 1; const L = light(s.c, .6), Dk = light(s.c, -.45);
       if (s.k === 'ending') { ending(this, g, x, y, s, t, cx, cy); continue; }
+      if (FISTS[s.k]) { FISTS[s.k](this, g, x, y, s, t, T, L, Dk, cx, cy); g.globalAlpha = 1; continue; }
       if (GROW[s.k]) { GROW[s.k](this, g, x, y, s, t, T, L, Dk); g.globalAlpha = 1; continue; }
       if (HORROR[s.k]) { HORROR[s.k](this, g, x, y, s, t, T, L, Dk, cx, cy); g.globalAlpha = 1; continue; }
       if (SHAPES[s.k === 'crush' ? 'quake' : s.k]) { SHAPES[s.k === 'crush' ? 'quake' : s.k](this, g, x, y, s, t, T, L, Dk, cx, cy); g.globalAlpha = 1; continue; }

@@ -19,7 +19,7 @@ export const fright = {
   },
   /** Something happened to somebody, in front of everybody. */
   alarm(e, k) {
-    const T = this.tick; if (e.domIn || e.alarmT > T && k < 1 || this.zones[e.zone].regionAt(e.x, e.y)?.safe && k < 1) return; e.alarmT = T + 20; /* nobody new walks into a street where that is going on */ for (const p of this.players.values()) if (p.zone === e.zone && dist(p, e) < 520) p.emptyT = T + 18 * TICK; const r = k < 1 ? PANIC.hurt : PANIC.death; this.near(e.zone, e.x, e.y, r, o => { if (o.kind === 'c' && o !== e) { const d = dist(e, o); this.scare(o, e.x, e.y, 0, Math.round(3 + d / 14 + Math.random() * 5)); } }); for (const c of this.cars || []) if (c.net && !c.gone && !c.by && !c.fled && c.zone === e.zone && dist(c, e) < r) { c.fled = 1; c.sp = Math.max(c.sp, 90); }
+    const T = this.tick; if (e.domIn || e.alarmT > T && k < 1 || this.zones[e.zone].regionAt(e.x, e.y)?.safe && k < 1) return; e.alarmT = T + 20; /* nobody new walks into a street where that is going on */ if (k >= 1) for (const p of this.players.values()) if (p.zone === e.zone && dist(p, e) < 420) p.emptyT = T + 9 * TICK; const r = k < 1 ? PANIC.hurt : PANIC.death; this.near(e.zone, e.x, e.y, r, o => { if (o.kind === 'c' && o !== e) { const d = dist(e, o); this.scare(o, e.x, e.y, 0, Math.round(3 + d / 14 + Math.random() * 5)); } }); for (const c of this.cars || []) if (c.net && !c.gone && !c.by && !c.fled && c.zone === e.zone && dist(c, e) < r) { c.fled = 1; c.sp = Math.max(c.sp, 90); }
   },
   /** One of them starts to run, and is seen running. */
   scare(e, x, y, g, wait) {

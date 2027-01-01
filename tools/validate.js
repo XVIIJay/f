@@ -7,7 +7,7 @@ export function validate(p) {
   for (const q of p.quests) { cn(q.giver); (q.req?.done || []).forEach(d => qs.has(d) || bad.add('quest ' + d)); ci(q.reward.items); Object.keys(q.reward.rel || {}).forEach(cn); for (const s of q.steps) { if (s.t === 'ride' && !(p.trains || []).some(L => L.stops.some(x => x.zone === s.to))) bad.add('no train to ' + s.to); if (s.at) ck(s.at); if (s.mob) cm(s.mob); (s.mobs || []).forEach(cm); if (s.npc) cn(s.npc); (s.allies || []).forEach(cn); if (s.item) ci({ [s.item]: 1 }); for (const o of s.opts || []) { Object.keys(o.rel || {}).forEach(cn); ci(o.item); } } }
   for (const m of p.mobs) { ci(m.drops); if (m.weapon) ci({ [m.weapon]: 1 }); if (m.tech && !p.techniques[m.tech]) bad.add('tech ' + m.tech); (m.phases || []).forEach(f => f.add && cm(f.add[0])); if (m.app?.ref) cn(m.app.ref); }
   for (const l of p.lore) ck(l.at); for (const r of p.raids) { ck(r.at); cm(r.mob); } for (const t of p.territories) ck(t.at); for (const k in p.world.start) ck(p.world.start[k]);
-  for (const R of [...p.world.regions, ...p.interiors]) { (R.mobs || []).forEach(cm); if (R.boss) cm(R.boss); } for (const r of p.recipes) { ci(r.need); ci({ [r.out]: 1 }); } for (const t of Object.values(p.techniques)) for (const s of [...t.skills, t.domain]) for (const d of s.do) if (d.mob) cm(d.mob);
+  for (const R of [...p.world.regions, ...p.interiors]) { (R.mobs || []).forEach(cm); if (R.boss) cm(R.boss); } for (const r of p.recipes) { ci(r.need); ci({ [r.out]: 1 }); } for (const t of Object.values(p.techniques)) for (const s of [...t.skills, ...(t.domain ? [t.domain] : [])]) for (const d of s.do) if (d.mob) cm(d.mob);
   for (const L of p.world.landmarks) if (L.to && !zones[L.to]) bad.add('interior ' + L.to);
   return { bad: [...bad], zones };
 }

@@ -8,7 +8,7 @@ export function addVariants(T, R) {
 export const variants = {
   /** What holding the modifier would do for this slot, or why it does nothing. */
   variantOf(p, s) {
-    const c = p.ch, r = s.r; if (!r) return this.deny(p, `${s.name} has no other form`); if (!c.nodes['tech.vary']) return this.deny(p, 'You have not learned to vary your technique'); if (r.needs && !r.needs.every(k => c.tamed?.[k])) return this.deny(p, `First tame: ${r.needs.filter(k => !c.tamed?.[k]).map(k => p.skillMap[k]?.name || k).join(', ')}`);
+    const c = p.ch, r = s.r; if (!r) return this.deny(p, `${s.name} has no other form`); if (!c.nodes['tech.vary']) return this.deny(p, this.howTo(p, 'tech.vary')); if (r.needs && !r.needs.every(k => c.tamed?.[k])) return this.deny(p, `First tame: ${r.needs.filter(k => !c.tamed?.[k]).map(k => p.skillMap[k]?.name || k).join(', ')}`);
     const n = c.mastery[s.id] || 0; if (n < VARY.each) return this.deny(p, `Use ${s.name} ${VARY.each - n} more times first`); return r;
   },
   /** The key that modifies also switches reinforcement on and off. Using it as a modifier takes that back. */
