@@ -71,6 +71,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `fists.js` | Energy worn on the fists: the second blow, the moves it changes, dragging, and what a flash strike turns into |
 | `mourn.js` | People who stay dead, the announcement, stones and last words, grief, and friends who come for whoever did it |
 | `stature.js`, `standing.js` | How strong somebody with a name is once it gets serious; what kills are worth to your own side |
+| `turned.js` | Helpers who notice that it is not you any more, and the plea that it is you again |
 | `vessel.js` | Kinds of vessel, power by pieces, fainting, overload, what comes back when |
 | `inner.js` | Life in pieces: rooms, looking out, calling, visits; who can read markings; torn shirts |
 | `mending.js` | Reversed energy: what is healed first, what it costs, limbs growing back, doctors who can do it |

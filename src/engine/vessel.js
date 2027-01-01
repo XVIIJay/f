@@ -5,8 +5,8 @@
 import { clamp, hashStr } from './util.js'; import { TICK } from './rules.js'; import { has } from './combat.js';
 /** Everything is counted in twentieths of somebody, so five large pieces are not easier to carry than twenty small ones.
  *  perfect, ill: out of a hundred people. holds: how many twentieths at once a body can take. used: seconds until it has got used to one. first: how long they are out the very
- *  first time, before you find out whether you can hold them. Each list runs from an unsuited body to a perfect one. */
-export const VESSEL = { perfect: 12, ill: 42, holds: [2, 3, 6], used: [80, 50, 22], first: [45, 22, 6], grow: [1.25, 1, .5], need: [45, 55, 999], wait: [18, 13, 5], swamp: [26, 12, 300], faint: 5, free: 60, poison: .2 };
+ *  first time, before you find out whether you can hold them. rest: seconds before they can try again, the same however little of them there is (old: for the ones nobody plays). Each list runs from an unsuited body to a perfect one. */
+export const VESSEL = { perfect: 12, ill: 42, holds: [2, 3, 6], used: [80, 50, 22], first: [45, 22, 6], grow: [1.25, 1, .5], need: [45, 55, 999], wait: [18, 13, 5], swamp: [26, 12, 300], faint: 5, again: 20, free: 60, rest: 20, old: 90, poison: .2 };
 export const FITS = ['Ill-suited', 'Sound', 'Perfect'];
 /** What comes back to them, and when. */
 export const LADDER = [[0, 'A voice, a mouth on your skin and your eyes to look through. Two of their moves, should they ever get out.'], [.1, 'Your arm, for a moment at a time. Three of their moves.'], [.15, 'Everything they fought with. A domain, if they ever had one. Flesh that grows back.'], [.5, 'The largest thing they could do.'], [.75, 'Very nearly what they were.'], [1, 'All of it.']];
@@ -39,7 +39,7 @@ export const vessel = {
   getUsed(p, S) { const c = p.hostCh || p.ch; if ((c.used ??= S.eaten) >= S.eaten) { c.used = S.eaten; c.usedT = 0; return; } c.usedT = (c.usedT || 0) + 1; if (c.usedT < VESSEL.used[fitOf(c)] * unitOf(S)) return; c.usedT = 0; c.used++; if (c.used >= S.eaten) this.toast(p, 'Your body has got used to all of it.', 'good'); this.soulState(p); },
   /** Somebody who carries another has gone under. This is what they have been waiting for. */
   faints(p) {
-    const S = p.kind === 'p' && !p.hostCh && this.soulOf(p); if (!S || !this.awake(S) || p.spar || p.duel || p.faintCd > this.tick) return; p.faintT = this.tick + VESSEL.faint * TICK; p.faintCd = this.tick + 90 * TICK; if (S.guestSend) return void S.guestSend({ t: 'toast', s: 'They have gone under. Nobody is holding you. Now.', k: 'quest' }); if (S.kind === 'npc' && Math.random() < .35 + .5 * shareOf(S)) this.later(12, () => { if (!p.hostCh && !p.down && !p.dead && this.soulOf(p) === S) this.slipOut(p, S); });
+    const S = p.kind === 'p' && !p.hostCh && this.soulOf(p); if (!S || !this.awake(S) || p.spar || p.duel || p.faintCd > this.tick) return; p.faintT = this.tick + VESSEL.faint * TICK; p.faintCd = this.tick + VESSEL.again * TICK; if (S.guestSend) return void S.guestSend({ t: 'toast', s: 'They have gone under. Nobody is holding you. Now.', k: 'quest' }); if (S.kind === 'npc' && Math.random() < .35 + .5 * shareOf(S)) this.later(12, () => { if (!p.hostCh && !p.down && !p.dead && this.soulOf(p) === S) this.slipOut(p, S); });
   },
   /** Out, because nobody was there to stop it. */
   slipOut(p, S) { const c = p.ch, x = shareOf(S), f = fitOf(c); p.faintT = 0; for (const k of ['ko', 'stun', 'daze']) delete p.st[k]; if (!this.possess(p, S, this.wheelOf(S), (20 + 100 * x) * [1.4, 1, .6][f])) return false; p.late = 6; return true; },

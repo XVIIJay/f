@@ -6,7 +6,7 @@ import { has } from './combat.js'; import { VESSEL, fitOf, shareOf, strainOf } f
 export const SEIZE = 55;
 const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 /** cost in grip, seconds between uses */
-export const INTRUDE = { mouth: { cost: 3, cd: 4 }, hand: { cost: 14, cd: 10, from: .1 }, dread: { cost: 26, cd: 40, from: .15 }, lend: { cost: 0, cd: 120 }, senses: { cost: 5, cd: 12 }, gulp: { cost: 8, cd: 20 } };
+export const INTRUDE = { mouth: { cost: 3, cd: 4 }, hand: { cost: 14, cd: 10, from: .1 }, dread: { cost: 26, cd: 20, from: .15 }, lend: { cost: 0, cd: 30 }, senses: { cost: 5, cd: 12 }, gulp: { cost: 8, cd: 20 } };
 export const mind = {
   grip(S, n) { S.grip = clamp((S.grip || 0) + n, 0, 100); },
   /** Twice a second while the host is driving. */
