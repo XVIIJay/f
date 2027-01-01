@@ -5,7 +5,7 @@ import { TS, G, B, DC, footOf, footX } from './world.js';
 import { hash2 } from './util.js';
 /** Rows of ground a post covers up behind it. */
 const POST = { lamp: 4, signpost: 3, signal: 5, stopsign: 4, lantern: 2, flag: 4 };
-const KERB = /^(lamp|signpost|vend|bin|planter|bench|kiosk|mail|bike|stall|board|crate|barrel|cart|lantern|statue|gold|oak|cherry|maple|pine|pot)$/;
+const KERB = /^(lamp|signpost|vend|bin|planter|bench|kiosk|mail|bike|stall|board|wanted|crate|barrel|cart|lantern|statue|gold|oak|cherry|maple|pine|pot)$/;
 /** What needs company, and how near: a path, a building, or something it belongs to. */
 const NEEDS = { bench: [2, 3, /^(fountain|tent|fire)$/], kiosk: [1, 3, /^stall$/], vend: [1, 3, /^(stall|tent)$/], bin: [1, 3, /^(bench|vend|stall|kiosk)$/], planter: [1, 3, null], bike: [2, 4, null], mail: [2, 4, null], signpost: [2, 4, null], stall: [2, 4, null], board: [2, 5, null], pot: [2, 4, null], crate: [2, 5, /^(tent|stall|cart|fire)$/], barrel: [2, 5, /^(tent|stall|cart|fire)$/], cart: [2, 6, /^(tent|stall|hay)$/], hay: [2, 7, /^(cart|scare)$/], lantern: [2, 4, /^(torii|grave|altar)$/], statue: [2, 4, /^(torii|grave|altar)$/] };
 let PATH = null;

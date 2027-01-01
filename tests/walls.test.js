@@ -1,6 +1,6 @@
 // Whoever goes through a wall is on the other side of it: never nowhere.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { packs, game } from './helpers.js';
-const rooms = P => { const { s } = game(P); return Object.values(s.zones).filter(z => z.indoor && z.id !== 'arena' && s.outsideOf(z, 0)).map(z => z.id); };
+const rooms = P => { const { s } = game(P); return Object.values(s.zones).filter(z => z.indoor && !z.haven && z.id !== 'arena' && s.outsideOf(z, 0)).map(z => z.id); };
 /** Somebody held at arm's length, `dir` being the way to the nearest wall that side. */
 const at = (P, id, dir, k = 3) => { const g = game(P, { lvl: 30 }), { s, p } = g, z = s.zones[id], c = z.freeNear(z.w >> 1, z.h >> 1, 20); s.spawnAround = s.incidents = s.tickRaids = s.populate = s.think = () => {}; p.immortal = 1; p.spawnSafe = 0; p.zone = id; p.x = c.x; p.y = c.y; for (let i = 0; i < 600 && !z.solid(p.x + Math.cos(dir) * 50, p.y + Math.sin(dir) * 50); i++) { p.x += Math.cos(dir) * 4; p.y += Math.sin(dir) * 4; } const e = s.spawnMob(P.mobs.find(m => m.human && !m.boss).id, id, p.x, p.y, { lvl: 20 }); e.x = p.x + Math.cos(dir) * 16; e.y = p.y + Math.sin(dir) * 12; if (z.solid(e.x, e.y)) { e.x = p.x; e.y = p.y; } e.maxHp = e.hp = 1e6; p.phys = e.phys * k; p.face = dir; s.index(); return { ...g, z, e }; };
 /** A room where that way leads to the street, and not into the next room. */

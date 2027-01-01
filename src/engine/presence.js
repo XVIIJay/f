@@ -16,7 +16,7 @@ export const presence = {
     });
   },
   /** How far above them somebody is standing, as it feels from below. */
-  loomOn(p, o, king, quick) { if (o.kind === 'c') return king || quick || p.path === 'spirit' ? Math.max(0, (p.tier || 1) - 1) + (king ? 1 : 0) : 0; return this.gapTo(p, o) + (king ? .9 : 0) + (quick ? .4 : 0) - (o.boss ? 1.6 : 0); },
+  loomOn(p, o, king, quick) { if (o.kind === 'c') return this.unseen(p) && !this.senses(o) ? 0 : king || quick || p.path === 'spirit' ? Math.max(0, (p.tier || 1) - 1) + (king ? 1 : 0) : 0; return this.gapTo(p, o) + (king ? .9 : 0) + (quick ? .4 : 0) - (o.boss ? 1.6 : 0); },
   /** Sweat first. Then, for some of them, the floor. */
   unnerve(o, p, g, king, quick) {
     const safe = !!this.zones[o.zone].regionAt(o.x, o.y)?.safe, fight = o.combatT > this.tick - 90, sec = clamp(2.5 + g * .6, 3, 6); this.fx(o, { e: 'nerves', id: o.id, x: o.x, y: o.y, t: Math.round(sec * TICK) }, 500); if (o.kind !== 'n') this.addStatus(o, 'nervous', sec); if (o.kind !== 'p' || !o.act) { const a = Math.atan2(p.y - o.y, p.x - o.x); if (!o.moving || quick) { o.face = a; this.setDir(o, a); } }

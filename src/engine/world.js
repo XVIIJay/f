@@ -10,7 +10,8 @@ export class Zone {
   i(x, y) { return y * this.w + x; }
   in(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h; }
   g(x, y) { return this.in(x, y) ? this.ground[y * this.w + x] : 0; }
-  b(x, y) { return this.in(x, y) ? this.block[y * this.w + x] : 1; }
+  /** Inside somebody's domain there is nothing of this place, only the edge of theirs. */
+  b(x, y) { const d = this.room; if (d) return Math.hypot(x * TS + 8 - d.x, (y * TS + 8 - d.y) / (d.f || .6)) > d.R ? 1 : 0; return this.in(x, y) ? this.block[y * this.w + x] : 1; }
   set(x, y, g, b) { if (!this.in(x, y)) return; const i = y * this.w + x; if (g !== undefined && g !== null) this.ground[i] = g; if (b !== undefined) this.block[i] = b; }
   fill(x, y, w, h, g, b) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.set(i, j, g, b); }
   free(x, y, w = 1, h = 1) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (this.b(i, j) || this._keep?.[j * this.w + i] === 2) return false; return true; }
@@ -26,7 +27,7 @@ export class Zone {
   }
   /** Catching the last few pixels of a corner is not running into it: step round. */
   slip(e, hit, dx, dy) { const v = Math.min(3, Math.abs(dx || dy)); for (let k = 1; k <= 8; k++) for (const s of [-1, 1]) { const x = dx ? e.x + dx : e.x + s * k, y = dy ? e.y + dy : e.y + s * k; if (hit(x, y)) continue; const n = Math.min(k, v), X = dx ? e.x : e.x + s * n, Y = dy ? e.y : e.y + s * n; if (hit(X, Y)) continue; e.x = X; e.y = Y; return; } }
-  freeNear(tx, ty, max = 14) { for (let r = 0; r <= max; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; if (this.in(tx + i, ty + j) && !this.b(tx + i, ty + j) && !this.b(tx + i, ty + j + 1) | 0 && this.g(tx + i, ty + j)) return { x: (tx + i) * TS + 8, y: (ty + j) * TS + 8 }; } return { x: tx * TS + 8, y: ty * TS + 8 }; }
+  freeNear(tx, ty, max = 14) { for (let r = 0; r <= max; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; if (this.room) { if (!this.b(tx + i, ty + j)) return { x: (tx + i) * TS + 8, y: (ty + j) * TS + 8 }; continue; } if (this.in(tx + i, ty + j) && !this.b(tx + i, ty + j) && !this.b(tx + i, ty + j + 1) | 0 && this.g(tx + i, ty + j)) return { x: (tx + i) * TS + 8, y: (ty + j) * TS + 8 }; } return { x: tx * TS + 8, y: ty * TS + 8 }; }
   los(a, b) { const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 10); for (let i = 1; i < n; i++) if (this.shotBlocked(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)) return false; return true; }
   obj(k, x, y, o) { const q = { k, x, y, ...o }; this.objs.push(q); return q; }
   /** Bounded A*; returns waypoints in px or null. */
@@ -55,7 +56,7 @@ const SIGNS = 12;
 export const STOREY = 34, GROUND = 48, wallH = n => GROUND + STOREY * (n - 1);
 const FLOORS = { house: [2, 2], machiya: [2, 2], shop: [2, 3], office: [3, 4], tower: [6, 6], warehouse: [2, 2], temple: [1, 1], hall: [2, 2], school: [3, 3], hospital: [3, 3], station: [2, 2], ruin: [2, 3], glass: [7, 12], block: [6, 11], dept: [5, 8], mall: [4, 6], screen: [7, 9], cyl: [8, 10], lattice: [20, 20] };
 /** Tiles a thing stands on: [wide, deep]. Anything not listed is one tile. Zero means it lies flat and nobody bumps into it. */
-export const FOOT = { car: [4, 2], carv: [2, 4], bench: [3, 1], vend: [2, 1], vendin: [2, 1], planter: [2, 1], rock: [2, 1], bush: [2, 1], stump: [2, 1], bike: [2, 1], board: [3, 1], altar: [3, 1], forge: [3, 1], statue: [2, 1], growth: [2, 1], bonepile: [2, 1], debris: [2, 1], bed: [2, 2], cart: [2, 1], desk: [2, 1], crystal: [2, 1], locker: [1, 1], rug: [0, 0], mat: [0, 0], futon: [0, 0], sofa: [3, 1], plant: [1, 1], rack: [2, 1], fridge: [2, 1], stall: [3, 1], fire: [1, 1], grave: [1, 1], hound: [2, 1], kiosk: [3, 1], ticketg: [1, 1], escal: [3, 2], mapb: [2, 1], fountain: [4, 2], tent: [3, 2], scare: [1, 1], hay: [2, 1], stove: [2, 1], arcade: [1, 1] };
+export const FOOT = { car: [4, 2], carv: [2, 4], bench: [3, 1], vend: [2, 1], vendin: [2, 1], planter: [2, 1], rock: [2, 1], bush: [2, 1], stump: [2, 1], bike: [2, 1], board: [3, 1], wanted: [4, 1], flatdoor: [2, 1], altar: [3, 1], forge: [3, 1], statue: [2, 1], growth: [2, 1], bonepile: [2, 1], debris: [2, 1], bed: [2, 2], cart: [2, 1], desk: [2, 1], crystal: [2, 1], locker: [1, 1], rug: [0, 0], mat: [0, 0], futon: [0, 0], sofa: [3, 1], plant: [1, 1], rack: [2, 1], fridge: [2, 1], stall: [3, 1], fire: [1, 1], grave: [1, 1], hound: [2, 1], kiosk: [3, 1], ticketg: [1, 1], escal: [3, 2], mapb: [2, 1], fountain: [4, 2], tent: [3, 2], scare: [1, 1], hay: [2, 1], stove: [2, 1], arcade: [1, 1] };
 export const footOf = k => FOOT[k] || [1, 1];
 /** Left tile of a footprint whose object stands at tile tx. */
 export const footX = (k, tx) => tx - ((footOf(k)[0] - 1) >> 1);
@@ -280,6 +281,11 @@ room(z, d, r) {
     const L = d.fill || DECOR[d.wall || 'plaster'] || DECOR.plaster, put = (k, x, y, w1 = 1) => { const [a, b] = footOf(k), n = Math.max(1, a, w1); for (let j = -b; j <= 1; j++) for (let i = -1; i <= n; i++) if (z.b(x + i, y + j) && !(j === -b && y <= 3) || keep.has(z.i(x + i, y + j))) return false; if (x < 1 || x + n > w - 1 || y > h - 3) return false; if (a) z.fill(x, y - Math.max(1, b) + 1, n, Math.max(1, b), null, B.LOW); z.obj(k, x * TS + 8 * n, y * TS + 14, { v: r.int(0, 3), w: n, ...(a ? {} : { flat: 1 }) }); return true; };
     for (let x = 2; x < w - 4; x += r.int(4, 6)) { const k = r.pick(L.wall); put(k, x, 3 + (footOf(k)[1] > 1 ? 1 : 0), /shelf|counter/.test(k) ? 3 : 1); } for (let y = 6; y < h - 4; y += r.int(3, 4)) { put(r.pick(L.side), 1, y); put(r.pick(L.side), w - 2 - Math.max(0, footOf('plant')[0] - 1), y); } for (let y = 7; y < h - 5; y += 5) for (let x = 5; x < w - 8; x += r.int(7, 10)) if (r.chance(.75)) { const k = r.pick(L.mid); put(k, x, y, k === 'table' ? 3 : k === 'rug' ? 4 : 1); }
   },
+  /** A place behind a door that is not in the building the door is in. Somebody made it: see `scene`. */
+  haven(z, d) {
+    const { w, h } = z, R = d.R || 330, cx = w * TS / 2, cy = h * TS / 2, fl = d.floor ?? G.SAND; z.fill(0, 0, w, h, G.VOID, B.CLIFF); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.hypot(x * TS + 8 - cx, (y * TS + 8 - cy) / .6) < R - 14) z.set(x, y, fl, 0); z.sc = { id: 'z' + d.id, th: d.scene, x: cx, y: cy, R }; z.haven = 1; const dx = d.door?.[0] ?? (w >> 1) - 9, dy = d.door?.[1] ?? 9; z.obj('flatdoor', dx * TS + 8, dy * TS + 14, {}); z.exit = { x: dx, y: dy + 1 }; z.start = { x: dx, y: dy + 4 };
+    for (const [k, x, y] of d.furn || []) { const [a, b] = footOf(k); if (a) z.fill(x, y - Math.max(1, b) + 1, a, Math.max(1, b), null, B.LOW); z.obj(k, x * TS + 8 * Math.max(1, a), y * TS + 14, { v: 0, w: Math.max(1, a), ...(a ? {} : { flat: 1 }) }); }
+  },
   /** Storeys of storefronts around a long concourse, each floor its own place. */
   mall(z, d, r) {
     const { w, h } = z; z.fill(0, 0, w, h, G.VOID, B.WALL); z.fill(1, 3, w - 2, h - 4, G.TILE, 0); const ex = w >> 1; z.set(ex, h - 1, G.TILE, 0); z.set(ex - 1, h - 1, G.TILE, 0); z.exit = { x: ex, y: h - 1 }; z.start = { x: ex, y: h - 4 };
@@ -316,7 +322,7 @@ room(z, d, r) {
 };
 export function buildInterior(d) {
   const k = d.grow === 0 ? [1, 1] : GROW[d.gen || 'room'] || [1, 1], w0 = d.w || 16, h0 = d.h || 12, z = new Zone(d.id, d.name, Math.round(w0 * k[0]), Math.round(h0 * k[1]), { indoor: true, light: d.light ?? .75, wall: d.wall || 'plaster', theme: d.theme, w0, h0, dungeon: /^(dungeon|station|arena)$/.test(d.gen || 'room'), kind: d.gen || 'room' }); const r = new Rng(hashStr(d.id) + (d.seed || 0));
-  const R = { id: d.id, name: d.name, safe: (d.gen === 'room' || d.gen === 'mall') && !d.unsafe, civ: d.civ || 0, level: d.level || [1, 1], mobs: d.mobs, pvp: d.pvp, music: d.music, boss: d.boss, density2: d.count }; z.regions.push(R); z.reg.fill(1); IN[d.gen || 'room'](z, d, r);
+  const R = { id: d.id, name: d.name, safe: (d.gen === 'room' || d.gen === 'mall' || d.gen === 'haven') && !d.unsafe, civ: d.civ || 0, level: d.level || [1, 1], mobs: d.mobs, pvp: d.pvp, music: d.music, boss: d.boss, density2: d.count }; z.regions.push(R); z.reg.fill(1); IN[d.gen || 'room'](z, d, r);
   z.portals.push({ x: z.exit.x, y: z.exit.y, to: null, name: 'Exit', exit: 1 }); if (d.train) z.portals.pop(); for (const B1 of z.bays || []) for (let x = B1.x0 + 5; x < B1.x1 - 4; x += 12) z.portals.push({ x, y: B1.y + 3, to: null, train: B1.line, name: 'the train' }); if (d.train) for (let x = 8; x < z.w - 4; x += 12) { z.set(x, z.h - 2, G.TILE, 0); z.set(x + 1, z.h - 2, G.TILE, 0); z.portals.push({ x, y: z.h - 2, to: null, off: d.train, name: 'the platform' }); } for (const D of d.doors || []) { const q = z.marks[D.at], f = z.freeNear(q.x + (D.dx || 0), q.y), x = f.x / TS | 0, y = f.y / TS | 0; z.portals.push({ x, y, to: D.to, name: D.name, req: D.req, inner: 1 }); z.obj(D.prop || 'gate', x * TS + 8, y * TS + 14, {}); } for (const m in d.marks || {}) z.marks[m] = { ...d.marks[m], x: Math.round(d.marks[m].x * z.w / w0), y: Math.round(d.marks[m].y * z.h / h0) }; for (const m in z.marks) { const q = z.marks[m], p = z.freeNear(q.x, q.y); q.px = p.x; q.py = p.y; } finish(z); return z;
 }
 /** The next door to take from one place toward another, however many rooms lie between. */

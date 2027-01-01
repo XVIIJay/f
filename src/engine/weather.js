@@ -14,7 +14,7 @@ export function spell(n) { if (n < 0) return 'clear'; return FRONTS[front(Math.f
 export function sky(t, force) { const n = Math.floor(t / SPELL), own = spell(n), k = force || own, u = t - n * SPELL, i = k !== own ? 1 : Math.min(1, spell(n - 1) === k ? 1 : u / 22, spell(n + 1) === k ? 1 : (SPELL - u) / 22), dir = hashStr('wind' + Math.floor(n / FRONT)) & 1 ? 1 : -1; return { k, i, season: seasonAt(t), next: spell(n + 1), left: SPELL - u, wind: dir * (.14 + (SKY[k][1] - .14) * i) * (1 + .32 * Math.sin(t * .37) + .2 * Math.sin(t * 1.13)) }; }
 export const wet = k => k === 'rain' || k === 'storm', cold = k => k === 'snow' || k === 'blizzard';
 export const weather = {
-  weather() { if (this.wxT === this.tick) return this.wxK; this.wxT = this.tick; return this.wxK = this.forceSky || spell(Math.floor(this.time / SPELL)); },
+  weather() { if (this.wxT === this.tick) return this.wxK; this.wxT = this.tick; return this.wxK = this.forceSky || (this.mournT > this.time ? 'rain' : '') || spell(Math.floor(this.time / SPELL)); },
   outside(e) { return e.zone === 'world'; },
   /** How far something can make you out through this. */
   sightK(e) { if (!this.outside(e)) return 1; const w = this.weather(); return w === 'fog' ? .62 : w === 'blizzard' ? .55 : wet(w) ? .88 : 1; },

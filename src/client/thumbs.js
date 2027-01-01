@@ -40,7 +40,7 @@ export class Thumbs {
   }
   get on() { return document.body.classList.contains('touch'); }
   /** From the first touch on: the cards of the HUD move into one column under the bars. */
-  begin() { if (this.begun) return this.lay(); this.begun = 1; $('#hud').append(this.col); for (const k of ['#stat', '#tracker', '#bodyhud', '#party', '#chat']) this.col.append($(k)); for (const [k, n] of [['burger', 'menu'], ['cbtn', 'chat']]) { const b = $('#' + k); b.innerHTML = ICO[n]; b.setAttribute('aria-label', n === 'menu' ? 'Menu' : 'Chat'); $('#hud').append(b); } this.lay(); }
+  begin() { if (this.begun) return this.lay(); this.begun = 1; $('#hud').append(this.col); for (const k of ['#stat', '#tracker', '#huntc', '#bodyhud', '#party', '#chat']) this.col.append($(k)); for (const [k, n] of [['burger', 'menu'], ['cbtn', 'chat']]) { const b = $('#' + k); b.innerHTML = ICO[n]; b.setAttribute('aria-label', n === 'menu' ? 'Menu' : 'Chat'); $('#hud').append(b); } this.lay(); }
   set(o) { Object.assign(this.o, o); this.o.k = clampK(this.o.k); document.body.classList.toggle('lefty', !!this.o.lefty); this.a.in.lefty = !!this.o.lefty; this.lay(); }
   buzz(ms) { if (this.on && this.o.vib) try { navigator.vibrate?.(ms); } catch {} }
   /** A phone that goes dark in the middle of a fight loses it. */

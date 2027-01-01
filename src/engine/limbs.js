@@ -5,7 +5,7 @@ import { partState } from './body.js';
 const list = (need, names) => names.split(' ').map(n => [n, need]);
 /** Every pose there is. tests/limbs.test.js refuses one that is not here. */
 export const USE = Object.fromEntries([
-  ...list('hh', 'clap heave hpunch'),
+  ...list('hh', 'clap heave hpunch rend'),
   ...list('h', 'p1 p2 p4 heavy axe slash1 slash2 thrust barrage grab seize hold holdw holdrun toss choke chokew ready dragger gut mount1 mount2 reload jack hammer clean guard cast cast2 sign raise slam hookr hookl over body elbow elbup backf spinb palm palm2 chop spearh dhammer lariat duckup drum yank parry2 gatling rake rakel rend iai upsl lowc pommel spins stabd reap butt twirl revst crossc rounds sheath reach swipe'),
   ...list('f', 'p3 sweep stomp surf knee fknee teep sidek round lowk hookk spink axek cresc heeld dropk sciss slidek trip dstomp'),
   ...list('hf', 'hknee cart handk leaps vault'),

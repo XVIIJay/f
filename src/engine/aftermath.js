@@ -30,7 +30,7 @@ export const aftermath = {
   scrap(ob, zone, x, y, curse, L) { return this.spawnObj(ob, zone, Math.round(x), Math.round(y), { L, laid: this.tick, scrap: 1, curse }); },
   // ---- bodies
   /** The fighter is gone; what is left takes no part in anything and costs almost nothing. */
-  leaveBody(e) { if (!e.app || e.noBody || e.eaten || e.owner || e.ritual || e.overwhelm || e.wild || e.mob?.summon || e.left) return; e.left = 1; return this.add({ kind: 'b', name: '', zone: e.zone, x: e.x, y: e.y, dir: e.dir, face: e.face, app: e.app, lost: e.lost, limp: e.limp, weapon: e.weapon, scale: e.scale, lvl: e.lvl, dead: true, hp: 0, maxHp: 1, st: {}, cds: {}, laid: this.tick, human: e.kind === 'm' ? !!e.mob.human : !e.app.curse }); },
+  leaveBody(e) { if (!e.app || e.noBody || e.eaten || e.owner || e.ritual || e.overwhelm || e.wild || e.mob?.summon || e.left) return; e.left = 1; return this.add({ kind: 'b', name: '', zone: e.zone, x: e.x, y: e.y, dir: e.dir, face: e.face, app: e.app, lost: e.lost, limp: e.limp, half: e.half, weapon: e.half ? null : e.weapon, scale: e.scale, lvl: e.lvl, dead: true, hp: 0, maxHp: 1, st: {}, cds: {}, laid: this.tick, human: e.kind === 'm' ? !!e.mob.human : !e.app.curse }); },
   layDown(e) { this.leaveBody(e); e.gone = 1; },
  /** People stay a while. Spirits come apart after a minute. Everything goes early if there is too much of it or the world slows down. */
   sweepBodies() {

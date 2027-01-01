@@ -64,7 +64,13 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `horrors.js`, `client/horrors.js` | Four kinds of effect a technique can have that are more than damage: `soul`, `doom`, `ask` and `rain`, and how they look |
 | `presence.js`, `fame.js` | What it does to people when somebody far above them arrives, and whoever holds the crown; named people who can be fought for real, what that is worth, and how they come back |
 | `engage.js` | Being in combat: who with, when it ends, and what it takes from running, dashing, flying and leaving |
+| `domains.js` | Closed rooms and the one kind without walls: who is caught, the wall, breaking and forcing it, two in one place, and how it ends. Everything that reaches for somebody asks which room it is in |
+| `fright.js` | What ordinary people can see, feel and run from, and how it spreads |
+| `hunt.js` | Notoriety, the walls of posters, taking one, the clock, the mark, and what it pays |
+| `mourn.js` | People who stay dead, the announcement, stones and last words, grief, and friends who come for whoever did it |
 | `endings.js`, `client/endings.js` | How somebody is finished by the move that finished them: which ending (`ENDS`, a pack's `endings`), and how each is drawn from the picture of that body |
+| `client/domains.js`, `client/scenes.js` | The ball, the cracks, the glass and the fade; and the inside of every domain, painted once |
+| `client/hunt.js` | Posters, the wall they hang on, and the card |
 | `client/matter.js` | Projectiles, streams and bursts that are made of something: blood, fire, water, wood, souls |
 | `callouts.js` | Players sent after a player spirit on a rampage: who is asked, how they get there and back, what they are paid |
 | `bearers.js` | The moves a spirit gets from the pieces it has swallowed. `kitOf(pack, c)` is everything somebody can call on |

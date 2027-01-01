@@ -9,7 +9,7 @@ export const mendAll = z => { for (const i of [...(z.holed?.keys() || [])]) mend
 export const breach = {
   /** Where this flight would come out, or null if the wall wins. */
   breachPlan(e, v, a) {
-    const z = this.zones[e.zone]; if (!z.indoor || e.overwhelm || v < THROUGH) return null; const ca = Math.cos(a), sa = Math.sin(a), T = [], seen = new Set(); let wall = 0, land = null, floor = z.ground[z.i(e.x / TS | 0, e.y / TS | 0)];
+    const z = this.zones[e.zone]; if (!z.indoor || z.haven || e.overwhelm || v < THROUGH) return null; const ca = Math.cos(a), sa = Math.sin(a), T = [], seen = new Set(); let wall = 0, land = null, floor = z.ground[z.i(e.x / TS | 0, e.y / TS | 0)];
     for (let d = 3; d <= TS * 11; d += 3) { const x = e.x + ca * d, y = e.y + sa * d, i = Math.floor(x / TS), j = Math.floor(y / TS); if (!z.in(i, j)) break; const b = z.b(i, j); if (!b) { if (T.length && ![[-6, -4], [6, -4], [-6, 4], [6, 4]].some(([p, q]) => z.solid(x + p, y + q))) { land = { x, y }; break; } continue; } const k = z.i(i, j); if (seen.has(k)) continue; seen.add(k); T.push([i, j]); if (b === B.WALL || b === B.CLIFF) wall = 1; }
     if (!T.length) return null; if (!land && (v < OUTSIDE || !this.mayLeave(e, z))) return null; return { T, wall, land, floor, out: !land, a };
   },
