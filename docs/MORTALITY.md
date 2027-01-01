@@ -50,14 +50,19 @@ There is one player relic per world at a time. Two older, non-player relics are 
 
 ## Vessels
 
-Swallowing a piece makes you the vessel. More pieces make the passenger stronger. Spirits cannot be vessels, but carrying pieces empowers them.
+Swallowing a piece makes you the vessel. Spirits cannot be vessels, but carrying pieces empowers them. `src/engine/vessel.js` has every number.
 
-| Vessel type | Who | Takeover |
+How much of somebody is inside decides everything they can do: strength (a quarter with one of twenty, two fifths with three, nearly all with fifteen), which moves they remember, how long they stay out, how far their grip can climb.
+
+| Vessel | Who | How they are taken |
 | --- | --- | --- |
-| Cage | About 40% of people, plus dense or zero-energy constitutions | Only through a vow |
-| Open | Everyone else | When the passenger's grip is strong enough, for up to five minutes |
+| Ill-suited | About 4 in 10 | Easily. The first piece nearly kills them |
+| Sound | About 5 in 10 | By wearing them down, once a quarter or more is inside |
+| Perfect | About 1 in 8, plus dense constitutions | Not while awake |
 
-Vows: One Minute (saved from death daily), Borrowed Strength (+20% damage), The Open Door (you call them out), Shared Flesh (wounds and limbs mended). Each gives the passenger a matching right.
+For all of them: being knocked out opens the door for a few seconds, more pieces at once than the body has got used to throws it open, and a vow is a vow. The first piece always brings the passenger out for a moment.
+
+Vows: One Minute (saved from death daily), Borrowed Strength (damage, by how much is inside), The Open Door (you call them out), Shared Flesh (wounds and limbs mended). Each gives the passenger a matching right.
 
 The passenger sees through the vessel's eyes while online. The vessel is told when they fall asleep and when they wake. `H` swaps. During a takeover the passenger has complete control: their name, level, technique and stats in the vessel's flesh. If a passenger logs in while the vessel is offline, they wait and wake when the vessel returns.
 
@@ -65,7 +70,7 @@ The passenger sees through the vessel's eyes while online. The vessel is told wh
 
 ### Grip
 
-`src/engine/mind.js`. A passenger's grip runs from 0 to 100. It rises slowly with pieces eaten, and faster while the vessel is hurt, bleeding, fighting or killing. Meditation lowers it. It is spent on intrusions: speaking through the vessel's skin, moving their arm, letting everyone nearby feel you, looking past them for strong targets. Lending strength is free and raises it. At 55 the body can be taken; the higher the grip, the longer it lasts. Cages cap at 45 without a vow.
+`src/engine/mind.js`. A passenger's grip runs from 0 to 100. It rises slowly with pieces eaten, and faster while the vessel is hurt, bleeding, fighting or killing. Meditation lowers it. It is spent on intrusions: speaking through the vessel's skin, moving their arm, letting everyone nearby feel you, looking past them for strong targets. Lending strength is free and raises it. At 55 (45 for the ill-suited) the body can be taken; the higher the grip, the longer it lasts. How high it can climb depends on how much has been swallowed, and in a perfect vessel it never gets near enough.
 
 ### Waiting to be found
 
@@ -73,7 +78,7 @@ Only players can be vessels. Three pieces of every sealed player are always some
 
 ### Taking the body back
 
-A needle sweeps across a bar. Stop it inside the mark five times before slipping three times. Each success makes the next faster, a stronger passenger makes all of them faster, and Control widens the mark. Failing locks you out for 25 seconds. The server judges every stop.
+A needle sweeps across a bar. Stop it inside the mark often enough before slipping three times: once in a perfect vessel (up to three times when there is a great deal inside), three to five times in a sound one, five or six in an ill-suited one. Each success makes the next faster, a stronger passenger makes all of them faster, and Control widens the mark. Failing locks you out for 25 seconds. The server judges every stop.
 
 ### Second life
 

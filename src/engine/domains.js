@@ -1,7 +1,7 @@
 // Domains. Somebody's inner world, built around whoever is standing close enough, and shut. Inside there is nothing but that world: the street is gone,
 // its walls with it, and there is more room than there has any right to be. Outside there is a black ball. Neither side sees or touches the other until it
 // is broken, forced, or simply over. One kind has no walls at all: it is painted straight onto the world, and everybody can see it.
-import { clamp, dist } from './util.js'; import { TICK } from './rules.js'; import { hurtMods } from './body.js'; import { has } from './combat.js'; import { HORRORS } from './horrors.js';
+import { shareOf } from './vessel.js'; import { clamp, dist } from './util.js'; import { TICK } from './rules.js'; import { hurtMods } from './body.js'; import { has } from './combat.js'; import { HORRORS } from './horrors.js';
 /** How much bigger it is inside, how flat the floor looks in there (f) and out here (g), and how close to the ball counts as touching it. */
 export const ROOM = { k: 1.75, min: 260, max: 350, f: .6, g: .8, touch: 30 };
 /** The wall: how much it takes, how little it gives from within, how long it takes to push through, and how strong somebody has to be for that. */
@@ -24,6 +24,7 @@ export const domains = {
   shellNear(e, reach = ROOM.touch) { if (e.domIn) return null; let b = null, bd = 1e9; for (const d of this.domains) { if (d.open || d.in || d.dead || d.zone !== e.zone) continue; const q = Math.hypot(e.x - d.x, (e.y - d.y) / ROOM.g) - d.r; if (q < reach && q < bd) { bd = q; b = d; } } return b; },
   // ---- opening
   openDomain(e) {
+    if (e.hostCh && shareOf(this.soulOf(e)) < .15) return this.deny(e, 'There is too little of you in here to build a world');
     const mine = this.domains.find(d => d.own === e.id && !d.dead); if (mine && e.kind === 'p') { if (mine.t > 20) this.endDomain(mine); return true; }
     const T = e.techDef, D = T?.domain; if (!D) return this.deny(e, T ? 'This technique has no domain. Nobody who had it ever opened one' : 'You have no technique to expand'); if (e.kind === 'p') { if (!e.d.U.has('domain')) return this.deny(e, this.howTo(e, 'domain.inc')); const hm = hurtMods(e.body, e.lost); if (hm.s.head === 2) return this.deny(e, 'You cannot hold a shape in your head right now'); if ((hm.noL || hm.noR) && !e.d.U.has('oneHand')) return this.deny(e, 'You need both hands to make the sign'); if (e.d.U.has('vow:nodomain')) return this.deny(e, 'Your vow forbids it'); } if (!this.able(e, e.d?.U.has('oneHand') ? 'h' : 'hh')) return this.deny(e, 'You need a hand to make the sign'); if (!this.canAct(e) || has(e, 'burnout') || (e.cds.domain || 0) > this.tick) return this.deny(e, has(e, 'burnout') ? 'Technique burnout' : (e.cds.domain || 0) > this.tick ? 'You cannot expand again yet' : null);
     { const R = this.roomOf(e), o = R && this.ents.get(R.own); if (o && o !== e && this.isAlly(e, o)) return this.deny(e, 'You are standing in a friend\'s already'); }
