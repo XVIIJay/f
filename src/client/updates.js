@@ -1,6 +1,8 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.53.2', name: 'The Whole List', date: '1 January 2027', lead: 'The preview of the next expansion now has everything in it.',
+    Changed: ['The preview on the title screen covers the full plan: every chapter of the story in order, all the techniques with the moves that were still missing, new ways of fighting, eight bosses, the new places, and who arrives or comes back different. The chapters give away what happens, so skip that part if you would rather find out.'] },
   { v: '0.53.1', name: 'What Is Coming', date: '1 January 2027', lead: 'The first look at the next expansion was all shadows. Now it tells you what is in it.',
     Changed: ['The preview on the title screen is a proper page: the new story for each path, the techniques that are added, reworked or refreshed, the bosses, and what happens to the city and who joins it. Everything is marked as new, reworked or refreshed.'] },
   { v: '0.53.0', name: 'One Body', date: '1 January 2027', lead: 'Whoever takes over moves the person who was already there. And there is something new on the title screen that we cannot say much about yet.',
