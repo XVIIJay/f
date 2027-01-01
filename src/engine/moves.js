@@ -2,7 +2,7 @@
 // bloodied faces and disarming. Everything here scales on how the two fighters compare.
 import { clamp, dist, angDiff } from './util.js';
 import { TICK, NODES, TRAITS } from './rules.js';
-import { has, BLUNT } from './combat.js'; import { throwable } from './hurl.js'; import { liftNeed } from './traffic.js'; import { ripKey } from './uniform.js'; import { hurtMods } from './body.js'; import { limbsOf } from './limbs.js';
+import { has, BLUNT } from './combat.js'; import { throwable } from './hurl.js'; import { liftNeed } from './traffic.js'; import { ripKey } from './uniform.js'; import { hurtMods } from './body.js'; import { limbsOf } from './limbs.js'; import { STRAIN } from './engage.js';
 const AIM = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 export const moves = {
   /** a compared to b: str = physical power, spd = speed, out = technique output. 1 = equal. */
@@ -11,10 +11,10 @@ export const moves = {
   // ---- flash step ----------------------------------------------------
   flashStep(e, ang, moving) {
     const T = this.tick; if (e.dead || e.down || e.fin || e.finBy || e.heldBy || e.hold || e.stagger > 0 || e.dodge && e.dodge.t < 3 || has(e, 'stun') || has(e, 'frozen') || has(e, 'paralyze') || e.body && hurtMods(e.body, e.lost).noRun) return e.body && hurtMods(e.body, e.lost).noRun ? this.deny(e, 'Not on that leg') : false;
-    if (e.act && !(e.act.kind !== 'S' && e.act.t >= (e.act.cancel || 99))) return false; const max = 1 + Math.min(3, Math.floor(((e.speed || 80) - 78) / 14)); if (T - (e.stepT || -999) > 45) e.stepN = 0; if ((e.cds.step || 0) > T) return this.deny(e, 'Catching your breath'); if (e.stm !== undefined) { if (e.stm < 12) return this.deny(e, 'Out of stamina'); e.stm -= 14; e.stWait = 20; } if (e.maxCe) e.ce = Math.max(0, e.ce - 1.5);
-    const rng = clamp(46 + (e.speed || 80) * .62, 80, 175), t = this.pickTarget(e, { ang, tx: e.x + Math.cos(ang) * rng * .8, ty: e.y + Math.sin(ang) * rng * .8 }, rng + 36, 60), x0 = e.x, y0 = e.y, z = this.zones[e.zone]; e.act = null; e.guard = false;
+    if (e.act && !(e.act.kind !== 'S' && e.act.t >= (e.act.cancel || 99))) return false; const max = 1 + Math.min(3, Math.floor(((e.speed || 80) - 78) / 14)); if (T - (e.stepT || -999) > 45) e.stepN = 0; if ((e.cds.step || 0) > T) return this.deny(e, 'Catching your breath'); if (e.stm !== undefined) { const k = e.kind === 'p' ? this.effort(e) : 1; if (e.stm < 12 * k) return this.deny(e, 'Out of stamina'); e.stm = Math.max(0, e.stm - 14 * k); e.stWait = 20; } if (e.maxCe) e.ce = Math.max(0, e.ce - 1.5);
+    const rng = clamp(46 + (e.speed || 80) * .62, 80, 175) * (e.kind === 'p' ? (this.leaving(e, ang) ? STRAIN.step : 1) * this.tired(e) : 1), t = this.pickTarget(e, { ang, tx: e.x + Math.cos(ang) * rng * .8, ty: e.y + Math.sin(ang) * rng * .8 }, rng + 36, 60), x0 = e.x, y0 = e.y, z = this.zones[e.zone]; e.act = null; e.guard = false;
     if (t && Math.abs(angDiff(ang, AIM(e, t))) < .75) { const a = AIM(e, t), bx = t.x + Math.cos(a) * 20, by = t.y + Math.sin(a) * 20; if (!z.solid(bx, by)) { e.x = bx; e.y = by; } else { e.x = t.x - Math.cos(a) * 18; e.y = t.y - Math.sin(a) * 18; } e.face = AIM(e, t); e.stepTgt = t.id; } else { for (let i = 0; i < 12; i++) z.move(e, Math.cos(ang) * rng / 12, Math.sin(ang) * rng / 12); e.face = ang; e.stepTgt = 0; }
-    this.setDir(e, e.face); e.vx = e.vy = 0; e.ifr = Math.max(e.ifr || 0, 6); e.warp = (e.warp || 0) + 1; e.stepT = T; e.stepN = (e.stepN || 0) + 1; if (e.stepN >= max) e.cds.step = T + 42; this.fx(e, { e: 'step', x: x0, y: y0, tx: e.x, ty: e.y, id: e.id }); this.count(e, 'steps'); if (e.kind === 'p') this.trainAttr(e, 'agility', 1.4); return true;
+    this.setDir(e, e.face); e.vx = e.vy = 0; e.ifr = Math.max(e.ifr || 0, 6); e.warp = (e.warp || 0) + 1; e.stepT = T; this.spent(e); e.stepN = (e.stepN || 0) + 1; if (e.stepN >= max) e.cds.step = T + 42; this.fx(e, { e: 'step', x: x0, y: y0, tx: e.x, ty: e.y, id: e.id }); this.count(e, 'steps'); if (e.kind === 'p') this.trainAttr(e, 'agility', 1.4); return true;
   },
   /** Attacking straight out of a flash step. The faster you are than them, the more of it they never see. */
   blitz(e) { if (!this.knows(e, 'blitz')) return false;
