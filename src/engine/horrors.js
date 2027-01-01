@@ -25,7 +25,7 @@ export const horrors = {
   },
   /** Nothing is left that could get up again. What does get up belongs to whoever did it. */
   unmake(e, t, s) {
-    this.fx(t, { e: 'warped', id: t.id, x: t.x, y: t.y, c: s.c || '#7fa8c8', k: 1 }, 700); const o = e.owner ? this.ents.get(e.owner) || e : e, { zone, x, y } = t, was = t.name; if (t.kind === 'p') { if (this.soulOf(t)) return void this.goDown(t, e); this.toast(t, 'It touched your soul, and your body followed.', 'bad'); this.wipe(t, `Unmade by ${e.name}`, e); } else { t.noBody = 1; this.die(t, e); if (!t.dead) return; t.gone = 1; }
+    this.fx(t, { e: 'warped', id: t.id, x: t.x, y: t.y, c: s.c || '#7fa8c8', k: 1 }, 700); const o = e.owner ? this.ents.get(e.owner) || e : e, { zone, x, y } = t, was = t.name; if (t.kind === 'p') { if (this.soulOf(t)) return void this.goDown(t, e); this.toast(t, 'It touched your soul, and your body followed.', 'bad'); this.wipe(t, `Unmade by ${e.name}`, e); } else { t.endBy = null; t.noBody = 1; this.die(t, e); if (!t.dead) return; t.gone = 1; }
     if (o.kind === 'p') { this.feat(o, 2, 'unmade ' + was); this.count(o, 'unmade'); } if (s.husk && this.mobs[s.husk]) this.later(14, () => { const L = [...this.ents.values()].filter(q => q.owner === o.id && q.mob?.id === s.husk && !q.dead && !q.gone); if (o.dead || L.length >= 5) return; const m = this.spawnMob(s.husk, zone, x, y, { lvl: Math.max(1, Math.round(o.lvl * .9)), owner: o.id, life: 30 * TICK }); if (m) { m.tier = Math.min(m.tier, o.tier || 1); m.faction = o.faction; } });
   },
   // ---- a lid, a stone, and a count of three

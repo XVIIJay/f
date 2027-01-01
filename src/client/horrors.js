@@ -1,8 +1,10 @@
 // How the worst things look: a hand drawn back with something wrong in the palm, a body that stops being the shape it was, a lid, a stone, a
 // pair of shears far too big for anything they could be for. Same rules as vfx.js: plotted in pixels, in world space.
-import { TAU, rnd2 } from '../engine/util.js'; import { disc } from './vfx.js';
+import { TAU, rnd2 } from '../engine/util.js'; import { disc } from './vfx.js'; import { headTop } from './body.js';
 const R = Math.round, box = (g, x, y, w, h) => g.fillRect(R(x), R(y), R(w), R(h));
 export const HORROR = {
+  /** Nerves: a drop at the temple, one that runs, and the breath going short. */
+  sweat(fx, g, x, y, s, t, T, L, D, cx, cy) { const e = s.who; if (e) { if (e.vanish || !e.img) return; x = e.rx - cx; y = e.ry - cy - (e.lifted || 0); } const k = e?.img?.own ? 1 : e?.sc || 1; let top = y - 41 * k; if (e) { const p = headTop(e); x = p.x - cx; top = p.y - cy + 2; } g.globalAlpha = Math.min(1, t * 9, (1 - t) * 5); for (let i = 0; i < 3; i++) { const q = (s.t * .85 + i * .37) % 1, sd = i & 1 ? 1 : -1, X = x + sd * (9 + i * 1.5) * k, Y = top + 5 * i * k + q * q * 15 * k; g.fillStyle = '#20384a'; g.fillRect(X - 1 | 0, Y - 2 | 0, 4, 5); g.fillStyle = i === 1 ? '#dff4ff' : s.c; g.fillRect(X | 0, Y - 1 | 0, 2, 3); g.fillStyle = '#fff'; g.fillRect(X | 0, Y - 1 | 0, 1, 1); } },
   /** Gathers in the hand for exactly as long as there is left to get out of the way. */
   grasp(fx, g, x, y, s, t, T, L, D, cx, cy) { if (s.live) { const q = s.live(); if (!q) return; x = q[0] - cx; y = q[1] - cy; } const k = 1 - t, r = 4 + 20 * k; g.globalAlpha = .28 + t * .4; g.fillStyle = s.c; disc(g, x, y, 5 + t * 5, 1); g.globalAlpha = .95; g.fillStyle = L; for (let i = 0; i < 14; i++) { const a = i / 14 * TAU + T * .22; fx.dot(g, x + Math.cos(a) * r, y + Math.sin(a) * r * .8, t > .7 ? 2 : 1); } g.fillStyle = '#fff'; disc(g, x, y, 1.5 + t * 2.4, 1); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU - T * .35, q = 7 + 8 * k; g.fillStyle = i & 1 ? s.c : '#e8c8d8'; box(g, x + Math.cos(a) * q, y + Math.sin(a) * q, 2, 2); } },
   /** The outline comes loose. With `k` it does not come back. */

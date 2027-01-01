@@ -62,6 +62,9 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `grapple.js` | Everything done while holding someone, chasing a launched target, recovering in the air, counters |
 | `body.js` | What each injury does. The simulation, HUD and character sheet all read this one table |
 | `horrors.js`, `client/horrors.js` | Four kinds of effect a technique can have that are more than damage: `soul`, `doom`, `ask` and `rain`, and how they look |
+| `presence.js`, `fame.js` | What it does to people when somebody far above them arrives, and whoever holds the crown; named people who can be fought for real, what that is worth, and how they come back |
+| `endings.js`, `client/endings.js` | How somebody is finished by the move that finished them: which ending (`ENDS`, a pack's `endings`), and how each is drawn from the picture of that body |
+| `client/matter.js` | Projectiles, streams and bursts that are made of something: blood, fire, water, wood, souls |
 | `callouts.js` | Players sent after a player spirit on a rampage: who is asked, how they get there and back, what they are paid |
 | `bearers.js` | The moves a spirit gets from the pieces it has swallowed. `kitOf(pack, c)` is everything somebody can call on |
 | `client/thumbs.js` | Playing on a phone: `plan()` works out where every button, bar and card goes for a screen size, `Thumbs` puts them there and handles pages, holding, zoom, vibration and full screen |
