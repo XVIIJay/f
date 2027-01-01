@@ -70,6 +70,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `wheel.js` | The one that learns: what counts as the same thing, the clock, what each turn does, and how it fights |
 | `fists.js` | Energy worn on the fists: the second blow, the moves it changes, dragging, and what a flash strike turns into |
 | `mourn.js` | People who stay dead, the announcement, stones and last words, grief, and friends who come for whoever did it |
+| `heirs.js` | Who takes the place of somebody dead for good: when they come, who they are, what they say, and the one after them |
 | `endings.js`, `client/endings.js` | How somebody is finished by the move that finished them: which ending (`ENDS`, a pack's `endings`), and how each is drawn from the picture of that body |
 | `client/domains.js`, `client/scenes.js` | The ball, the cracks, the glass and the fade; and the inside of every domain, painted once |
 | `client/fists.js`, `client/learn.js` | The flames and the late impact; the page that says what to learn next and how |
