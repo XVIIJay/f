@@ -5,7 +5,7 @@ export const STANDING = { rep: .5, others: .3, civil: .3, boss: 6, elite: 2.2, r
 export const standing = {
   /** k: how big a thing it was. kind: what sort of body it was. */
   renown(p, k, o = {}) {
-    if (p?.kind !== 'p' || p.hostCh || !(k > 0)) return; const P = this.pack, F = (P.paths[p.path].factions || []).filter(f => P.factions[f]), home = p.path === 'guardian' ? P.schoolFaction : F[0]; if (o.own) return; for (const f of new Set([home, ...F])) if (f) this.repQuiet(p, f, k * (f === home ? STANDING.rep : STANDING.others)); if (p.path === 'guardian' && !o.human) this.repQuiet(p, 'civil', k * STANDING.civil); this.sheetDirty(p);
+    if (p?.kind !== 'p' || !(k > 0)) return; const P = this.pack, F = (P.paths[p.path].factions || []).filter(f => P.factions[f]), home = p.path === 'guardian' ? P.schoolFaction : F[0]; if (o.own) return; for (const f of new Set([home, ...F])) if (f) this.repQuiet(p, f, k * (f === home ? STANDING.rep : STANDING.others)); if (p.path === 'guardian' && !o.human) this.repQuiet(p, 'civil', k * STANDING.civil); this.sheetDirty(p);
   },
   /** An enemy is down. `low` is how much less it means because it was no match. */
   felledBy(p, e, low) {

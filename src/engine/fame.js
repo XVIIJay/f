@@ -8,7 +8,7 @@ export const fame = {
   sideOf(f) { return LAW.has(f) || f === this.pack.schoolFaction ? 'guardian' : f === 'rogues' ? 'rogue' : f === 'spirits' ? 'spirit' : null; },
   /** Somebody from the other side can be fought for real, at home or anywhere else. Never anybody who keeps a shop, mends people, or whom your own story still needs. */
   fairGame(p, n) {
-    const N = n.def; if (!N || n.kind !== 'n' || n.dead || N.tier < NAMED.tier || p.lvl < NAMED.lvl || p.hostCh || N.shop || N.heal || N.board || N.vows || n.duel || n.ally) return false; const s = this.sideOf(N.faction), c = p.ch; if (!s || s === p.path || s === 'spirit' && p.path === 'rogue' || s === 'rogue' && p.path === 'spirit') return false;
+    const N = n.def; if (!N || n.kind !== 'n' || n.dead || N.tier < NAMED.tier || p.lvl < NAMED.lvl || N.shop || N.heal || N.board || N.vows || n.duel || n.ally) return false; const s = this.sideOf(N.faction), c = p.ch; if (!s || s === p.path || s === 'spirit' && p.path === 'rogue' || s === 'rogue' && p.path === 'spirit') return false;
     const K = this.neededBy ||= new Map(); let L = K.get(N.id + p.path); if (!L) K.set(N.id + p.path, L = this.pack.quests.filter(Q => (!Q.path || Q.path.includes(p.path)) && (Q.giver === N.id || Q.steps.some(x => x.npc === N.id))).map(Q => Q.id)); return L.every(id => c?.done?.[id]) && !(c?.rel?.[N.id] >= 40);
   },
   /** The first real blow. From then on neither of them is being polite. */

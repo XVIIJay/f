@@ -17,7 +17,7 @@ export const grades = {
   examOf(p) { const c = p.ch; for (const id in c.quests) if (this.questDef[id]?.exam) return id; return null; },
   /** Everything the grade page needs, for the living. The nearest board is looked up now and then, not every time. */
   gradeInfo(p) {
-    const c = p.ch; if (c.path !== 'guardian' || p.hostCh) return null; const R = ranksOf(this.pack, c); if (c.rank >= R.length - 1) return { top: 1, marks: c.marks || {} }; if (!p.brd || p.brd.t < this.tick - 150 || p.brd.z !== p.zone) { let b = null, bd = 1e12; for (const e of this.ents.values()) if (e.ob === 'board' && !e.gone) { const d = e.zone === p.zone ? dist(e, p) : 9e4 + (e.zone === 'world' ? 0 : 1e5); if (d < bd) { bd = d; b = e; } } p.brd = { t: this.tick, z: p.zone, at: b && { zone: b.zone, x: Math.round(b.x), y: Math.round(b.y) } }; }
+    const c = p.ch; if (c.path !== 'guardian') return null; const R = ranksOf(this.pack, c); if (c.rank >= R.length - 1) return { top: 1, marks: c.marks || {} }; if (!p.brd || p.brd.t < this.tick - 150 || p.brd.z !== p.zone) { let b = null, bd = 1e12; for (const e of this.ents.values()) if (e.ob === 'board' && !e.gone) { const d = e.zone === p.zone ? dist(e, p) : 9e4 + (e.zone === 'world' ? 0 : 1e5); if (d < bd) { bd = d; b = e; } } p.brd = { t: this.tick, z: p.zone, at: b && { zone: b.zone, x: Math.round(b.x), y: Math.round(b.y) } }; }
     return { to: R[c.rank + 1], lv: this.rankLvl(c.rank), cap: c.rank >= this.capRank(c) ? 1 : 0, parts: partsOf(c.rank), sec: limitOf(c.rank), at: p.brd.at, on: this.examOf(p) ? 1 : 0, wait: Math.max(0, Math.ceil(((p.examCd || 0) - this.tick) / TICK)), marks: c.marks || {} };
   },
   /** Somewhere open, a short walk from the last part. */

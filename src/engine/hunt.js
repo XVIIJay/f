@@ -12,13 +12,13 @@ export const hunt = {
   /** How talked about somebody is right now. It fades. */
   notoriety(c) { const N = c.noto; return N ? N.v * .5 ** ((now() - N.t) / 60000 / HUNT.half) : 0; },
   /** One more. `own` if it was one of their own side. */
-  noted(p, pts, who = 0, own = 0) { if (p?.kind !== 'p' || p.hostCh || !(pts > 0)) return; const c = p.ch, v = this.notoriety(c), N = c.noto ||= { v: 0, t: 0, k: 0, p: 0, o: 0 }; N.v = Math.min(600, v + pts); N.t = now(); N.k++; if (who) N.p++; if (own) N.o++; },
+  noted(p, pts, who = 0, own = 0) { if (p?.kind !== 'p' || !(pts > 0)) return; const c = p.ch, v = this.notoriety(c), N = c.noto ||= { v: 0, t: 0, k: 0, p: 0, o: 0 }; N.v = Math.min(600, v + pts); N.t = now(); N.k++; if (who) N.p++; if (own) N.o++; },
   notedKill(e, by) { if (by?.kind !== 'p' || e.exam || e.ritual || e.wild || e.owner) return; const c = by.ch; if (e.kind === 'c') return this.noted(by, NOTE.civ, 0, c.path === 'guardian'); if (e.kind !== 'm') return; const k = clamp((e.lvl + 4) / (by.lvl + 2), .1, 1.5) * (e.boss ? NOTE.boss : e.elite ? NOTE.elite : 1); this.noted(by, (e.mob.human ? NOTE.human : NOTE.mob) * k); },
   // ---- the wall
   sideOfWall(c) { return dark(c) ? 's' : 'g'; },
   /** Would this one be on the wall that somebody reads? The other side always; their own only if they have been killing their own. */
   onWall(q, p) {
-    const c = p.ch; if (p === q || p.hostCh || p.linger || p.leaving || p.wiped || p.lvl < HUNT.lvl || p.huntSafe > this.tick || q.party && q.party === p.party || c.owner && c.owner === q.ch.owner || p.adm?.hide) return false; if (this.notoriety(c) < HUNT.floor) return false; return dark(c) !== dark(q.ch) || (c.noto?.o || 0) > 0;
+    const c = p.ch; if (p === q || p.linger || p.leaving || p.wiped || p.lvl < HUNT.lvl || p.huntSafe > this.tick || q.party && q.party === p.party || c.owner && c.owner === q.ch.owner || p.adm?.hide) return false; if (this.notoriety(c) < HUNT.floor) return false; return dark(c) !== dark(q.ch) || (c.noto?.o || 0) > 0;
   },
   posterOf(q, p) { const c = p.ch, v = this.notoriety(c), R = p.zone === 'world' ? this.zones.world.regionAt(p.x, p.y) : null; return { id: 'p' + c.id, k: 'p', n: p.name, app: p.app, lvl: p.lvl, path: p.path, rank: ranksOf(this.pack, c)[c.rank], kills: c.noto.k, pk: c.noto.p, v: Math.round(v), seen: R?.name || this.zones[p.zone]?.name || '', low: p.lvl < q.lvl - HUNT.under ? 1 : 0, full: this.huntersFor(c.id).length >= HUNT.teams ? 1 : 0, pay: this.huntPay(q, p.lvl, v, 1, this.pairOf(q.ch.id, c.id)) }; },
   /** When nobody who plays is bad enough, there is always somebody. The same ones for everybody of that strength, for ten minutes. */
@@ -35,7 +35,7 @@ export const hunt = {
   },
   // ---- going after somebody
   huntersFor(cid) { const id = 'p' + cid; return [...this.players.values()].filter(q => q.ch.hunt?.id === id); },
-  charHere(cid) { for (const p of this.players.values()) if (p.ch.id === cid && !p.hostCh) return p; return null; },
+  charHere(cid) { for (const p of this.players.values()) if (p.ch.id === cid) return p; return null; },
   takePoster(q, id) {
     const e = this.wallNear(q), c = q.ch; if (!e || q.hostCh || this.wallOf(e) !== this.sideOfWall(c)) return this.toast(q, 'You have to be standing in front of it.', 'bad'); if (q.lvl < HUNT.lvl) return this.toast(q, `Come back at level ${HUNT.lvl}.`, 'bad'); if (c.hunt) return this.toast(q, 'One at a time. Finish the one you have, or give it up.', 'bad'); const L = this.wallFor(q), P = L.find(o => o.id === String(id)); if (!P) { this.readWall(q, e); return this.toast(q, 'Somebody has already taken that one down.', 'bad'); } if (P.low) return this.toast(q, 'They are far beneath you. Leave that one for somebody it would mean something to.', 'bad'); if (P.full) return this.toast(q, 'Enough people are after them already.', 'bad');
     c.hunt = { id: P.id, k: P.k, n: P.n, app: P.app, lvl: P.lvl, path: P.path, mob: P.mob, v: P.v, left: HUNT.sec, x: P.x, y: P.y, met: 0, off: 0, from: { zone: e.zone, n: this.wallName(e) } }; q.mustSave = 1; this.count(q, 'posters'); if (P.k === 'p') { const p = this.charHere(P.id.slice(1)); if (p) { this.spotTarget(q, p); p.send({ t: 'news', big: 1, k: 'hunt', h: 'Somebody has taken your poster', text: 'They have twelve minutes to find you.' }); this.toldHunted(p); } } this.toast(q, `${P.n}. Twelve minutes, then the trail is cold.`, 'quest'); this.tellHunt(q);

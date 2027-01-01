@@ -585,7 +585,7 @@ export const arts = {
   /** Pick a move, or null to swing the plain way. */
   artFor(e, kind, dir, n, cat) {
     const fits = a => a && !((e.artCd?.[a.id] || 0) > this.tick) && this.able(e, artNeed(a)) && !(a.m.shot && e.weapon?.gun);
-    if (e.kind === 'p') { const c = e.ch; if (!c.load || e.hostCh) return null; for (const s of this.moments(e, kind, dir, n)) { const a = this.artIn(c, cat, s); if (fits(a)) return a; if (/^(l\d|h[nfb]|c\d)$/.test(s)) return null; } return null; }
+    if (e.kind === 'p') { const c = e.ch; if (!c.load) return null; for (const s of this.moments(e, kind, dir, n)) { const a = this.artIn(c, cat, s); if (fits(a)) return a; if (/^(l\d|h[nfb]|c\d)$/.test(s)) return null; } return null; }
     if (e.lvl < 5 || Math.random() > (e.boss || e.def ? .72 : .5)) return null; const id = this.styleOf(e); if (!id || STYLES[id].cat !== cat) return null; const top = clamp(Math.round(e.lvl / 5), 1, 10), H = kind === 'H', T = this.moments(e, kind, dir, n), pool = STYLES[id].arts.filter(a => a.lv <= top && fits(a) && (H ? /^(h|c|r?h|dh|gh|pr|pd|wl|dn|sr)/.test(a.slot) && a.slot !== 'hb' || T.includes(a.slot) : /^(l|fl|dl|gl)/.test(a.slot)) && (!/^(wl|dn|sr|pr|pd)$/.test(a.slot) || T.includes(a.slot))); return pool[Math.random() * pool.length | 0] || null;
   },
   /** The first instant of a move. */
@@ -631,7 +631,7 @@ export const arts = {
   },
   /** Doing it is how you learn it. Beating on somebody far beneath you teaches very little. */
   practise(p, id, o, a) {
-    const s = ARTS[id]?.style, c = p.ch; if (!s || p.hostCh || a.taught === o.id && (a.m.reps || 1) > 1) return; a.taught = o.id; const k = o.ob ? .15 : o.kind === 'c' ? 0 : o.spar || p.spar ? .8 : clamp(1 - (p.lvl - (o.lvl || 1) - 6) / 16, .1, 1); if (!k) return; const was = styleLv(this.styleXp(c, s)).l; c.sty[s] = Math.round(((c.sty[s] || 0) + (a.kind === 'H' ? 1.6 : 1) * k) * 100) / 100; const now = styleLv(c.sty[s]).l; if (now <= was) return;
+    const s = ARTS[id]?.style, c = p.ch; if (!s || a.taught === o.id && (a.m.reps || 1) > 1) return; a.taught = o.id; const k = o.ob ? .15 : o.kind === 'c' ? 0 : o.spar || p.spar ? .8 : clamp(1 - (p.lvl - (o.lvl || 1) - 6) / 16, .1, 1); if (!k) return; const was = styleLv(this.styleXp(c, s)).l; c.sty[s] = Math.round(((c.sty[s] || 0) + (a.kind === 'H' ? 1.6 : 1) * k) * 100) / 100; const now = styleLv(c.sty[s]).l; if (now <= was) return;
     const N = STYLES[s], got = N.arts.filter(q => q.lv === now); this.toast(p, `${N.name} ${now}. ${got.length ? 'New: ' + got.map(q => q.name).join(', ') + '.' : ''}`, 'good'); this.gainXp(p, 40 + p.lvl * 14); if (now === 5) c.ap += 1; if (now === 10) { this.gain(p, { sp: 1 }); c.ap += 2; } this.fx(p, { e: 'buff', id: p.id, c: '#ffd98a' }); this.sheetDirty(p);
   },
   /** Choosing a style, or one move for one moment. */

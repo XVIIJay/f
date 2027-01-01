@@ -1,10 +1,12 @@
 // What a spirit can do with a piece of something far older inside it. It is no technique: it is that thing's own weight, and it grows with every
 // piece. It comes on top of whatever the spirit was born with, or stands in for it if that was nothing.
-const memo = new WeakMap();
+const memo = new WeakMap(), mixed = new WeakMap();
+/** Somebody else is out: what they remember comes first, and what the body itself knows is still there. */
+const mix = (pack, T, c) => { const R = c.ride, B = pack.techniques[R.tech]; if (!B) return T; let M = mixed.get(pack); if (!M) mixed.set(pack, M = new Map()); const key = `${T ? c.tech : ''}|${R.tech}|${R.ids.join()}|${R.dom}`; let q = M.get(key); if (!q) { const own = B.skills.filter(s => R.ids.includes(s.id)), all = T === B ? T.skills.filter(s => !R.ids.includes(s.id)) : T?.skills.filter(s => !R.ids.includes(s.id)) || []; M.set(key, q = { ...B, skills: [...own, ...all], domain: R.dom ? B.domain || T?.domain : T?.domain, born: T }); } return q; };
 export const bearerKit = pack => pack.techniques[pack.bearer?.tech] || null;
 /** Everything somebody can call on: their own technique, and what they have swallowed. */
 export function kitOf(pack, c) {
-  const T = !c || c.awake === 0 ? null : pack.techniques[c.tech] || null, B = c?.bearer > 0 && c.path === 'spirit' ? bearerKit(pack) : null; if (!B || T === B) return T; const key = T || B; let q = memo.get(key); if (q) return q;
+  const T = !c || c.awake === 0 ? null : pack.techniques[c.tech] || null, B = c?.bearer > 0 && c.path === 'spirit' ? bearerKit(pack) : null; if (c?.ride) return mix(pack, T, c); if (!B || T === B) return T; const key = T || B; let q = memo.get(key); if (q) return q;
   const own = B.skills.filter(s => !s.max); q = T ? { ...T, skills: [...T.skills, ...own], born: T } : { ...B, skills: own, born: null }; memo.set(key, q); return q;
 }
 export const bearers = {

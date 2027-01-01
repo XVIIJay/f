@@ -46,7 +46,7 @@ export const ways = {
   },
   /** Every counter in the game passes through here. */
   tallied(p, k, n) {
-    const c = p.ch; if (k.startsWith('dr_')) this.count(p, 'drills', n); if (!this.players.has(p.id) || p.hostCh) return; const D = this.dailies(p); for (const t of D.L) { const q = DAILY[t.i]; if (!q || q[0] !== k || t.n >= t.of) continue; t.n = Math.min(t.of, t.n + n); this.sheetDirty(p); if (t.n >= t.of) this.dailyDone(p, t); }
+    const c = p.ch; if (k.startsWith('dr_')) this.count(p, 'drills', n); if (!this.players.has(p.id)) return; const D = this.dailies(p); for (const t of D.L) { const q = DAILY[t.i]; if (!q || q[0] !== k || t.n >= t.of) continue; t.n = Math.min(t.of, t.n + n); this.sheetDirty(p); if (t.n >= t.of) this.dailyDone(p, t); }
     for (const id in c.quests) { const Q = this.questDef[id], q = c.quests[id], s = Q?.steps[q.i]; if (s?.t === 'count' && s.k === k) { q.n = (q.n || 0) + n; this.sheetDirty(p); if (q.n >= s.n) this.advance(p, id); } }
   },
   dailyDone(p, t) {

@@ -64,7 +64,7 @@ For all of them: being knocked out opens the door for a few seconds, more pieces
 
 Vows: One Minute (saved from death daily), Borrowed Strength (damage, by how much is inside), The Open Door (you call them out), Shared Flesh (wounds and limbs mended). Each gives the passenger a matching right.
 
-The passenger sees through the vessel's eyes while online. The vessel is told when they fall asleep and when they wake. `H` swaps. During a takeover the passenger has complete control: their name, level, technique and stats in the vessel's flesh. If a passenger logs in while the vessel is offline, they wait and wake when the vessel returns.
+The passenger sees through the vessel's eyes while online. The vessel is told when they fall asleep and when they wake. `H` swaps. During a takeover the passenger moves the same person around: the vessel's name, level, bag, jobs and wounds, with the passenger's strength and remembered moves on top (`src/engine/shared.js`). When the body has gone down or can barely stand, getting up is a short scene everybody nearby sees (`src/engine/arise.js`). If a passenger logs in while the vessel is offline, they wait and wake when the vessel returns.
 
 **If the vessel dies, the passenger dies too, and the place opens for someone else.**
 
