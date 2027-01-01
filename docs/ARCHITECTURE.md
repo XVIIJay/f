@@ -67,6 +67,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `domains.js` | Closed rooms and the one kind without walls: who is caught, the wall, breaking and forcing it, two in one place, and how it ends. Everything that reaches for somebody asks which room it is in |
 | `fright.js` | What ordinary people can see, feel and run from, and how it spreads |
 | `hunt.js` | Notoriety, the walls of posters, taking one, the clock, the mark, and what it pays |
+| `wheel.js` | The one that learns: what counts as the same thing, the clock, what each turn does, and how it fights |
 | `fists.js` | Energy worn on the fists: the second blow, the moves it changes, dragging, and what a flash strike turns into |
 | `mourn.js` | People who stay dead, the announcement, stones and last words, grief, and friends who come for whoever did it |
 | `endings.js`, `client/endings.js` | How somebody is finished by the move that finished them: which ending (`ENDS`, a pack's `endings`), and how each is drawn from the picture of that body |

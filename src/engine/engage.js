@@ -4,7 +4,7 @@ import { clamp, dist } from './util.js'; import { TICK, runK } from './rules.js'
 /** How long after the last exchange it holds on (players, anybody else), how long while they are still coming, how far is away, and who is beneath notice. */
 export const ENGAGE = { pvp: 10 * TICK, pve: 6 * TICK, chased: 12 * TICK, near: 240, away: 620, lost: 4 * TICK, beneath: 10, novice: 5, close: 3 * TICK };
 /** What is left of a sprint going at somebody and going away from them; how much more the run costs; what every dash in a row adds. */
-export const STRAIN = { run: .6, flee: .28, drain: 12, fleeDrain: 15, regen: .8, gap: 66, more: .35, most: 2.4, step: .7, blink: .5 };
+export const STRAIN = { run: .6, flee: .28, drain: 10, fleeDrain: 12.5, regen: .92, gap: 60, more: .24, most: 1.9, step: .7, blink: .5 };
 export const engage = {
   /** A blow has landed. Both of them are in it now, whoever started. */
   clash(e, src) {
