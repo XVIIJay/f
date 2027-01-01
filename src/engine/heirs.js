@@ -11,6 +11,10 @@ export const heirs = {
   rootOf: N => N?.heirOf || N?.id,
   /** Who does this person's work now: they themselves, whoever came after them, or nobody yet. */
   holder(id) { const h = this.passed?.[id]; return h ? h.h?.in ? this.npcDef[`${id}~${h.h.g}`] || null : null : this.npcDef[id] || null; },
+  /** Whenever somebody who is dead for good would have come, the one who has their place comes instead, even if nobody had been found for it until this moment. */
+  nowInPlace(id) { if (!id) return null; const root = String(id).split('~')[0], P = this.passed?.[root]; if (!P) return this.npcDef[root] || null; P.h ||= { g: 1, ...this.heirDue(null) }; if (!P.h.in) this.seatHeir(root, 0, 1); return this.holder(root); },
+  /** Names of the dead in what somebody is told to do next, brought up to date. */
+  nowNamed(t) { if (!t || !this.passed) return t; for (const id in this.passed) { const N = this.passed[id].h?.in && this.holder(id); if (N && t.includes(this.passed[id].n)) t = t.replaceAll(this.passed[id].n, N.name); } return t; },
   heirDue(by) { return { s: Math.random() * 1e9 | 0, in: 0, due: Date.now() + (HEIR.wait[0] + Math.random() * (HEIR.wait[1] - HEIR.wait[0])) * 6e4, by: by?.kind === 'p' ? by.ch.id : '' }; },
   /** The same person every time it is asked, whatever happened to the server in between. */
   heirDef(root, h) {
@@ -24,8 +28,8 @@ export const heirs = {
   /** Places that are empty, and for how long. */
   tickHeirs() { const P = this.passed; for (const id in P) { const N = this.npcDef[id]; if (!N) continue; const h = P[id].h ||= { g: 1, ...this.heirDue(null) }; if (h.in || Date.now() < h.due) continue; this.seatHeir(id); } },
   /** They come from somewhere. If somebody is standing there, they walk up the street; into a room, they wait until nobody is looking. */
-  seatHeir(id, quiet) {
-    const P = this.passed[id], h = P.h; if (!h) return null; const N = this.npcDef[`${id}~${h.g}`] = this.heirDef(id, h), m = this.mark(N.sched[0][1]); if (!quiet && this.zones[m.zone].indoor && this.playerNear(m.zone, m.x, m.y, 430)) { delete this.npcDef[N.id]; return null; }
+  seatHeir(id, quiet, now) {
+    const P = this.passed[id], h = P.h; if (!h) return null; const N = this.npcDef[`${id}~${h.g}`] = this.heirDef(id, h), m = this.mark(N.sched[0][1]); if (!quiet && !now && this.zones[m.zone].indoor && this.playerNear(m.zone, m.x, m.y, 430)) { delete this.npcDef[N.id]; return null; }
     for (const e of this.ents.values()) if (e.def?.id === N.id) e.gone = 1; this.placeNpc(N); const e = [...this.ents.values()].filter(q => q.def === N).pop(); if (!e) return null; h.in = 1; this.soulsDirty = 1; if (quiet) return e;
     if (this.playerNear(e.zone, e.x, e.y, 430)) { const z = this.zones[e.zone]; for (let k = 0; k < 24; k++) { const a = k * 2.399, q = z.freeNear((e.x + Math.cos(a) * HEIR.out) / TS | 0, (e.y + Math.sin(a) * HEIR.out) / TS | 0, 5); if (!this.playerNear(e.zone, q.x, q.y, 430) && !z.solid(q.x, q.y) && this.offRoad(z, q.x, q.y)) { e.x = q.x; e.y = q.y; break; } } }
     this.broadcast({ t: 'news', k: 'raid', h: 'Somebody new', text: h.g > 1 && h.was ? `${N.name} has taken over from ${h.was}. ${P.n}'s old place has not been lucky` : `${N.name} has taken ${P.n}'s place` }); this.tellHeirs(); return e;

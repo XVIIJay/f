@@ -3,7 +3,9 @@
 //   tether  id of a chain; carrying both lets a heavy throw this blade on the end of it
 //   grow    each swing in a row reaches further   fray  shortens as it cancels, and is slowly rewoven
 //   tip     hits near full reach hurt more        crush breaks guards    seventh  one round more than it holds
-import { MOVES } from './rules.js'; import { clamp, dist } from './util.js';
+import { MOVES, TICK } from './rules.js'; import { clamp, dist } from './util.js';
+/** How long a weapon that scatters techniques seals somebody (light, heavy), how long they are safe from it afterwards, and what it costs them (seconds, share of energy). */
+export const SEAL = { light: .5, heavy: 1.4, rest: 5, ce: .02 };
 export const FRAY = { per: .05, least: .35, rest: 5 * 30, mend: .02 }, SEVENTH = { wait: 40 * 30, ce: .15 };
 export const edge = {
   /** The move as this weapon does it. */
@@ -28,6 +30,8 @@ export const edge = {
   },
   // ---- the rope that burns
   ropeLeft(e) { return 1 - (1 - FRAY.least) * (e.fray || 0); },
+  /** What scatters techniques does it for a moment, and then that body knows the feeling for a while. Whatever keeps blows away is gone either way for as long as the thing is touching them. */
+  unravel(t, by, h) { if (t.sealIm > this.tick) return; const sec = (h.heavy ? SEAL.heavy : SEAL.light) * (t.lore ? clamp(1.1 - t.lore * .13, .3, 1) : 1); this.addStatus(t, 'silence', sec, by); t.sealIm = this.tick + Math.round((sec + SEAL.rest) * TICK); if (h.heavy) t.reinf = t.amp = t.simple = false; if (t.maxCe) t.ce = Math.max(0, t.ce - t.maxCe * SEAL.ce); },
   burnRope(e) { const was = this.lenOf(e); e.fray = clamp((e.fray || 0) + FRAY.per, 0, 1); e.frayT = this.tick; this.fx(e, { e: 'fray', id: e.id }); if (this.lenOf(e) !== was) this.redescribe(e); },
   mendRope(e) { if (!(e.fray > 0) || this.tick - e.frayT < FRAY.rest) return; const was = this.lenOf(e); e.fray = Math.max(0, e.fray - FRAY.mend); if (this.lenOf(e) !== was) this.redescribe(e); },
   lenOf(e) { const w = e.weapon; return w?.fray ? Math.max(6, Math.round(w.len * this.ropeLeft(e))) : w?.len; },
