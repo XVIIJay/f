@@ -1,6 +1,9 @@
 // The update log, newest first. Add an entry with every release: what changed, in plain words, from the player's side.
 // {ce}, {technique}, {domain} and friends are filled in from the active content pack's own vocabulary.
 export const UPDATES = [
+  { v: '0.54.2', name: 'Steady', date: '2 January 2027', lead: 'No new toys today. We took the server apart to find out why your ping jumps, and put it back together lighter.',
+    Changed: ['The world costs the server about half of what it did, above all in crowded streets. In our tests with twelve people fighting on one crossing, the worst moments went from about a tenth of a second to a few thousandths.', 'What happens around you now arrives in an even rhythm instead of sometimes early and sometimes late, so everybody else moves more smoothly.', 'The server listens to you while it is still telling others what happened, instead of afterwards.'],
+    Fixed: ['Short freezes for everybody when the world was saved, when somebody new loaded the game, and while an update was being prepared.', 'The ping in the corner counted the time your own screen takes to draw. It now shows the connection and nothing else. What is left is mostly the distance between you and the server.'] },
   { v: '0.54.1', name: 'Numbers in the Corner', date: '2 January 2027', lead: 'A small one, for anybody who likes to know what their connection is doing.',
     New: ['Ping and FPS can be shown next to the map. Turn them on under System, with "Show ping and FPS". Green is good, yellow is so-so, and red means that hit you swear you dodged was probably the connection. It is off until you want it, and this device remembers your choice. Playing alone there is no server to reach, so only FPS is shown.'] },
   { v: '0.54.0', name: 'It Was Not Me', date: '2 January 2027', lead: 'What somebody else does with your body can now be explained. A few times. And we turned the whole game upside down looking for bugs.',

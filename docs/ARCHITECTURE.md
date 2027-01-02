@@ -117,7 +117,9 @@ Poses are eased into in-between frames when `anim.js` loads. Loose cloth (`clien
 
 | File | Does |
 | --- | --- |
-| `server/index.js` | Files, sockets, accounts, chat history, moderation, the restart countdown |
+| `being.js` | One memory layout for everybody who walks, so loops over a crowd stay fast |
+| `server/index.js` | The way in: starts the game in its own process with settings for a small machine |
+| `server/game.js` | Files, sockets, accounts, chat history, moderation, the restart countdown |
 | `server/gate.js` | The person check and per-address limits |
 | `server/save.js` | Atomic saves, backups, recovery, signed passes |
 | `server/chat.js` | Word masking, link removal, pacing |

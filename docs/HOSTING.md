@@ -9,6 +9,15 @@ One Node process serves the page, runs the world and carries the chat. Players o
 3. Share the `onrender.com` address it gives you.
 4. Copy `ADMIN_KEY` from the service's Environment page and keep it private.
 
+## Ping
+
+Ping is two things: how far away the server is, and how long it is busy with something else. The second is ours, and is under a millisecond most of the time. The first is not: the signal needs about a millisecond for every 100 km there and back, and real lines are longer than the map. Single digits need a server in the players' own region, and one millisecond needs it in the same town.
+
+- **Region.** Render starts a service in Oregon unless told otherwise, and cannot move it later. To be closer to your players, create a second service in Ohio, Virginia, Frankfurt or Singapore, and bring the contents of the disk (`DATA_DIR`) along while both are stopped, or nobody's character will be there.
+- **Size.** The smallest paid plan is half a processor, and a host enforces that by stopping the whole program for up to a tenth of a second whenever the half is used up. Measured with that limit, twelve players fighting in one place, worst one percent of pings: 98 ms before 0.54.2, about 6 ms since. With 24 players it is about 40 ms again, and a full processor is worth its price.
+
+`server/index.js` starts the game with the settings in `EVEN`. To measure a change, limit the process to half a processor and connect real sockets; without the limit everything looks fine.
+
 ## An address of your own
 
 Browsers keep characters per address, so switching addresses without preparation would make everybody look new. Do it in this order:
