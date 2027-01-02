@@ -1,7 +1,7 @@
 // Domains. Somebody's inner world, built around whoever is standing close enough, and shut. Inside there is nothing but that world: the street is gone,
 // its walls with it, and there is more room than there has any right to be. Outside there is a black ball. Neither side sees or touches the other until it
 // is broken, forced, or simply over. One kind has no walls at all: it is painted straight onto the world, and everybody can see it.
-import { shareOf } from './vessel.js'; import { clamp, dist } from './util.js'; import { TICK } from './rules.js'; import { hurtMods } from './body.js'; import { has } from './combat.js'; import { HORRORS } from './horrors.js';
+import { clamp, dist } from './util.js'; import { TICK } from './rules.js'; import { hurtMods } from './body.js'; import { has } from './combat.js'; import { HORRORS } from './horrors.js';
 /** How much bigger it is inside, how flat the floor looks in there (f) and out here (g), and how close to the ball counts as touching it. */
 export const ROOM = { k: 1.75, min: 260, max: 350, f: .6, g: .8, touch: 30 };
 /** The wall: how much it takes, how little it gives from within, how long it takes to push through, and how strong somebody has to be for that. */
@@ -68,7 +68,7 @@ export const domains = {
   /** Two people insisting on two different worlds. The more refined one wins ground, and so does whoever lands the blows. */
   tussle(a, b) {
     const A = this.ents.get(a.own), B = this.ents.get(b.own); if (!A || !B) return; a.tugT = (a.tugT || 0) + 1; const loss = (d, o) => { const h = o.hp / o.maxHp, l = d.lastH === undefined ? 0 : Math.max(0, d.lastH - h); d.lastH = h; return l; }; a.tug = clamp((a.tug || 0) + (a.ref - b.ref) * CLASH.ref + (loss(b, B) - loss(a, A)) * CLASH.hurt, -1, 1); b.tug = -a.tug; if (a.tugT % 24 === 1) this.fx(A, { e: 'clash', x: a.x, y: a.y, D: this.spaceOf(a) }, 900);
-    if (a.tug >= 1) return this.yieldTo(b, a); if (a.tug <= -1) return this.yieldTo(a, b); if (a.tugT > CLASH.sec * TICK) { if (Math.abs(a.tug) > CLASH.even) return a.tug > 0 ? this.yieldTo(b, a) : this.yieldTo(a, b); this.fx(A, { e: 'clash', x: a.x, y: a.y, D: -1 }, 900); this.breakDomain(a, B); this.breakDomain(b, A); }
+    if (a.tug >= 1) return this.yieldTo(b, a); if (a.tug <= -1) return this.yieldTo(a, b); if (a.tugT > CLASH.sec * TICK) { if (Math.abs(a.tug) > CLASH.even) return a.tug > 0 ? this.yieldTo(b, a) : this.yieldTo(a, b); this.fx(A, { e: 'domclash', x: a.x, y: a.y, D: -1 }, 900); this.breakDomain(a, B); this.breakDomain(b, A); }
   },
   /** One gives way to the other. If it was the one whose walls these are, they belong to the winner now, or there are none any more. */
   yieldTo(loser, winner) {

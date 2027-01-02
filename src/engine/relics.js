@@ -2,7 +2,7 @@
 import { TS } from './world.js';
 import { clamp } from './util.js'; import { TRAITS } from './rules.js';
 /** Seconds between one surfacing and the next, and how long it stays before it is lost again. */
-export const RELIC = { first: [1500, 3600], next: [3600, 7800], stay: 2700, dropped: 5400, lvl: 20, zone: 20 };
+export const RELIC = { first: [1500, 3600], next: [3600, 7800], stay: 2700, dropped: 5400, lvl: 20, zone: 20, most: 20 };
 const roll = ([a, b]) => a + Math.random() * (b - a);
 /** A spirit that swallows a piece does not become a vessel. It becomes something worse. */
 export const bearerMods = n => { const k = Math.min(20, n); return { hp: .3 + .05 * k, ce: .3 + .05 * k, physDmg: .18 + .03 * k, techDmg: .18 + .03 * k, def: .15, speed: .05 }; };
@@ -31,7 +31,11 @@ export const relics = {
   /** Things gather around a piece and grow fat on it. */
   tickFrags(p) { this.near(p.zone, p.x, p.y, 230, e => { if (e.ob !== 'frag' || e.guard) return; e.guard = 1; const Z = this.zones[p.zone], R = Z.regionAt(e.x, e.y), lvl = clamp((R?.level?.[1] || 20) + 5, 20, 55), L = this.pack.mobs.filter(m => !m.human && !m.summon && !m.boss && !m.overwhelm && m.lvl <= lvl + 2).sort((a, b) => b.lvl - a.lvl); for (let i = 0; i < 3; i++) { const M = L[(e.id + i) % Math.min(3, L.length)], q = Z.freeNear((e.x / TS | 0) + 2 - i * 2, (e.y / TS | 0) + (i & 1), 5); this.spawnMob(M.id, p.zone, q.x, q.y, { lvl: lvl - (i ? 3 : 0), elite: 1, name: M.name + ', Relic-Fed', keeps: e.id }); } }); },
   bear(p, S) {
-    const c = p.ch; if (S.kind !== 'npc') return this.toast(p, 'Whoever this is, they are waiting for flesh. You have none to offer.', 'bad'); c.frags[S.id]--; if (!c.frags[S.id]) delete c.frags[S.id]; (c.swal ||= {})[S.id] = (c.swal[S.id] || 0) + 1; const first = !c.bearer; c.bearer = (c.bearer || 0) + 1; const top = this.pack.paths.spirit.ctRank ?? 4, title = this.pack.bearer?.title || 'Relic Bearer';
+    const c = p.ch; if (S.kind !== 'npc') return this.toast(p, 'Whoever this is, they are waiting for flesh. You have none to offer.', 'bad'); c.frags[S.id]--; if (!c.frags[S.id]) delete c.frags[S.id]; (c.swal ||= {})[S.id] = (c.swal[S.id] || 0) + 1; this.bearMore(p, S, 1);
+  },
+  /** What that makes of a spirit, however it got there. */
+  bearMore(p, S, n) {
+    const c = p.ch, first = !c.bearer; c.bearer = clamp((c.bearer || 0) + n, 0, RELIC.most); const top = this.pack.paths.spirit.ctRank ?? 4, title = this.pack.bearer?.title || 'Relic Bearer';
     if (c.rank < top) { c.evo = (c.evo || 0) + top - c.rank; c.rank = top; c.rankXp = 0; c.exam = 0; if (p.examMob) { const e = this.ents.get(p.examMob); if (e) e.gone = 1; p.examMob = 0; } } if (c.pot) { c.pot.ceil = Math.max(c.pot.ceil, top); c.pot.cap = Math.max(c.pot.cap, top); } p.scale = 1 + Math.min(5, c.rank) * .035; this.refresh(p); this.reclothe(p); p.hp = p.maxHp; p.ce = p.maxCe; this.addStatus(p, 'zone', 15); this.fx(p, { e: 'take', id: p.id, c: S.vmC, v: S.vm, n: first ? title : `${c.bearer} pieces`, s: S.name }, 900); this.fx(p, { e: 'level', id: p.id, v: title }); this.toast(p, first ? `You are a ${title}. If you die for good, it falls out of you.` : `It settles beside the others. ${c.bearer} inside you now.`, 'quest'); if (first) this.broadcast({ t: 'news', k: 'raid', big: 1, text: `A ${title} has been born` }); p.mustSave = this.soulsDirty = 1;
   },
 };

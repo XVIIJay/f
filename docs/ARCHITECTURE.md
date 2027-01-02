@@ -72,6 +72,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `mourn.js` | People who stay dead, the announcement, stones and last words, grief, and friends who come for whoever did it |
 | `stature.js`, `standing.js` | How strong somebody with a name is once it gets serious; what kills are worth to your own side |
 | `shared.js` | One body: the vessel's sheet with the passenger's strength and moves laid over it |
+| `reason.js` | Explaining to hunters that it was the passenger, how often that works, and executions |
 | `arise.js` | The moment a body that has given out gets up, seen by everybody near it |
 | `turned.js` | Helpers who notice that it is not you any more, and the plea that it is you again |
 | `vessel.js` | Kinds of vessel, power by pieces, fainting, overload, what comes back when |
