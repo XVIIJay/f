@@ -5,6 +5,8 @@ const read = f => { const d = JSON.parse(fs.readFileSync(f, 'utf8')); if (!d || 
 export class Store {
   constructor(dir, id) { this.dir = dir; this.id = id; this.file = path.join(dir, id + '.json'); this.bak = path.join(dir, 'backups'); fs.mkdirSync(this.bak, { recursive: true }); }
   copies() { return fs.readdirSync(this.bak).filter(f => f.startsWith(this.id + '-') && f.endsWith('.json')).sort().reverse(); }
+  /** The copies, newest first, each read when it is asked for. */
+  files() { return this.copies().map(f => () => read(path.join(this.bak, f))); }
   load() { const had = fs.existsSync(this.file); if (had) try { return read(this.file); } catch (e) { fs.renameSync(this.file, this.file + '.damaged-' + Date.now()); console.error('save file was damaged and has been set aside:', e.message); } for (const f of this.copies()) try { const d = read(path.join(this.bak, f)); console.error('restored', f); return d; } catch { /* try the one before */ } return { accounts: {}, world: {} }; }
   save(db) { this.n = (this.n || 0) + 1; this.again = null; const s = JSON.stringify(db), tmp = this.file + '.tmp', fd = fs.openSync(tmp, 'w'); try { fs.writeSync(fd, s); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } fs.renameSync(tmp, this.file); this.copy(); }
   /** The same without holding anybody up: gathered a few people at a time between two ticks of the world, written in the background. */
@@ -36,6 +38,8 @@ export function claim(accounts) { const seen = new Map(), out = []; const L = Ob
 /** Things put right by hand for one person: who (their name, not written out here), what, and what they are told. Each is done once, wherever they
  *  are found, and tried again at every start until they are. Nothing else about them changes. */
 export const AMENDS = [{ id: 'leg-1', who: '6bdf63603974c56570d2', limbs: ['legL', 'legR'], until: Date.UTC(2027, 1, 1), say: 'Your leg is back, and it is yours. Sorry about that.' }, { id: 'lives-1', who: '6bdf63603974c56570d2', lives: 3, heal: ['legL', 'legR'], until: Date.UTC(2027, 1, 1), say: 'All three of your lives are back.' }, { id: 'bond-1', who: 'a72634817c14dc1eda5e', with: '5c9fb5bef586b3410e3f', eaten: 1, until: Date.UTC(2027, 5, 1), say: 'Only one piece of whoever lives in you is really in there. The others are out in the world again.' }];
+/** People to be brought back from before they were wiped (`back.js`), each with the spellings they were asked for by. */
+export const BACK = [{ id: 'back-1', who: [['6bdf63603974c56570d2', '719ce579a08af379fee1'], ['a68f2b786f751641f888']], before: Date.UTC(2027, 0, 2, 6), until: Date.UTC(2027, 0, 16), say: 'You are back, exactly as you were shortly before it ended.' }];
 export const whoIs = n => crypto.createHash('sha256').update('amends:' + String(n).trim().toLowerCase()).digest('hex').slice(0, 20);
 /** Two people in one body, whichever of them is which. How much was swallowed is corrected; what that leaves over is lost in the world again. */
 function bond(db, A, now, did, out) {

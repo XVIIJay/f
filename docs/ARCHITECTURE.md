@@ -122,6 +122,7 @@ Poses are eased into in-between frames when `anim.js` loads. Loose cloth (`clien
 | `server/game.js` | Files, sockets, accounts, chat history, moderation, the restart countdown |
 | `server/gate.js` | The person check and per-address limits |
 | `server/save.js` | Atomic saves, backups, recovery, signed passes |
+| `server/back.js` | Undoing a wipe out of the hourly copies, for the people listed in `BACK` |
 | `server/chat.js` | Word masking, link removal, pacing |
 | `server/run.js` | Supervisor: follows a branch, tests a release, warns, swaps, rolls back |
 
