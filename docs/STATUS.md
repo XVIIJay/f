@@ -12,7 +12,7 @@
 - Scheduled NPCs with trust, gifts, instruction, sparring and companionship
 - Branching quests, work boards, incidents, raids, nests, arena waves, rhythm training, gathering, crafting, shops
 - Permanent death with a downed state, blood loss, and limb loss that cripples until treated
-- Relics and vessels: sealed players live inside their host, sleep when offline, take over by consent or by force, and die with them
+- Relics and vessels: sealed players live inside their host, sleep when offline, take over by consent or by force, and lose one piece when their host dies for good; only the last one dies with them
 - Flash steps, speed blitzes, grabs, throws, barrages, charged heavies, impaling, bleeding faces and disarming, all scaled by relative strength and speed
 - Holds that branch by direction into head smashes, face drags, suplexes, knees and wall rushes; chases after a launch; counters for every weapon type and playable technique
 - Births decided entirely by spawn rates, with techniques that awaken later; physical moves and technique skills that need practice as well as points

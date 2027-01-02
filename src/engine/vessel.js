@@ -9,12 +9,14 @@ import { clamp, hashStr } from './util.js'; import { TICK } from './rules.js'; i
 export const VESSEL = { perfect: 12, ill: 42, holds: [2, 3, 6], used: [80, 50, 22], first: [45, 22, 6], grow: [1.25, 1, .5], need: [45, 55, 999], wait: [18, 13, 5], swamp: [26, 12, 300], faint: 5, again: 20, free: 60, rest: 20, old: 90, rise: 600, low: [.3, .25, .12], poison: .2 };
 export const FITS = ['Ill-suited', 'Sound', 'Perfect'];
 /** What comes back to them, and when. */
-export const LADDER = [[0, 'A voice, a mouth on your skin and your eyes to look through. Two of their moves, should they ever get out.'], [.1, 'Your arm, for a moment at a time. Three of their moves.'], [.15, 'Everything they fought with. A domain, if they ever had one. Flesh that grows back.'], [.5, 'The largest thing they could do.'], [.75, 'Very nearly what they were.'], [1, 'All of it.']];
+export const LADDER = [[0, 'A voice, a mouth on your skin and your eyes to look through. Two of their moves, should they ever get out.'], [.1, 'Your arm, for a moment at a time. Three of their moves.'], [.15, 'Everything they fought with. A domain, if they ever had one. Flesh that grows back.'], [.5, 'The largest thing they could do.'], [.75, 'Very nearly what they were.'], [1, 'All of it. And everything the body can do beside that: two full sets of moves, and you change between them.']];
 export const shareOf = S => clamp((S.eaten || 0) / (S.total || 1), 0, 1), unitOf = S => 20 / (S.total || 20);
 /** How much of their old strength they have when they are out. One of twenty is a quarter of it, three are two fifths, fifteen nearly all. */
 export const strengthAt = x => x <= 0 ? .12 : .12 + .88 * x ** .62;
 /** Which of their moves they remember. */
 export const recalls = (x, L) => L.filter((s, i) => s.max ? x >= .5 : x >= .15 || i < (x >= .1 ? 3 : 2));
+/** How many of the six places are theirs when they are out. The others stay with the body's own moves, until all of them is there and each has a bar of their own. */
+export const placesOf = x => x >= 1 ? 6 : x < .1 ? 2 : x < .5 ? 3 : x < .75 ? 4 : 5;
 export const fitOf = c => !c ? 1 : c.cage ? 2 : Math.abs(hashStr(c.id + 'fit')) % 100 < VESSEL.ill ? 0 : 1;
 /** Born for it. */
 export const bornCage = c => c.trait === 'tough' || c.trait === 'giftBody' || Math.abs(hashStr(c.id + 'v')) % 100 < VESSEL.perfect ? 1 : 0;

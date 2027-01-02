@@ -2,7 +2,7 @@
 // piece. It comes on top of whatever the spirit was born with, or stands in for it if that was nothing.
 const memo = new WeakMap(), mixed = new WeakMap();
 /** Somebody else is out: what they remember comes first, and what the body itself knows is still there. */
-const mix = (pack, T, c) => { const R = c.ride, B = pack.techniques[R.tech]; if (!B) return T; let M = mixed.get(pack); if (!M) mixed.set(pack, M = new Map()); const key = `${T ? c.tech : ''}|${R.tech}|${R.ids.join()}|${R.dom}`; let q = M.get(key); if (!q) { const own = B.skills.filter(s => R.ids.includes(s.id)), all = T === B ? T.skills.filter(s => !R.ids.includes(s.id)) : T?.skills.filter(s => !R.ids.includes(s.id)) || []; M.set(key, q = { ...B, skills: [...own, ...all], domain: R.dom ? B.domain || T?.domain : T?.domain, born: T }); } return q; };
+const mix = (pack, T, c) => { const R = c.ride, B = pack.techniques[R.tech]; if (!B) return T; let M = mixed.get(pack); if (!M) mixed.set(pack, M = new Map()); const key = `${T ? c.tech : ''}|${R.tech}|${R.ids.join()}|${R.dom}|${c.side && R.own ? 1 : 0}`; let q = M.get(key); if (!q) { const own = B.skills.filter(s => R.ids.includes(s.id)), all = T === B ? T.skills.filter(s => !R.ids.includes(s.id)) : T?.skills.filter(s => !R.ids.includes(s.id)) || []; M.set(key, q = { ...B, skills: [...own, ...all], domain: c.side && R.own ? T.domain : R.dom ? B.domain || T?.domain : T?.domain, born: T }); } return q; };
 export const bearerKit = pack => pack.techniques[pack.bearer?.tech] || null;
 /** Everything somebody can call on: their own technique, and what they have swallowed. */
 export function kitOf(pack, c) {
