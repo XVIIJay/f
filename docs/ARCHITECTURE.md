@@ -89,6 +89,7 @@ Solo mode runs the same class inside the page through `LocalNet`; the server run
 | `client/matter.js` | Projectiles, streams and bursts that are made of something: blood, fire, water, wood, souls |
 | `callouts.js` | Players sent after a player spirit on a rampage: who is asked, how they get there and back, what they are paid |
 | `bearers.js` | The moves a spirit gets from the pieces it has swallowed. `kitOf(pack, c)` is everything somebody can call on |
+| `client/meter.js` | Ping and FPS in the corner, off by default; the server answers `ping` with `pong` and does nothing else |
 | `client/thumbs.js` | Playing on a phone: `plan()` works out where every button, bar and card goes for a screen size, `Thumbs` puts them there and handles pages, holding, zoom, vibration and full screen |
 | `client/install.js`, `client/sw.js` | Putting the game on a device: the button and its steps, and the copy kept for a day without a connection. `server/app.js` supplies the manifest and the list of files; `tools/icon.js` draws the icons |
 | `admin.js` | Every power of the control room, each checking its own input. Who may use them is decided in `server/panel.js`; `client/admin.js` only draws and asks |
